@@ -22,6 +22,38 @@
           </a>
         }
 
+        @if (bajoMinimo(); as minimo) {
+          @if (minimo.claves.length) {
+            <section class="card aviso-minimo">
+              <div class="card-heading">
+                <div>
+                  <p class="eyebrow">Stock mínimo</p>
+                  <h2>{{ minimo.claves.length }} {{ minimo.claves.length === 1 ? 'clave no alcanza' : 'claves no alcanzan' }} para {{ minimo.diasCobertura }} días</h2>
+                </div>
+                <a class="btn" routerLink="/farmacia/solicitudes">Pedir a Almacén</a>
+              </div>
+              <p class="card-help">{{ sinPedir().length }} sin pedido abierto a Almacén. Consumo de {{ minimo.origenConsumo === 'SICOMED' ? 'las entregas de SICOMED de los últimos 30 días' : 'Intelisis de los últimos 6 meses (hasta que SICOMED junte 30 días de entregas)' }}.</p>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Clave</th><th class="number">Hay (piezas)</th><th class="number">Mínimo</th><th class="number">Alcanza</th><th>Pedido a Almacén</th></tr></thead>
+                  <tbody>
+                    @for (c of minimo.claves.slice(0, 10); track c.clave) {
+                      <tr>
+                        <td><strong>{{ c.clave }}</strong><small class="sub">{{ c.medicamento }}</small></td>
+                        <td class="number">{{ c.existencia }}</td>
+                        <td class="number">{{ c.minimo }}</td>
+                        <td class="number">{{ c.diasQueAlcanza }} días</td>
+                        <td>{{ c.pedidoAbierto ? 'Ya pedido' : 'Sin pedir' }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              @if (minimo.claves.length > 10) { <p class="card-help">Y {{ minimo.claves.length - 10 }} más.</p> }
+            </section>
+          }
+        }
+
         <section class="kpi-grid" aria-label="Indicadores de Farmacia">
           @for (item of indicadores(); track item.titulo) {
             <a [class]="'kpi ' + item.tono" [routerLink]="item.ruta">

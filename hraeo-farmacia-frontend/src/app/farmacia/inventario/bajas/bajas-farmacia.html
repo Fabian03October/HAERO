@@ -26,6 +26,92 @@
           </div>
         }
 
+        @if (caducadasEnCajas().length) {
+          <div class="banner error">
+            <strong>Hay medicamento caducado dentro de cajas de quirófano:</strong>
+            @for (p of caducadasEnCajas(); track p.loteId; let ultimo = $last) {
+              {{ p.clave }} lote {{ p.lote }} ({{ p.piezas }} pz, caducó el {{ fecha(p.caducidad) }}) en {{ p.cajas.join(', ') }}{{ ultimo ? '.' : ';' }}
+            }
+            Esas cajas no pueden salir así: sácalo al recibir o rearmar la caja y repónlo con otro lote.
+          </div>
+        }
+        @if (actasAtrasadas().length) {
+          <div class="banner error">
+            <strong>{{ actasAtrasadas().length }} {{ actasAtrasadas().length === 1 ? 'acta lleva' : 'actas llevan' }} 2 días o más sin que Almacén la reciba:</strong>
+            {{ actasAtrasadas().map((a) => a.folio).join(', ') }}. Pide a Almacén que la marque como recibida.
+          </div>
+        }
+
+        <section class="card">
+          <div class="barra">
+            <h2>Entregar a Almacén</h2>
+            <span class="nota">Lo caducado y lo dañado se entrega físicamente a Almacén con un acta firmada. Un extravío no se entrega.</span>
+          </div>
+          @if (avisoActa()) {
+            <div class="banner info">{{ avisoActa() }}</div>
+          }
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>@if (puedeEntregar()) {<th></th>}<th>Clave</th><th>Lote</th><th>Caducidad</th><th>Estante</th><th class="number">Piezas</th><th>Motivo</th><th>Dado de baja</th></tr>
+              </thead>
+              <tbody>
+                @for (p of pendientes(); track p.bajaId) {
+                  <tr>
+                    @if (puedeEntregar()) {
+                      <td><input type="checkbox" [checked]="elegidas().has(p.bajaId)" (change)="alternarPendiente(p.bajaId)" [attr.aria-label]="'Entregar ' + p.clave + ' lote ' + p.lote" /></td>
+                    }
+                    <td><strong>{{ p.clave }}</strong><small class="sub">{{ p.medicamento }}</small></td>
+                    <td>{{ p.lote }}</td>
+                    <td>{{ fecha(p.caducidad) }}</td>
+                    <td>{{ p.ubicacion ?? '—' }}</td>
+                    <td class="number">{{ p.piezas }}</td>
+                    <td>{{ motivoActa[p.motivo] }}@if (p.detalle && p.motivo !== 'CADUCIDAD') {<small class="sub">{{ p.detalle }}</small>}</td>
+                    <td>{{ fecha(p.fecha) }}</td>
+                  </tr>
+                } @empty {
+                  <tr><td [attr.colspan]="puedeEntregar() ? 8 : 7" class="empty">No hay caducados ni dañados pendientes de entregar a Almacén.</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          @if (puedeEntregar() && pendientes().length) {
+            <div class="barra">
+              <input class="observaciones" [ngModel]="observacionesActa()" (ngModelChange)="observacionesActa.set($event)" maxlength="300" placeholder="Observaciones (opcional)" aria-label="Observaciones del acta" />
+              <button class="btn" type="button" [disabled]="!elegidas().size || creandoActa()" (click)="crearActa()">
+                {{ creandoActa() ? 'Creando…' : 'Crear acta y entregar a Almacén (' + elegidas().size + ')' }}
+              </button>
+            </div>
+          }
+
+          @if (actas().length) {
+            <h3 class="subtitulo-actas">Actas entregadas</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Folio</th><th>Entregó</th><th class="number">Lotes</th><th class="number">Piezas</th><th>Estado</th><th></th></tr></thead>
+                <tbody>
+                  @for (a of actas(); track a.id) {
+                    <tr>
+                      <td><strong>{{ a.folio }}</strong><small class="sub">{{ fecha(a.fecha) }}</small></td>
+                      <td>{{ a.entrego }}</td>
+                      <td class="number">{{ a.partidas.length }}</td>
+                      <td class="number">{{ a.partidas.reduce((t, x) => t + x.piezasEnviadas, 0) }}</td>
+                      <td>
+                        @if (a.estatus === 'RECIBIDA') {
+                          <span class="pill success">Recibida</span><small class="sub">{{ a.recibio }} · {{ fecha(a.fechaRecepcion!) }}</small>
+                        } @else {
+                          <span class="pill" [class.danger]="diasSinRecibir(a) >= 2">Sin recibir{{ diasSinRecibir(a) ? ' · ' + diasSinRecibir(a) + ' día(s)' : '' }}</span>
+                        }
+                      </td>
+                      <td><button class="link" type="button" (click)="imprimirActa(a)">🖨 Acta</button></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </section>
+
         <section class="card">
           <div class="barra">
             <div class="filtros" role="tablist" aria-label="Tipo de baja">

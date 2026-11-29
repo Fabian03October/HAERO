@@ -249,6 +249,7 @@
                     <th>Clave · lote</th>
                     <th class="number">Piezas</th>
                     <th>Entregó</th>
+                    <th>Área</th>
                     <th class="centro">Origen</th>
                   </tr>
                 </thead>
@@ -266,10 +267,11 @@
                       </td>
                       <td class="number">{{ entrega.piezas }}</td>
                       <td>{{ entrega.despachador }}@if (entrega.medico) {<small class="sub">Dr(a). {{ entrega.medico }}</small>}@if (entrega.financiamiento) {<small class="sub">{{ entrega.financiamiento }}</small>}</td>
+                      <td>{{ entrega.area ?? (entrega.fuente === 'Intelisis' ? 'Farmacia (Intelisis)' : '—') }}</td>
                       <td class="centro"><span class="fuente" [class.haero]="entrega.fuente === 'HAERO'" [class.intelisis]="entrega.fuente === 'Intelisis'">{{ entrega.fuente === 'HAERO' ? 'SICOMED' : entrega.fuente }}</span></td>
                     </tr>
                   } @empty {
-                    <tr><td colspan="6" class="empty">Busca un medicamento, un lote o un paciente para ver sus entregas.</td></tr>
+                    <tr><td colspan="7" class="empty">Busca un medicamento, un lote o un paciente para ver sus entregas.</td></tr>
                   }
                 </tbody>
               </table>

@@ -116,8 +116,10 @@ function seccion(doc: Documento, cab: Cabecera, y: number, resultado: Trazabilid
     y = tabla(doc, cab, y, 'Existencia hoy en Intelisis', ['Almacén', 'Tipo', 'Clave', 'Cantidad'],
       resultado.existencias.map((e) => [e.almacen, e.tipo, e.clave, String(e.cantidad)]), { 3: { halign: 'right' } });
   }
-  return tabla(doc, cab, y, 'Entregas a pacientes', ['Fecha', 'Folio', 'Paciente', 'Expediente', 'Clave', 'Lote', 'Piezas', 'Registró', 'Origen'],
-    resultado.entregas.map((e) => [e.fecha ? fecha(e.fecha) : '—', e.folio, e.paciente, e.expediente ?? '—', e.clave, e.lote, String(e.piezas), e.despachador ?? '—', nombreFuente(e.fuente)]),
+  return tabla(doc, cab, y, 'Entregas a pacientes', ['Fecha', 'Folio', 'Paciente', 'Expediente', 'Clave', 'Lote', 'Piezas', 'Registró', 'Área', 'Origen'],
+    resultado.entregas.map((e) => [e.fecha ? fecha(e.fecha) : '—', e.folio, e.paciente, e.expediente ?? '—', e.clave, e.lote, String(e.piezas),
+      e.despachador ?? '—', e.area ?? (e.fuente === 'Intelisis' ? 'Farmacia' : '—'),
+      nombreFuente(e.fuente) + (e.financiamiento ? ` · ${e.financiamiento}` : '')]),
     { 1: { cellWidth: 30 }, 2: { cellWidth: 33 }, 6: { halign: 'right' } },
     'No hay entregas a pacientes para esta búsqueda.', 7);
 }

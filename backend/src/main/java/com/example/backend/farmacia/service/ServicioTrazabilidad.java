@@ -34,11 +34,13 @@ import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -134,6 +136,7 @@ public class ServicioTrazabilidad {
         if (!existencias.isEmpty()) {
             recorrido.add(pasoExistenciaIntelisis(existencias));
         }
+        pasoActaCaducos(idsFarmacia).ifPresent(recorrido::add);
 
         List<TrazabilidadResponse.Compra> compras = recepciones.stream()
                 .map(r -> new TrazabilidadResponse.Compra(r.fecha(), r.movId(),
@@ -147,16 +150,31 @@ public class ServicioTrazabilidad {
         // Script de almacén (Ada): con qué donación FONSABI/UNOPS llegó el lote y a cuál toca cada consumo (PEPS).
         ServicioFinanciamientoIntelisis.Resultado fuentes = financiamiento.delLote(ServicioTrazabilidad.loteBase(lote), filtroClave);
         List<EntregaPacienteResponse> entregas = juntar(periodo.filtrar(partidas), anteriores);
-        for (EntregaPacienteResponse e : entregas) {
-            ServicioFinanciamientoIntelisis.Entrada toca = fuentes.porConsumo().get(
-                    ServicioFinanciamientoIntelisis.llaveConsumo(e.getFolio(), e.getClave(), e.getLote()));
-            if (toca != null) e.setFinanciamiento(toca.fuente() + " · " + toca.entrada()
-                    + (toca.ordenSuministro() != null ? " · orden " + toca.ordenSuministro() : ""));
-        }
+        ponerFuente(entregas, fuentes);
         TrazabilidadResponse respuesta = new TrazabilidadResponse("LOTE", lote, recorrido, entregas,
                 anteriores.aviso() != null ? anteriores.aviso() : fuentes.aviso(), compras, existenciasHoy);
         respuesta.setFinanciamiento(fuentes.entradas());
         return respuesta;
+    }
+
+    /** Lo caducado o dañado del lote que Farmacia entregó a Almacén con acta, y si Almacén lo recibió. */
+    private Optional<PasoRecorridoResponse> pasoActaCaducos(List<Long> lotesFarmacia) {
+        if (lotesFarmacia.isEmpty()) return Optional.empty();
+        String marcas = String.join(",", java.util.Collections.nCopies(lotesFarmacia.size(), "?"));
+        List<String> detalles = new ArrayList<>();
+        LocalDateTime[] primera = {null};
+        haero.query("SELECT a.id, a.fecha, a.estatus, ur.nombre_completo, a.fecha_recepcion, p.piezas_enviadas, p.piezas_recibidas "
+                + "FROM farmacia_acta_caducos_partida p JOIN farmacia_acta_caducos a ON a.id = p.acta_id "
+                + "JOIN farmacia_baja b ON b.id = p.baja_id LEFT JOIN usuario ur ON ur.id = a.recibio_id "
+                + "WHERE b.farmacia_lote_id IN (" + marcas + ") ORDER BY a.fecha", rs -> {
+            LocalDateTime fecha = rs.getTimestamp(2).toLocalDateTime();
+            if (primera[0] == null) primera[0] = fecha;
+            String folio = ServicioActasCaducos.folio(rs.getLong(1));
+            detalles.add(folio + ": " + rs.getInt(6) + " piezas · " + ("RECIBIDA".equals(rs.getString(3))
+                    ? "recibió " + rs.getString(4) + " (" + rs.getInt(7) + " piezas)" : "sin recibir en Almacén"));
+        }, lotesFarmacia.toArray());
+        if (detalles.isEmpty()) return Optional.empty();
+        return Optional.of(new PasoRecorridoResponse("Caducado o dañado, entregado a Almacén", primera[0], String.join("; ", detalles)));
     }
 
     /** Periodo de las entregas a pacientes (días completos, ambos incluidos); sin fechas = todo. */
@@ -221,7 +239,7 @@ public class ServicioTrazabilidad {
         registrarConsulta(nombreUsuario, "EXPEDIENTE", exp);
         List<PartidaEntrega> partidas = periodo.filtrar(partidaEntregaRepository.delPacientePorExpediente(exp));
         ServicioBajasPacienteIntelisis.Resultado anteriores = bajasIntelisis.delExpediente(exp, periodo.desde(), periodo.antesDe(inicioDispensacionHaero()));
-        return new TrazabilidadResponse("EXPEDIENTE", exp, List.of(), juntar(partidas, anteriores), anteriores.aviso());
+        return new TrazabilidadResponse("EXPEDIENTE", exp, List.of(), conFuente(juntar(partidas, anteriores)), anteriores.aviso());
     }
 
     /**
@@ -257,7 +275,7 @@ public class ServicioTrazabilidad {
         LocalDateTime corte = periodo.antesDe(inicioDispensacionHaero());
         ServicioBajasPacienteIntelisis.Resultado anteriores = esCurp
                 ? bajasIntelisis.delCurp(texto, periodo.desde(), corte) : bajasIntelisis.delPacientePorPalabras(texto, periodo.desde(), corte);
-        return new TrazabilidadResponse(esCurp ? "CURP" : "NOMBRE", texto, List.of(), juntar(partidas, anteriores), anteriores.aviso());
+        return new TrazabilidadResponse(esCurp ? "CURP" : "NOMBRE", texto, List.of(), conFuente(juntar(partidas, anteriores)), anteriores.aviso());
     }
 
     /**
@@ -684,12 +702,44 @@ public class ServicioTrazabilidad {
                 cortes.size() + " de " + dias.size() + (dias.size() == 1 ? " día dado de baja" : " días dados de baja"));
     }
 
+    private static void ponerFuente(List<EntregaPacienteResponse> entregas, ServicioFinanciamientoIntelisis.Resultado fuentes) {
+        for (EntregaPacienteResponse e : entregas) {
+            ServicioFinanciamientoIntelisis.Entrada toca = fuentes.porConsumo().get(
+                    ServicioFinanciamientoIntelisis.llaveConsumo(e.getFolio(), e.getClave(), e.getLote()));
+            if (toca != null) e.setFinanciamiento(toca.fuente() + " · " + toca.entrada()
+                    + (toca.ordenSuministro() != null ? " · orden " + toca.ordenSuministro() : ""));
+        }
+    }
+
+    // shortcut: por paciente se calcula la fuente de hasta 30 lotes (3 consultas a Intelisis cada uno); si un paciente
+    // trae más, los demás salen sin fuente. Subir el límite si en el servidor responde rápido.
+    private static final int MAXIMO_LOTES_FUENTE = 30;
+
+    /** Por paciente: la fuente de cada baja de Intelisis, lote por lote (misma lógica que por lote). */
+    private List<EntregaPacienteResponse> conFuente(List<EntregaPacienteResponse> entregas) {
+        entregas.stream().filter(e -> "Intelisis".equals(e.getFuente()) && e.getLote() != null)
+                .map(e -> Arrays.asList(e.getClave(), e.getLote())).distinct().limit(MAXIMO_LOTES_FUENTE)
+                .forEach(par -> ponerFuente(entregas, financiamiento.delLote(par.get(1), par.get(0))));
+        return entregas;
+    }
+
+    /** El área sale del folio de la receta: QUIM- Quimio, HOSP- Hospitalización, QX- Quirófano; lo demás, Ventanilla. */
+    static String area(String folioReceta) {
+        String f = folioReceta == null ? "" : folioReceta;
+        if (f.startsWith(ServicioQuimioterapia.PREFIJO_FOLIO)) return "Quimioterapia";
+        if (f.startsWith(ServicioCarrito.PREFIJO_FOLIO)) return "Hospitalización";
+        if (f.startsWith(ServicioCajasQuirofano.PREFIJO_FOLIO)) return "Quirófano";
+        return "Ventanilla";
+    }
+
     private static EntregaPacienteResponse aRespuesta(PartidaEntrega partida) {
         var entrega = partida.getEntrega();
         var receta = entrega.getReceta();
-        return new EntregaPacienteResponse(entrega.getFecha(), entrega.folio(), receta.getPacienteNombre(), receta.getPacienteExpediente(),
+        EntregaPacienteResponse respuesta = new EntregaPacienteResponse(entrega.getFecha(), entrega.folio(), receta.getPacienteNombre(), receta.getPacienteExpediente(),
                 partida.getLote().getMedicamento().getClave(), partida.getLote().getNumeroLote(),
                 // La receta guarda el médico de Intelisis desde V51 (vacío si se capturó a mano).
                 partida.getPiezas() - partida.getPiezasDevueltas(), entrega.getUsuario().getNombreCompleto(), "HAERO", receta.getMedico());
+        respuesta.setArea(area(receta.getFolio()));
+        return respuesta;
     }
 }

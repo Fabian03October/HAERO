@@ -865,21 +865,21 @@ public class ServicioCajasQuirofano {
     private record Caja(Long id, String codigo, String nombre, String servicio) {
     }
 
-    /** nombre = el del catálogo; descripcion = el que escribió Farmacia (o null). */
-    private record Contenido(String clave, String nombre, int cantidad, boolean aparte, String descripcion) {
+    /** nombre = el del catálogo; descripcion = el que escribió Farmacia (o null). Visible al paquete para su prueba. */
+    record Contenido(String clave, String nombre, int cantidad, boolean aparte, String descripcion) {
         String mostrado() {
             return descripcion != null ? descripcion : nombre;
         }
     }
 
-    private static final class Pieza {
+    static final class Pieza {
         private final long loteId;
         private final String clave;
         private final String lote;
         private final LocalDate caducidad;
         private int piezas;
 
-        private Pieza(long loteId, String clave, String lote, LocalDate caducidad, int piezas) {
+        Pieza(long loteId, String clave, String lote, LocalDate caducidad, int piezas) {
             this.loteId = loteId;
             this.clave = clave;
             this.lote = lote;
@@ -948,7 +948,7 @@ public class ServicioCajasQuirofano {
      * trae dos lotes de la clave, se dice cuál regresó) o completa: entonces lo que regresó se queda en los
      * lotes que caducan después y lo que no regresó sale de los que caducan primero.
      */
-    private static Map<Long, Integer> noRegresoPorLote(List<DevueltoRequest> devueltos, Map<String, Contenido> contenido, List<Pieza> piezas) {
+    static Map<Long, Integer> noRegresoPorLote(List<DevueltoRequest> devueltos, Map<String, Contenido> contenido, List<Pieza> piezas) {
         Map<String, Integer> porClave = new LinkedHashMap<>();
         Map<Long, Integer> porLote = new LinkedHashMap<>();
         Set<String> clavesPorLote = new HashSet<>();

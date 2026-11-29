@@ -1,3 +1,4 @@
+import type { ActaCaducos, PendienteActa } from '../shared/actas-caducos/actas-caducos';
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
@@ -294,6 +295,14 @@ export interface Devolucion {
 // HU35
 export type MotivoBaja = 'CADUCIDAD' | 'DANO' | 'EXTRAVIO';
 
+// Mínimo de Farmacia: consumo diario (SICOMED últimos 30 días, o Intelisis 6 meses) × días de cobertura.
+export interface StockMinimoFarmacia {
+  diasCobertura: number;
+  origenConsumo: 'SICOMED' | 'INTELISIS';
+  claves: { clave: string; medicamento: string; existencia: number; consumoDiario: number; minimo: number; diasQueAlcanza: number;
+    origenConsumo: string; pedidoAbierto: boolean }[];
+}
+
 export interface Baja {
   id: number;
   clave: string;
@@ -415,6 +424,8 @@ export interface EntregaPaciente {
   medico?: string | null;
   // Fuente de financiamiento de la baja de Intelisis (PEPS): "SAEAC · Donacion FONSABI 953 · orden …".
   financiamiento?: string | null;
+  // Ventanilla, Quimioterapia, Hospitalización o Quirófano (null en las bajas de Intelisis).
+  area?: string | null;
 }
 
 /** Periodo de las entregas a pacientes (aaaa-mm-dd, ambos días incluidos). */
@@ -815,6 +826,24 @@ export class FarmaciaApi {
 
   sugeridosParaBaja(): Observable<LoteFarmacia[]> {
     return this.http.get<LoteFarmacia[]>(`${this.base}/bajas/sugeridas`, this.cabeceras());
+  }
+
+  /** Claves con menos existencia vigente de la que cubre los días de cobertura (mínimo de Farmacia). */
+  bajoMinimo(): Observable<StockMinimoFarmacia> {
+    return this.http.get<StockMinimoFarmacia>(`${this.base}/existencias/bajo-minimo`, this.cabeceras());
+  }
+
+  // Acta de caducados y dañados que Farmacia entrega a Almacén.
+  pendientesActa(): Observable<PendienteActa[]> {
+    return this.http.get<PendienteActa[]>(`${this.base}/actas-caducos/pendientes`, this.cabeceras());
+  }
+
+  actasCaducos(): Observable<ActaCaducos[]> {
+    return this.http.get<ActaCaducos[]>(`${this.base}/actas-caducos`, this.cabeceras());
+  }
+
+  crearActa(bajaIds: number[], observaciones: string): Observable<ActaCaducos> {
+    return this.http.post<ActaCaducos>(`${this.base}/actas-caducos`, { bajaIds, observaciones }, this.cabeceras());
   }
 
   registrarBaja(loteId: number, piezas: number, motivo: MotivoBaja, detalle: string): Observable<Baja> {

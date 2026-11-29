@@ -58,3 +58,5 @@ p.pendiente { margin: 8px 0 12px; }
 .datos div { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
 .datos dt { color: var(--color-text-muted); }
 .datos dd { margin: 0; font-weight: 600; text-align: right; }
+.observaciones { flex: 1 1 260px; padding: 8px 10px; border: 1px solid var(--color-border); border-radius: 8px; font: inherit; }
+.subtitulo-actas { margin: 18px 0 8px; font-size: 14px; }

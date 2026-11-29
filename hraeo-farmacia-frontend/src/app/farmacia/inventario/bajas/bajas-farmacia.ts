@@ -8,6 +8,8 @@ import { mensajeDeError } from '../../../almacen/almacen-api';
 import { FARMACIA_MENU } from '../../farmacia-nav';
 import { Baja, FarmaciaApi, MotivoBaja } from '../../farmacia-api';
 import { diaLocal } from '../../../shared/fechas';
+import { CajasQuirofano, PiezasEnCaja } from '../../cajas-quirofano/cajas-quirofano';
+import { ActaCaducos, MOTIVO_ACTA, PendienteActa, diasSinRecibir, mostrarActa } from '../../../shared/actas-caducos/actas-caducos';
 
 type Vista = 'CADUCADOS' | 'MERMAS' | 'TODAS';
 
@@ -57,12 +59,79 @@ export class BajasFarmacia {
     TODAS: this.bajas().length,
   }));
 
+  // ---------- Acta de entrega a Almacén (caducados y dañados; un extravío no se entrega) ----------
+  protected readonly motivoActa = MOTIVO_ACTA;
+  protected readonly diasSinRecibir = diasSinRecibir;
+  readonly pendientes = signal<PendienteActa[]>([]);
+  readonly actas = signal<ActaCaducos[]>([]);
+  readonly elegidas = signal<ReadonlySet<number>>(new Set());
+  readonly observacionesActa = signal('');
+  readonly creandoActa = signal(false);
+  readonly avisoActa = signal('');
+  readonly actasAtrasadas = computed(() => this.actas().filter((a) => a.estatus === 'ENVIADA' && diasSinRecibir(a) >= 2));
+  readonly puedeEntregar = computed(() => this.session.usuarioActual()?.rol === 'FARMACIA');
+
+  alternarPendiente(id: number): void {
+    const s = new Set(this.elegidas());
+    if (!s.delete(id)) s.add(id);
+    this.elegidas.set(s);
+  }
+
+  private cargarActas(): void {
+    this.api.pendientesActa().subscribe({
+      next: (lista) => {
+        this.pendientes.set(lista);
+        this.elegidas.set(new Set(lista.map((p) => p.bajaId)));
+      },
+      error: () => this.pendientes.set([]),
+    });
+    this.api.actasCaducos().subscribe({ next: (lista) => this.actas.set(lista), error: () => this.actas.set([]) });
+  }
+
+  crearActa(): void {
+    const ids = [...this.elegidas()];
+    if (!ids.length || this.creandoActa()) return;
+    this.creandoActa.set(true);
+    this.avisoActa.set('');
+    // La pestaña se abre en el clic; después el navegador la bloquearía.
+    const pestana = window.open('', '_blank');
+    this.api.crearActa(ids, this.observacionesActa().trim()).subscribe({
+      next: (acta) => {
+        this.creandoActa.set(false);
+        this.observacionesActa.set('');
+        this.avisoActa.set(`Acta ${acta.folio} creada con ${acta.partidas.length} lotes. Imprímela, fírmenla y entréguenla con el medicamento; Almacén la marcará como recibida.`);
+        void mostrarActa(acta, this.session.usuarioActual()?.nombreCompleto ?? '', pestana);
+        this.cargarActas();
+      },
+      error: (error) => {
+        this.creandoActa.set(false);
+        pestana?.close();
+        this.error.set(mensajeDeError(error, 'No se pudo crear el acta.'));
+        this.cargarActas();
+      },
+    });
+  }
+
+  imprimirActa(acta: ActaCaducos): void {
+    void mostrarActa(acta, this.session.usuarioActual()?.nombreCompleto ?? '', window.open('', '_blank'));
+  }
+
+  // Piezas caducadas que siguen dentro de una caja de quirófano (la caja ya no puede salir así).
+  readonly caducadasEnCajas = signal<PiezasEnCaja[]>([]);
+
   constructor() {
+    inject(CajasQuirofano).enCajas().subscribe({
+      next: (lista) => this.caducadasEnCajas.set(lista.filter((p) => p.caducidad.slice(0, 10) <= this.hoy)),
+      error: () => this.caducadasEnCajas.set([]),
+    });
+    this.cargarActas();
     // Al pedir la lista, el servidor da de baja lo que haya caducado y no se haya dado de baja todavía.
     this.api.bajas().subscribe({
       next: (bajas) => {
         this.bajas.set(bajas);
         this.cargando.set(false);
+        // La baja automática pudo agregar pendientes de entregar.
+        this.cargarActas();
       },
       error: (error) => {
         this.cargando.set(false);

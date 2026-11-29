@@ -33,11 +33,18 @@ export class PanelAlmacen {
   readonly items = ALMACEN_MENU;
   // Avisos de Intelisis "por revisar" sin atender (cancelaciones y cambios en lotes).
   readonly avisosPorRevisar = signal(0);
+  // Actas de caducados y dañados que Farmacia entregó y Almacén no ha marcado como recibidas.
+  readonly actasPorRecibir = signal(0);
 
   constructor() {
     recargarAlmacen();
-    inject(AlmacenApi).resumenAvisosIntelisis().subscribe({
+    const api = inject(AlmacenApi);
+    api.resumenAvisosIntelisis().subscribe({
       next: (resumen) => this.avisosPorRevisar.set(resumen.REVISAR ?? 0),
+      error: () => {},
+    });
+    api.actasCaducos().subscribe({
+      next: (actas) => this.actasPorRecibir.set(actas.filter((a) => a.estatus === 'ENVIADA').length),
       error: () => {},
     });
   }

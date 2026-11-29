@@ -23,9 +23,13 @@ public class InventarioFarmaciaController {
     private final ServicioInventarioFarmacia servicio;
     private final ServicioConteoInicial conteoInicial;
 
-    public InventarioFarmaciaController(ServicioInventarioFarmacia servicio, ServicioConteoInicial conteoInicial) {
+    private final com.example.backend.farmacia.service.ServicioStockMinimoFarmacia stockMinimo;
+
+    public InventarioFarmaciaController(ServicioInventarioFarmacia servicio, ServicioConteoInicial conteoInicial,
+                                        com.example.backend.farmacia.service.ServicioStockMinimoFarmacia stockMinimo) {
         this.servicio = servicio;
         this.conteoInicial = conteoInicial;
+        this.stockMinimo = stockMinimo;
     }
 
     @GetMapping("/existencias")
@@ -41,6 +45,12 @@ public class InventarioFarmaciaController {
     public ResponseEntity<LoteFarmaciaResponse> cambiarUbicacion(@PathVariable Long id, @RequestBody UbicacionRequest request,
                                                                  Authentication authentication) {
         return ResponseEntity.ok(servicio.cambiarUbicacion(id, request.ubicacion(), authentication.getName()));
+    }
+
+    // Claves por debajo de su mínimo (lo vigente no cubre los días de cobertura).
+    @GetMapping("/existencias/bajo-minimo")
+    public ResponseEntity<com.example.backend.farmacia.service.ServicioStockMinimoFarmacia.StockMinimo> bajoMinimo() {
+        return ResponseEntity.ok(stockMinimo.bajoMinimo());
     }
 
     @GetMapping("/existencias/estantes")

@@ -1,3 +1,4 @@
+import type { ActaCaducos } from '../shared/actas-caducos/actas-caducos';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
@@ -752,6 +753,15 @@ export class AlmacenApi {
   /** Vale del pedido; area 'farmacia' usa la ruta de Farmacia (cada rol solo entra a la suya). */
   valePedido(pedidoId: number, area: 'almacen' | 'farmacia' = 'almacen'): Observable<ValePedido> {
     return this.http.get<ValePedido>(`${API_BASE_URL}/${area}/solicitudes/pedidos/${pedidoId}/vale`, this.cabeceras());
+  }
+
+  /** Actas de caducados y dañados que entrega Farmacia; Almacén las marca como recibidas. */
+  actasCaducos(): Observable<ActaCaducos[]> {
+    return this.http.get<ActaCaducos[]>(`${API_BASE_URL}/almacen/actas-caducos`, this.cabeceras());
+  }
+
+  recibirActa(id: number, partidas: { partidaId: number; piezasRecibidas: number; motivo: string | null }[]): Observable<ActaCaducos> {
+    return this.http.post<ActaCaducos>(`${API_BASE_URL}/almacen/actas-caducos/${id}/recibir`, { partidas }, this.cabeceras());
   }
 
   /** Pedido por paquete: Almacén anota cuántas cajas trae cada paquete. */

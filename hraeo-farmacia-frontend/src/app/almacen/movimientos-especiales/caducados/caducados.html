@@ -8,6 +8,13 @@
   <div class="message" [class]="'message ' + tipoMensaje()" role="status">{{ mensaje() }}</div>
 }
 
+@if (porRecibir().length) {
+  <div class="message error" role="status">
+    <strong>Farmacia te entregó {{ porRecibir().length }} {{ porRecibir().length === 1 ? 'acta' : 'actas' }} de caducados o dañados por recibir:</strong>
+    {{ porRecibir().map((a) => a.folio).join(', ') }}. Revisa el medicamento contra el acta y márcala como recibida abajo.
+  </div>
+}
+
 <div class="stock-split">
   <div>
     <span>Inventario disponible</span>
@@ -122,4 +129,82 @@
     </table>
   </div>
     <app-paginador [control]="pagCaducados" />
+</section>
+
+<section class="card">
+  <div class="card-heading">
+    <div>
+      <p class="eyebrow">De Farmacia</p>
+      <h2>Actas de caducados y dañados</h2>
+    </div>
+  </div>
+  <p class="card-help">Farmacia entrega lo caducado y lo dañado con un acta. Revisa lote por lote y marca "Recibido": si llegó distinto, escribe cuánto llegó y por qué. Queda tu nombre y la fecha.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Folio</th><th>Entregó</th><th class="number">Lotes</th><th class="number">Piezas</th><th>Estado</th><th></th></tr></thead>
+      <tbody>
+        @for (a of actas(); track a.id) {
+          <tr>
+            <td><strong>{{ a.folio }}</strong><small>{{ a.fecha | date: 'dd/MM/yyyy HH:mm' }}</small></td>
+            <td>{{ a.entrego }}</td>
+            <td class="number">{{ a.partidas.length }}</td>
+            <td class="number">{{ a.partidas.reduce((t, x) => t + x.piezasEnviadas, 0) }}</td>
+            <td>
+              @if (a.estatus === 'RECIBIDA') {
+                <strong>Recibida</strong><small>{{ a.recibio }} · {{ a.fechaRecepcion | date: 'dd/MM/yyyy HH:mm' }}</small>
+              } @else {
+                <strong>Por recibir</strong><small>{{ diasSinRecibir(a) ? 'hace ' + diasSinRecibir(a) + ' día(s)' : 'hoy' }}</small>
+              }
+            </td>
+            <td>
+              <button type="button" class="link-button" (click)="abrir(a)">{{ abierta() === a.id ? 'Cerrar' : a.estatus === 'ENVIADA' && puedeRecibir() ? 'Revisar y recibir' : 'Ver' }}</button>
+              <button type="button" class="link-button" (click)="imprimirActa(a)">🖨 Acta</button>
+            </td>
+          </tr>
+          @if (abierta() === a.id) {
+            <tr>
+              <td colspan="6">
+                <table>
+                  <thead><tr><th>Clave</th><th>Lote</th><th>Caducidad</th><th>Motivo</th><th class="number">Enviadas</th><th class="number">Recibidas</th><th>Si llegó distinto, por qué</th></tr></thead>
+                  <tbody>
+                    @for (p of a.partidas; track p.id) {
+                      <tr>
+                        <td><strong>{{ p.clave }}</strong><small>{{ p.medicamento }}</small></td>
+                        <td>{{ p.lote }}</td>
+                        <td>{{ p.caducidad | date: 'dd/MM/yyyy' }}</td>
+                        <td>{{ motivoActa[p.motivo] }}</td>
+                        <td class="number">{{ p.piezasEnviadas }}</td>
+                        <td class="number">
+                          @if (a.estatus === 'ENVIADA' && puedeRecibir()) {
+                            <input type="number" min="0" [max]="p.piezasEnviadas" [ngModel]="recibidas()[p.id]" (ngModelChange)="cambiarRecibidas(p.id, $event)" [attr.aria-label]="'Piezas recibidas de ' + p.clave" />
+                          } @else {
+                            {{ p.piezasRecibidas ?? '—' }}
+                          }
+                        </td>
+                        <td>
+                          @if (a.estatus === 'ENVIADA' && puedeRecibir()) {
+                            <input [ngModel]="motivos()[p.id] ?? ''" (ngModelChange)="cambiarMotivo(p.id, $event)" maxlength="200" [disabled]="recibidas()[p.id] === p.piezasEnviadas" placeholder="Solo si llegó distinto" />
+                          } @else {
+                            {{ p.motivoDiferencia ?? '' }}
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+                @if (a.estatus === 'ENVIADA' && puedeRecibir()) {
+                  <div class="actions">
+                    @if (faltaParaRecibir(a)) { <span class="card-help">{{ faltaParaRecibir(a) }}</span> }
+                    <button type="button" class="primary-button" [disabled]="!!faltaParaRecibir(a) || recibiendo()" (click)="recibir(a)">{{ recibiendo() ? 'Guardando…' : 'Recibido' }}</button>
+                  </div>
+                }
+              </td>
+            </tr>
+          }
+        } @empty {
+          <tr><td colspan="6" class="empty">Farmacia todavía no ha entregado actas de caducados.</td></tr>
+        }
+      </tbody>
+    </table>
+  </div>
 </section>

@@ -27,6 +27,7 @@ interface EntregaFila {
   fuente: 'HAERO' | 'Intelisis';
   medico?: string | null;
   financiamiento?: string | null;
+  area?: string | null;
 }
 
 // Etapas que recorre un lote; se llenan con SICOMED y, donde SICOMED no sabe, con Intelisis.
