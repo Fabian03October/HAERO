@@ -289,7 +289,7 @@ public class ServicioEntregas {
     static LoteFarmacia elegirLote(String clave, String numeroLote, List<LoteFarmacia> lotes, Map<Long, Integer> restante) {
         LocalDate hoy = LocalDate.now();
         LoteFarmacia fefo = lotes.stream()
-                .filter(l -> restante.getOrDefault(l.getId(), l.getPiezas()) > 0 && !l.getCaducidad().isBefore(hoy))
+                .filter(l -> restante.getOrDefault(l.getId(), l.getPiezas()) > 0 && l.getCaducidad().isAfter(hoy))
                 .min(Comparator.comparing(LoteFarmacia::getCaducidad).thenComparing(LoteFarmacia::getId))
                 .orElse(null);
         if (numeroLote == null) {
@@ -301,7 +301,8 @@ public class ServicioEntregas {
         LoteFarmacia lote = lotes.stream().filter(l -> l.getNumeroLote().equalsIgnoreCase(numeroLote)).findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         "El lote " + numeroLote + " de la clave " + clave + " no está en el inventario de Farmacia"));
-        if (lote.getCaducidad().isBefore(hoy)) {
+        // Caduca hoy = ya no se entrega.
+        if (!lote.getCaducidad().isAfter(hoy)) {
             // HU30 CA4.
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El lote " + lote.getNumeroLote() + " venció el "
                     + lote.getCaducidad() + ". No se puede entregar; apártalo para darlo de baja");
@@ -322,7 +323,7 @@ public class ServicioEntregas {
         }
         LocalDate hoy = LocalDate.now();
         boolean hayExistencia = loteFarmaciaRepository.findByMedicamentoClave(clave.getMedicamento().getClave()).stream()
-                .anyMatch(l -> l.getPiezas() > 0 && !l.getCaducidad().isBefore(hoy));
+                .anyMatch(l -> l.getPiezas() > 0 && l.getCaducidad().isAfter(hoy));
         if (hayExistencia) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Hay existencia de la clave " + clave.getMedicamento().getClave()
                     + " en Farmacia: escribe por qué no se dispensa");

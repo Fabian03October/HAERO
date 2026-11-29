@@ -486,7 +486,7 @@ public class ServicioCajasQuirofano {
         }
         LocalDate hoy = LocalDate.now();
         for (Pieza pieza : piezas(caja.id)) {
-            if (pieza.caducidad.isBefore(hoy)) {
+            if (!pieza.caducidad.isAfter(hoy)) { // caduca hoy = ya no sale
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El lote " + pieza.lote + " de " + pieza.clave + " venció el "
                         + pieza.caducidad + ": sácalo de la caja y repón con otro");
             }

@@ -1,7 +1,8 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
-import { forkJoin } from 'rxjs';
+import { firstValueFrom, forkJoin } from 'rxjs';
+import { Session } from '../../../auth/session';
 import {
   AlmacenApi,
   ESTATUS_SOLICITUD_TEXTO,
@@ -11,7 +12,7 @@ import {
   folioSolicitud,
   mensajeDeError,
 } from '../../almacen-api';
-import { SolicitudesAlmacen, estaVencido, formatoCaducidad } from '../../solicitudes-almacen';
+import { MovimientoSalida, SolicitudesAlmacen, estaVencido, formatoCaducidad } from '../../solicitudes-almacen';
 import { RotacionAlmacen } from '../../rotacion-almacen';
 import { Notificaciones } from '../../../shared/notificaciones/notificaciones';
 
@@ -37,6 +38,7 @@ export class BandejaDespacho {
   private readonly historial = inject(SolicitudesAlmacen);
   private readonly rotacion = inject(RotacionAlmacen);
   private readonly notificaciones = inject(Notificaciones);
+  private readonly session = inject(Session);
   protected readonly formatoCaducidad = formatoCaducidad;
   protected readonly estadoTexto = ESTATUS_SOLICITUD_TEXTO;
   protected readonly folio = folioSolicitud;
@@ -253,21 +255,23 @@ export class BandejaDespacho {
     });
     if (!confirmado) return;
     this.enviando.set(true);
+    const pestana = this.pestanaParaImprimir();
     this.api.despacharPedido(pedidoId, this.pedidoParcial()).subscribe({
       next: (respuesta) => {
         this.enviando.set(false);
         const sin = respuesta.sinExistencia.length ? ` Sin existencia, quedan pendientes: ${respuesta.sinExistencia.join(', ')}.` : '';
         this.mostrarMensaje(
-          `${folioPedido(pedidoId)}: se despacharon ${respuesta.despachadas.length} claves.${sin} Descarga su vale en Salidas registradas.`,
+          `${folioPedido(pedidoId)}: se despacharon ${respuesta.despachadas.length} claves.${sin} Se abre para imprimir el comprobante y el vale; también están en Salidas registradas.`,
           'success',
           'Pedido despachado',
         );
-        this.historial.recargarSalidas();
+        void this.imprimirDespacho((s) => s.pedidoId === pedidoId, pedidoId, pestana);
         this.rotacion.recargar();
         this.recargarBandeja(true);
       },
       error: (error) => {
         this.enviando.set(false);
+        pestana?.close();
         this.mostrarMensaje(mensajeDeError(error, 'No se pudo despachar el pedido.'), 'error');
       },
     });
@@ -303,12 +307,14 @@ export class BandejaDespacho {
     const nombre = solicitud.nombreGenerico || solicitud.clave;
 
     this.enviando.set(true);
+    const pestana = this.pestanaParaImprimir();
     this.api.despachar(solicitud.id, { partidas, parcial: this.esParcial(), confirmarFueraDeFefo: this.fueraDeFefo(),
       motivoFueraDeFefo: this.saleFueraDeFefo() ? this.motivoFueraDeFefo().trim() : undefined,
       motivoFaltante: this.esParcial() ? this.motivoFaltante().trim() || undefined : undefined }).subscribe({
       next: (respuesta) => {
         this.enviando.set(false);
-        this.historial.recargarSalidas();
+        void this.imprimirDespacho((s) => (solicitud.pedidoId ? s.pedidoId === solicitud.pedidoId : s.solicitudId === solicitud.id),
+          solicitud.pedidoId ?? null, pestana, solicitud.clave);
         this.rotacion.recargar();
         if (respuesta.estatus === 'ATENDIDA') {
           this.mostrarMensaje(`Solicitud ${folioSolicitud(solicitud.id)} atendida: se despacharon ${cajas} cajas de ${nombre}.`, 'success', 'Solicitud atendida');
@@ -321,6 +327,7 @@ export class BandejaDespacho {
       },
       error: (error) => {
         this.enviando.set(false);
+        pestana?.close();
         this.mostrarMensaje(mensajeDeError(error, 'No se pudo registrar el despacho.'), 'error');
         // El inventario pudo cambiar (otro despachador); se vuelve a leer.
         this.seleccionar(solicitud.id);
@@ -347,6 +354,51 @@ export class BandejaDespacho {
         this.mostrarMensaje(mensajeDeError(error, 'No se pudieron guardar las cajas por paquete.'), 'error');
       },
     });
+  }
+
+  /**
+   * Al terminar un despacho se abre para imprimir, en un solo PDF, el comprobante de salida (para Almacén, con firma
+   * del jefe en turno y sello) y el vale del pedido (para Farmacia). Si falla, quedan en Salidas registradas.
+   */
+  private async imprimirDespacho(delDespacho: (s: MovimientoSalida) => boolean, pedidoId: number | null, pestana: Window | null,
+                                 claveDespachada?: string): Promise<void> {
+    try {
+      const vale = pedidoId ? { folio: folioPedido(pedidoId), datos: await firstValueFrom(this.api.valePedido(pedidoId)) } : null;
+      // Pedido con varias claves: se imprime hasta despachar la última, con todo el pedido junto.
+      const faltan = vale?.datos.noSurtido.filter((n) => n.estatus === 'PENDIENTE' && n.surtidas === 0 && n.clave !== claveDespachada) ?? [];
+      if (claveDespachada && faltan.length) {
+        this.mostrarMensaje(
+          `Falta despachar ${faltan.length} ${faltan.length === 1 ? 'clave' : 'claves'} de ${vale!.folio} (${faltan.map((n) => n.clave).join(', ')}). ` +
+            'El comprobante y el vale se abren para imprimir al despachar la última.',
+          'info',
+        );
+        pestana?.close();
+        void this.historial.recargarSalidas();
+        return;
+      }
+      const historial = await this.historial.recargarSalidas();
+      const salidas = historial.filter((s) => s.tipo === 'FARMACIA' && delDespacho(s));
+      if (!salidas.length) {
+        pestana?.close();
+        return;
+      }
+      const { armarDespacho, imprimirPdf, cargarLogo } = await import('../salidas-registradas/comprobante-salidas');
+      imprimirPdf(armarDespacho(salidas, historial, vale, this.session.usuarioActual()?.nombreCompleto ?? '', await cargarLogo()), pestana,
+        `despacho-${vale?.folio ?? 'solicitud'}.pdf`);
+    } catch {
+      pestana?.close();
+      this.notificaciones.error('El despacho quedó registrado, pero no se pudo abrir para imprimir. Imprímelo desde Salidas registradas.');
+    }
+  }
+
+  /** Se abre al hacer clic en despachar, para que el navegador no la bloquee después. */
+  private pestanaParaImprimir(): Window | null {
+    const ventana = window.open('', '_blank');
+    if (ventana) {
+      ventana.document.title = 'Preparando documentos…';
+      ventana.document.body.innerHTML = '<p style="font:16px system-ui;padding:24px">Registrando el despacho y preparando el comprobante y el vale…</p>';
+    }
+    return ventana;
   }
 
   private limpiarDetalle(): void {

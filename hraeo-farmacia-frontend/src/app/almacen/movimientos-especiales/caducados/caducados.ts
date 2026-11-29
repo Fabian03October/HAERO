@@ -5,8 +5,8 @@ import { InventarioAlmacen } from '../../inventario-almacen';
 import { LoteAgrupado, MovimientosEspecialesAlmacen } from '../../movimientos-especiales-almacen';
 import { SolicitudesAlmacen, formatoCaducidad } from '../../solicitudes-almacen';
 
-// Movimientos especiales · Caducados (HU19). El sistema sugiere los lotes vencidos,
-// pero solo se mueven cuando el despachador confirma (CA4).
+// Movimientos especiales · Caducados (HU19). Los lotes vencidos pasan solos a las 00:00 (usuario "sistema");
+// lo que quede pendiente se puede mover a mano.
 @Component({
   selector: 'app-caducados',
   imports: [Paginador, DatePipe],

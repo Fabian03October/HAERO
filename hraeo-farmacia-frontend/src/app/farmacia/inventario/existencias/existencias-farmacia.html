@@ -58,6 +58,7 @@
                   <th class="number">Piezas</th>
                   <th class="number">Cajas</th>
                   <th>Prioridad</th>
+                  @if (puedeDarDeBaja()) { <th></th> }
                 </tr>
               </thead>
               <tbody>
@@ -108,12 +109,44 @@
                         @default { <span class="pill">En espera</span> }
                       }
                     </td>
+                    @if (puedeDarDeBaja()) {
+                      <td>
+                        @if (lote.estado !== 'VENCIDO') {
+                          <button class="link" type="button" (click)="empezarBaja(lote)">Dar de baja</button>
+                        }
+                      </td>
+                    }
                   </tr>
+                  @if (dandoDeBaja() === lote.id) {
+                    <tr class="fila-baja">
+                      <td colspan="10">
+                        <div class="baja-form">
+                          <strong>Baja de {{ lote.clave }} · lote {{ lote.lote }} ({{ lote.piezas }} piezas)</strong>
+                          <label>Piezas
+                            <input type="number" min="1" [max]="lote.piezas" [ngModel]="bajaPiezas()" (ngModelChange)="bajaPiezas.set($event)" />
+                          </label>
+                          <label>Motivo
+                            <select [ngModel]="bajaMotivo()" (ngModelChange)="bajaMotivo.set($event)">
+                              <option value="DANO">Daño</option>
+                              <option value="EXTRAVIO">Extravío</option>
+                            </select>
+                          </label>
+                          <label class="detalle">Qué pasó
+                            <input [ngModel]="bajaDetalle()" (ngModelChange)="bajaDetalle.set($event)" maxlength="300" placeholder="Ej. frasco roto, caja mojada" />
+                          </label>
+                          <button class="btn" type="button" [disabled]="!!faltaParaBaja(lote) || guardandoBaja()" (click)="guardarBaja(lote)">{{ guardandoBaja() ? 'Guardando…' : 'Dar de baja' }}</button>
+                          <button class="link" type="button" (click)="dandoDeBaja.set(null)">Cancelar</button>
+                          @if (faltaParaBaja(lote)) { <small class="sub">{{ faltaParaBaja(lote) }}</small> }
+                          <small class="sub">Queda con tu usuario, la fecha y el motivo. Lo caducado no se da de baja aquí: pasa solo a Caducados y mermas a las 00:00 del día que caduca.</small>
+                        </div>
+                      </td>
+                    </tr>
+                  }
                 } @empty {
                   @if (lotes().length) {
-                    <tr><td colspan="9" class="empty">Ningún lote coincide con la búsqueda o el filtro.</td></tr>
+                    <tr><td colspan="10" class="empty">Ningún lote coincide con la búsqueda o el filtro.</td></tr>
                   } @else {
-                    <tr><td colspan="9" class="empty">{{ cargando() ? 'Cargando…' : 'El inventario de Farmacia está vacío. Se llena con el alta inicial de los estantes y la recepción de los despachos de Almacén.' }}</td></tr>
+                    <tr><td colspan="10" class="empty">{{ cargando() ? 'Cargando…' : 'El inventario de Farmacia está vacío. Se llena con el alta inicial de los estantes y la recepción de los despachos de Almacén.' }}</td></tr>
                   }
                 }
               </tbody>

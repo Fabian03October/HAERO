@@ -43,9 +43,12 @@ public class MovimientosEspecialesController {
     }
 
     @GetMapping("/caducados")
-    public ResponseEntity<List<CaducadoResponse>> listarCaducados(@RequestParam(defaultValue = "false") boolean pendientes,
-                                                                  Authentication authentication) {
-        servicio.apartarVencidos(authentication.getName());
+    public ResponseEntity<List<CaducadoResponse>> listarCaducados(@RequestParam(defaultValue = "false") boolean pendientes) {
+        try {
+            servicio.apartarVencidos();
+        } catch (org.springframework.dao.OptimisticLockingFailureException yaLoHizoOtro) {
+            // A la misma hora lo estaba haciendo la tarea de las 00:00; la lista sale igual.
+        }
         return ResponseEntity.ok(servicio.listarCaducados(pendientes));
     }
 

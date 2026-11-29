@@ -1,7 +1,7 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { MovimientoSalida, TIPO_SALIDA_TEXTO, formatoCaducidad } from '../../solicitudes-almacen';
-import type { ValePedido } from '../../almacen-api';
+import { folioPedido, type ValePedido } from '../../almacen-api';
 import { anotar } from '../../../shared/reporte-excel';
 
 export const GUINDA: [number, number, number] = [97, 18, 50];
@@ -44,29 +44,104 @@ export const ESTILO_TABLA = {
 export function armarComprobante(elegidas: MovimientoSalida[], historial: MovimientoSalida[], generadoPor: string, logo?: string): { doc: Documento; nombre: string } {
   const doc = new jsPDF({ unit: 'mm', format: 'letter' }) as Documento;
   const generado = new Date();
+  const grupos = dibujarComprobante(doc, elegidas, historial, logo);
+  pies(doc, generado, generadoPor);
+  return { doc, nombre: nombreArchivo(grupos, generado) };
+}
 
+/**
+ * Al terminar un despacho: el comprobante de salida (se queda en Almacén, con el sello) y, si es de un pedido,
+ * su vale (para Farmacia), en un solo PDF para imprimir y firmar de una vez.
+ */
+export function armarDespacho(salidas: MovimientoSalida[], historial: MovimientoSalida[], vale: { folio: string; datos: ValePedido } | null,
+                              generadoPor: string, logo?: string): Documento {
+  const doc = new jsPDF({ unit: 'mm', format: 'letter' }) as Documento;
+  dibujarComprobante(doc, salidas, historial, logo);
+  if (vale) {
+    doc.addPage();
+    dibujarVale(doc, vale.folio, vale.datos, logo);
+  }
+  pies(doc, new Date(), generadoPor);
+  return doc;
+}
+
+/**
+ * Muestra el PDF en una pestaña para imprimirlo (⌘P o el botón de imprimir del visor). Un marco oculto no sirve:
+ * Safari imprime las hojas en blanco. Si el navegador bloquea la pestaña, se descarga el PDF.
+ */
+export function imprimirPdf(doc: Documento, ventana: Window | null = null, archivo = 'despacho.pdf'): void {
+  const url = URL.createObjectURL(doc.output('blob'));
+  if (ventana && !ventana.closed) {
+    ventana.location.href = url;
+  } else if (!window.open(url, '_blank')) {
+    doc.save(archivo);
+  }
+  // La pestaña sigue usando el PDF un rato; se libera después.
+  setTimeout(() => URL.revokeObjectURL(url), 10 * 60_000);
+}
+
+function dibujarComprobante(doc: Documento, elegidas: MovimientoSalida[], historial: MovimientoSalida[], logo?: string): MovimientoSalida[][] {
+  // Un comprobante por pedido con todas sus claves y lotes; las solicitudes sueltas (de antes de los pedidos), una
+  // por solicitud; préstamos, transferencias, canjes y caducados, cada uno en su hoja.
   const grupos: MovimientoSalida[][] = [];
-  const solicitudesVistas = new Set<number>();
+  const vistos = new Set<string>();
   for (const salida of ordenarPorFecha(elegidas)) {
-    if (salida.solicitudId == null) {
+    const llave = salida.pedidoId != null ? `P${salida.pedidoId}` : salida.solicitudId != null ? `S${salida.solicitudId}` : null;
+    if (llave === null) {
       grupos.push([salida]);
-    } else if (!solicitudesVistas.has(salida.solicitudId)) {
-      solicitudesVistas.add(salida.solicitudId);
-      grupos.push(ordenarPorFecha(historial.filter((otra) => otra.solicitudId === salida.solicitudId)));
+    } else if (!vistos.has(llave)) {
+      vistos.add(llave);
+      grupos.push(ordenarPorFecha(historial.filter((otra) =>
+        salida.pedidoId != null ? otra.pedidoId === salida.pedidoId : otra.solicitudId === salida.solicitudId)));
     }
   }
 
   grupos.forEach((grupo, indice) => {
     if (indice > 0) doc.addPage();
     let y = encabezado(doc, grupo[0], logo);
-    y = grupo[0].solicitudId != null ? datosSolicitud(doc, grupo, y) : datosMovimiento(doc, grupo[0], y);
-    y = tablaEntregas(doc, grupo, y);
+    if (grupo[0].pedidoId != null) {
+      y = datosPedido(doc, grupo, y);
+      y = tablaPedido(doc, grupo, y);
+    } else {
+      y = grupo[0].solicitudId != null ? datosSolicitud(doc, grupo, y) : datosMovimiento(doc, grupo[0], y);
+      y = tablaEntregas(doc, grupo, y);
+    }
     y = leyenda(doc, grupo, y, logo);
     firmas(doc, grupo, y, logo);
   });
+  return grupos;
+}
 
-  pies(doc, generado, generadoPor);
-  return { doc, nombre: nombreArchivo(grupos, generado) };
+function datosPedido(doc: Documento, grupo: MovimientoSalida[], y: number): number {
+  const primera = grupo[0];
+  const claves = new Set(grupo.map((s) => s.clave)).size;
+  const cajas = grupo.reduce((total, s) => total + s.cajas, 0);
+  return bloqueDatos(doc, 'Pedido de Farmacia', y, [
+    ['Pedido', folioPedido(primera.pedidoId!)],
+    ['Solicitó (Farmacia)', primera.solicitadoPor ?? 'Sin dato'],
+    ['Fecha y hora del pedido', primera.fechaSolicitud ? fechaHora(primera.fechaSolicitud) : 'Sin dato'],
+    ['Claves entregadas', String(claves)],
+    ['Cajas entregadas', String(cajas)],
+  ]);
+}
+
+/** Todas las claves del pedido con sus lotes, ubicaciones y cajas, en una sola tabla. */
+function tablaPedido(doc: Documento, grupo: MovimientoSalida[], y: number): number {
+  subtitulo(doc, 'Entregas de Almacén', y);
+  const ordenadas = [...grupo].sort((a, b) => a.clave.localeCompare(b.clave) || a.fecha.localeCompare(b.fecha));
+  const total = grupo.reduce((suma, s) => suma + s.cajas, 0);
+  tabla(doc, {
+    startY: y + 3,
+    margin: { left: MARGEN, right: MARGEN },
+    head: [['Clave', 'Medicamento', 'Lote', 'Caducidad', 'Ubicación', 'Cajas', 'Fecha y hora', 'Despachó']],
+    body: ordenadas.map((s) => [s.clave, s.nombreGenerico.length > 60 ? s.nombreGenerico.slice(0, 58).trimEnd() + '…' : s.nombreGenerico,
+      s.lote, formatoCaducidad(s.caducidad), s.ubicacion, String(s.cajas), fechaHora(s.fecha), s.usuario || 'Sin dato']),
+    foot: [['', '', '', '', 'Total', { content: String(total), styles: { halign: 'right' } }, '', '']],
+    ...ESTILO_TABLA,
+    footStyles: { fillColor: [246, 233, 237], textColor: GUINDA, fontStyle: 'bold' },
+    columnStyles: { 1: { cellWidth: 42 }, 5: { halign: 'right' } },
+  });
+  return doc.lastAutoTable.finalY + 10;
 }
 
 export function descargarComprobante(elegidas: MovimientoSalida[], historial: MovimientoSalida[], generadoPor: string, logo?: string): void {
@@ -89,7 +164,12 @@ function corto(texto: string): string {
 
 export function armarValePedido(folio: string, vale: ValePedido, generadoPor: string, logo?: string): Documento {
   const doc = new jsPDF({ unit: 'mm', format: 'letter' }) as Documento;
-  const generado = new Date();
+  dibujarVale(doc, folio, vale, logo);
+  pies(doc, new Date(), generadoPor);
+  return doc;
+}
+
+function dibujarVale(doc: Documento, folio: string, vale: ValePedido, logo?: string): void {
   // Las entregas como salidas, para reusar las firmas y el encabezado al cambiar de hoja.
   const salidas: MovimientoSalida[] = vale.entregado.map((e, i) => ({
     id: i, tipo: 'FARMACIA', fecha: e.fecha, usuario: e.despacho ?? '', folio, solicitudId: vale.pedidoId, clave: e.clave,
@@ -102,7 +182,9 @@ export function armarValePedido(folio: string, vale: ValePedido, generadoPor: st
   };
   let y = encabezadoBase(doc, TITULO_VALE, folio, 'Pedido de Farmacia', logo);
   const cajas = salidas.reduce((total, s) => total + s.cajas, 0);
-  const faltan = vale.noSurtido.reduce((total, n) => total + n.faltan, 0);
+  // Un pedido por paquete sin cajas anotadas aún no tiene cajas: no se suma ni se muestra como cajas.
+  const sinCajas = (n: ValePedido['noSurtido'][number]) => !!n.paquetes && !n.cajasPorPaquete;
+  const faltan = vale.noSurtido.filter((n) => !sinCajas(n)).reduce((total, n) => total + n.faltan, 0);
   y = bloqueDatos(doc, 'Pedido de Farmacia', y, [
     ['Solicitó (Farmacia)', vale.solicitadoPor ?? 'Sin dato'],
     ['Fecha y hora del pedido', fechaHora(vale.fechaPedido)],
@@ -138,7 +220,7 @@ export function armarValePedido(folio: string, vale: ValePedido, generadoPor: st
       head: [['Clave', 'Medicamento', 'Paquete', 'Pedidas', 'Surtidas', 'Faltan', 'Motivo']],
       body: vale.noSurtido.map((n) => [n.clave, corto(n.medicamento),
         n.paquetes ? `${n.paquetes} paq.` + (n.cajasPorPaquete ? ` × ${n.cajasPorPaquete}` : ' (sin anotar cajas)') : 'No aplica',
-        String(n.pedidas), String(n.surtidas), String(n.faltan),
+        sinCajas(n) ? '—' : String(n.pedidas), String(n.surtidas), sinCajas(n) ? '—' : String(n.faltan),
         n.motivo + (n.estatus === 'RECHAZADA' ? ' (no se surtirá)' : n.estatus === 'CANCELADA' ? ' (Farmacia la canceló)' : '')]),
       ...ESTILO_TABLA,
       headStyles: { fillColor: DORADO, textColor: 255, fontStyle: 'bold' },
@@ -147,8 +229,6 @@ export function armarValePedido(folio: string, vale: ValePedido, generadoPor: st
     y = doc.lastAutoTable.finalY + 10;
   }
   firmas(doc, salidas.length ? salidas : [referencia], y, logo, TITULO_VALE);
-  pies(doc, generado, generadoPor);
-  return doc;
 }
 
 export function descargarValePedido(folio: string, vale: ValePedido, generadoPor: string, logo?: string): void {
@@ -280,7 +360,14 @@ function leyenda(doc: Documento, grupo: MovimientoSalida[], y: number, logo?: st
   const ultima = grupo[grupo.length - 1];
   const cajas = grupo.reduce((total, salida) => total + salida.cajas, 0);
   let texto: string;
-  if (primera.solicitudId != null) {
+  if (primera.pedidoId != null) {
+    const quien = primera.solicitadoPor ? `de ${primera.solicitadoPor}, del área de Farmacia,` : 'del área de Farmacia';
+    const cuando = primera.fechaSolicitud ? ` el día ${fechaLarga(primera.fechaSolicitud)}` : '';
+    const claves = new Set(grupo.map((s) => s.clave)).size;
+    texto =
+      `Recibí el pedido ${folioPedido(primera.pedidoId)} ${quien}${cuando}, ` +
+      `y lo atendí entregando ${cajas} caja(s) de ${claves} clave(s), de los lotes y ubicaciones que se detallan en este comprobante.`;
+  } else if (primera.solicitudId != null) {
     const quien = primera.solicitadoPor ? `de ${primera.solicitadoPor}, del área de Farmacia,` : 'del área de Farmacia';
     const cuando = primera.fechaSolicitud ? ` el día ${fechaLarga(primera.fechaSolicitud)}` : '';
     texto =
@@ -334,27 +421,26 @@ function firmas(doc: Documento, grupo: MovimientoSalida[], y: number, logo?: str
   const salida = grupo[0];
   // Por Almacén firma quien hizo la última entrega.
   const almacen = grupo[grupo.length - 1].usuario;
-  y = asegurarEspacio(doc, y, 34, salida, logo, titulo);
+  // El comprobante se queda en Almacén: firman quien despachó y el jefe en turno, y lleva el sello de Almacén.
+  const comprobante = !titulo;
+  y = asegurarEspacio(doc, y, comprobante ? 62 : 34, salida, logo, titulo);
   const alto = doc.internal.pageSize.getHeight();
   const ancho = doc.internal.pageSize.getWidth();
-  // Las firmas van hacia el pie de la hoja si hay lugar; si no, debajo de lo anterior.
-  const lineaY = Math.max(y + 22, Math.min(alto - 44, y + 60));
-  const columna = (ancho - MARGEN * 2 - 20) / 2;
-  const firmantes: [string, string][] =
-    salida.solicitudId != null
-      ? [
-          ['Entregó · Almacén', almacen],
-          ['Recibió · Farmacia', salida.solicitadoPor ?? ''],
-        ]
-      : [
-          ['Entregó · Almacén', almacen],
-          [salida.institucion ? `Recibió · ${salida.institucion}` : 'Autorizó', ''],
-        ];
+  const recibe: [string, string] = salida.solicitudId != null
+    ? ['Recibió · Farmacia', salida.solicitadoPor ?? '']
+    : [salida.institucion ? `Recibió · ${salida.institucion}` : 'Autorizó', ''];
+  const firmantes: [string, string][] = comprobante
+    ? [['Despachó · Almacén', almacen], ['Jefe en turno · Almacén', ''], recibe]
+    : [['Entregó · Almacén', almacen], recibe];
+  const separacion = comprobante ? 10 : 20;
+  const columna = (ancho - MARGEN * 2 - separacion * (firmantes.length - 1)) / firmantes.length;
+  // Las firmas van hacia el pie de la hoja si hay lugar (dejando el sello debajo); si no, debajo de lo anterior.
+  const lineaY = Math.max(y + 22, Math.min(alto - (comprobante ? 72 : 44), y + 60));
   doc.setDrawColor(...GRIS);
   doc.setLineWidth(0.3);
   anotar(doc, { tipo: 'firmas', firmantes });
   firmantes.forEach(([cargo, nombre], i) => {
-    const centro = MARGEN + i * (columna + 20) + columna / 2;
+    const centro = MARGEN + i * (columna + separacion) + columna / 2;
     doc.line(centro - columna / 2, lineaY, centro + columna / 2, lineaY);
     doc.setTextColor(43, 43, 43);
     doc.setFont('helvetica', 'bold');
@@ -365,6 +451,18 @@ function firmas(doc: Documento, grupo: MovimientoSalida[], y: number, logo?: str
     doc.setFontSize(8.5);
     doc.text(`${cargo} · firma`, centro, lineaY + 9.5, { align: 'center', maxWidth: columna });
   });
+  if (comprobante) {
+    // Recuadro para el sello de Almacén.
+    const selloY = lineaY + 16;
+    doc.setDrawColor(...GRIS);
+    doc.setLineDashPattern([1.5, 1.5], 0);
+    doc.roundedRect(ancho / 2 - 30, selloY, 60, 24, 2, 2);
+    doc.setLineDashPattern([], 0);
+    doc.setTextColor(...GRIS);
+    doc.setFontSize(8.5);
+    doc.text('Sello de Almacén', ancho / 2, selloY + 27.5, { align: 'center' });
+    anotar(doc, { tipo: 'texto', texto: 'Sello de Almacén:' });
+  }
 }
 
 export function pies(doc: Documento, generado: Date, generadoPor: string): void {
@@ -394,6 +492,7 @@ export function subtitulo(doc: Documento, texto: string, y: number): void {
 
 // Folio de la solicitud; los movimientos sin solicitud se identifican por su número.
 function referencia(salida: MovimientoSalida): string {
+  if (salida.pedidoId != null) return folioPedido(salida.pedidoId);
   return salida.solicitudId != null ? salida.folio : `MOV-${String(salida.id).padStart(5, '0')}`;
 }
 

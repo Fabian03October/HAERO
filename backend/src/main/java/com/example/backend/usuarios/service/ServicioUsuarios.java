@@ -56,7 +56,8 @@ public class ServicioUsuarios {
                 ? usuarioRepository.findAll()
                 : usuarioRepository.findByNombreCompletoContainingIgnoreCase(nombre);
 
-        return usuarios.stream().map(this::aRespuesta).toList();
+        // El usuario "sistema" (lo automático) no se administra.
+        return usuarios.stream().filter(u -> !"sistema".equals(u.getNombreUsuario())).map(this::aRespuesta).toList();
     }
 
     public UsuarioResponse crearUsuario(CrearUsuarioRequest request, String nombreUsuarioSolicitante) {

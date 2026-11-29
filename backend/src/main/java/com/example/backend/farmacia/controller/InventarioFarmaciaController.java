@@ -76,14 +76,22 @@ public class InventarioFarmaciaController {
     }
 
     @GetMapping("/bajas")
-    public ResponseEntity<List<BajaResponse>> bajas(Authentication authentication) {
-        servicio.bajasAutomaticasPorCaducidad(authentication.getName());
+    public ResponseEntity<List<BajaResponse>> bajas() {
+        try {
+            servicio.bajasAutomaticasPorCaducidad();
+        } catch (org.springframework.dao.OptimisticLockingFailureException yaLoHizoOtro) {
+            // A la misma hora lo estaba haciendo la tarea de las 00:00; la lista sale igual.
+        }
         return ResponseEntity.ok(servicio.bajas());
     }
 
     @GetMapping("/bajas/sugeridas")
-    public ResponseEntity<List<LoteFarmaciaResponse>> sugeridas(Authentication authentication) {
-        servicio.bajasAutomaticasPorCaducidad(authentication.getName());
+    public ResponseEntity<List<LoteFarmaciaResponse>> sugeridas() {
+        try {
+            servicio.bajasAutomaticasPorCaducidad();
+        } catch (org.springframework.dao.OptimisticLockingFailureException yaLoHizoOtro) {
+            // A la misma hora lo estaba haciendo la tarea de las 00:00; la lista sale igual.
+        }
         return ResponseEntity.ok(servicio.sugeridosParaBaja());
     }
 

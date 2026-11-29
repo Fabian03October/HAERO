@@ -599,7 +599,7 @@ public class ServicioQuimioterapia {
                     catalogo.put(rs.getString(1), new Object[]{rs.getString(2), rs.getString(3), rs.getString(4)});
                 });
         Map<String, Integer> existencias = new HashMap<>();
-        haero.query("SELECT medicamento_clave, SUM(piezas) FROM farmacia_lote WHERE piezas > 0 AND caducidad >= ? GROUP BY medicamento_clave",
+        haero.query("SELECT medicamento_clave, SUM(piezas) FROM farmacia_lote WHERE piezas > 0 AND caducidad > ? GROUP BY medicamento_clave",
                 rs -> {
                     existencias.put(rs.getString(1), rs.getInt(2));
                 }, java.sql.Date.valueOf(LocalDate.now()));
@@ -999,7 +999,7 @@ public class ServicioQuimioterapia {
 
     /** Piezas vigentes de la clave en el estante de Farmacia. */
     private int existencia(String clave) {
-        Integer piezas = haero.queryForObject("SELECT COALESCE(SUM(piezas), 0) FROM farmacia_lote WHERE medicamento_clave = ? AND caducidad >= ?",
+        Integer piezas = haero.queryForObject("SELECT COALESCE(SUM(piezas), 0) FROM farmacia_lote WHERE medicamento_clave = ? AND caducidad > ?",
                 Integer.class, clave, java.sql.Date.valueOf(LocalDate.now()));
         return piezas == null ? 0 : piezas;
     }

@@ -102,6 +102,28 @@ export class SalidasRegistradas {
     }
   }
 
+  /** Comprobante de salida y vale del pedido en un solo PDF, para imprimir y firmar de una vez. */
+  async imprimirAmbos(): Promise<void> {
+    const pedidoId = this.pedidoElegido();
+    if (!pedidoId || this.generando()) return;
+    this.generando.set(true);
+    // La pestaña se abre en el clic; después el navegador la bloquearía.
+    const pestana = window.open('', '_blank');
+    try {
+      const { cargarLogo, armarDespacho, imprimirPdf } = await import('./comprobante-salidas');
+      const historial = this.solicitudes.salidas();
+      const elegidas = historial.filter((salida) => this.elegidas().has(salida.id));
+      const vale = await firstValueFrom(this.api.valePedido(pedidoId));
+      imprimirPdf(armarDespacho(elegidas, historial, { folio: folioPedido(pedidoId), datos: vale },
+        this.session.usuarioActual()?.nombreCompleto ?? '', await cargarLogo()), pestana, `despacho-${folioPedido(pedidoId)}.pdf`);
+    } catch {
+      pestana?.close();
+      this.notificaciones.error('No se pudo preparar la impresión. Intenta de nuevo.');
+    } finally {
+      this.generando.set(false);
+    }
+  }
+
   async descargarPdf(formato: 'pdf' | 'excel' = 'pdf'): Promise<void> {
     const historial = this.solicitudes.salidas();
     const elegidas = historial.filter((salida) => this.elegidas().has(salida.id));

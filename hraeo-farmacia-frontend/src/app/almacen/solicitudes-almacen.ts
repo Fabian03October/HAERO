@@ -71,10 +71,15 @@ export class SolicitudesAlmacen {
    * Todo lo que sale del Almacén: despachos a Farmacia y, por separado, préstamos,
    * transferencias, bajas a caducados y canjes (HU20 CA3). El CPM solo cuenta FARMACIA.
    */
-  recargarSalidas(): void {
-    this.api.listarMovimientos().subscribe({
-      next: (lista) => this._salidas.set(lista.map(aSalida).filter((salida): salida is MovimientoSalida => salida !== null)),
-      error: () => {},
+  recargarSalidas(): Promise<MovimientoSalida[]> {
+    return new Promise((listo) => {
+      this.api.listarMovimientos().subscribe({
+        next: (lista) => {
+          this._salidas.set(lista.map(aSalida).filter((salida): salida is MovimientoSalida => salida !== null));
+          listo(this._salidas());
+        },
+        error: () => listo(this._salidas()),
+      });
     });
   }
 

@@ -280,6 +280,8 @@ export interface Baja {
   fecha: string;
   usuario: string;
   deDevolucion: boolean;
+  // Estante donde estaba (para retirarlo y entregarlo).
+  ubicacion?: string | null;
 }
 
 // HU31 y HU32

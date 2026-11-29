@@ -11,119 +11,62 @@
           <div>
             <p class="eyebrow">Inventario</p>
             <h1>Caducados y mermas</h1>
-            <p class="hero-text">Baja de lo que caduca, se daña o se extravía en Farmacia, con su motivo. Las bajas descuentan el inventario, no cuentan como entregas a pacientes y aparecen aparte en el resumen del día.</p>
+            <p class="hero-text">Consulta y reportes de lo que salió del inventario de Farmacia. Lo que caduca pasa solo a esta lista a las 00:00 del día que caduca y ya no se puede entregar. Los daños y extravíos se dan de baja en Existencias, en el renglón del lote.</p>
           </div>
         </header>
 
         @if (error()) {
           <div class="banner error">{{ error() }}</div>
         }
-        @if (aviso()) {
-          <div class="banner info">{{ aviso() }}</div>
+        @if (caducadosHoy().length) {
+          <div class="banner error">
+            <strong>Hoy caducaron {{ caducadosHoy().length }} {{ caducadosHoy().length === 1 ? 'lote' : 'lotes' }} ({{ piezasHoy().toLocaleString('es-MX') }} piezas).</strong>
+            Ya se dieron de baja y no se pueden entregar. Retíralos del estante y entrégalos con su reporte firmado.
+            <button class="btn" type="button" (click)="verHoy()">Ver los de hoy</button>
+          </div>
         }
 
-        <div class="two-columns">
-          <section class="card">
-            <div class="barra">
-              <div class="filtros" role="tablist" aria-label="Vista">
-                <button type="button" role="tab" [class.activo]="vista() === 'SUGERIDOS'" (click)="vista.set('SUGERIDOS')">Vencidos por dar de baja <span>{{ vencidos().length }}</span></button>
-                <button type="button" role="tab" [class.activo]="vista() === 'OTROS'" (click)="vista.set('OTROS')">Otro lote (daño o extravío) <span>{{ vigentes().length }}</span></button>
-                <button type="button" role="tab" [class.activo]="vista() === 'REGISTRADAS'" (click)="vista.set('REGISTRADAS')">Bajas registradas <span>{{ registradas().length }}</span></button>
-              </div>
+        <section class="card">
+          <div class="barra">
+            <div class="filtros" role="tablist" aria-label="Tipo de baja">
+              <button type="button" role="tab" [class.activo]="vista() === 'CADUCADOS'" (click)="vista.set('CADUCADOS')">Caducados <span>{{ cuenta().CADUCADOS }}</span></button>
+              <button type="button" role="tab" [class.activo]="vista() === 'MERMAS'" (click)="vista.set('MERMAS')">Daños y extravíos <span>{{ cuenta().MERMAS }}</span></button>
+              <button type="button" role="tab" [class.activo]="vista() === 'TODAS'" (click)="vista.set('TODAS')">Todas <span>{{ cuenta().TODAS }}</span></button>
             </div>
-
-            @if (vista() !== 'REGISTRADAS') {
-              <div class="table-wrap">
-                <table>
-                  <thead>
-                    <tr><th>Clave</th><th>Lote</th><th>Caducidad</th><th class="number">Piezas</th></tr>
-                  </thead>
-                  <tbody>
-                    @for (lote of listaLotes(); track lote.id) {
-                      <tr class="fila" [class.elegida]="seleccionado()?.id === lote.id" (click)="elegir(lote)">
-                        <td><strong>{{ lote.clave }}</strong><small class="sub">{{ lote.medicamento }}</small></td>
-                        <td>{{ lote.lote }}</td>
-                        <td>{{ fecha(lote.caducidad) }} @if (lote.estado === 'VENCIDO') {<span class="pill danger">Vencido</span>}</td>
-                        <td class="number">{{ lote.piezas }}</td>
-                      </tr>
-                    } @empty {
-                      <tr><td colspan="4" class="empty">{{ vista() === 'OTROS' ? 'No hay lotes vigentes en Farmacia.' : 'No hay lotes vencidos en Farmacia. Se sugieren aquí a partir del inventario; nunca se dan de baja solos.' }}</td></tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
-              <p class="nota">Para dar de baja un lote dañado o extraviado que no ha vencido, elígelo en "Otro lote".</p>
-            } @else {
-              <div class="table-wrap">
-                <table>
-                  <thead>
-                    <tr><th>Fecha</th><th>Clave</th><th>Lote</th><th class="number">Piezas</th><th>Motivo</th><th>Registró</th></tr>
-                  </thead>
-                  <tbody>
-                    @for (baja of pagRegistradas.visibles(); track baja.id) {
-                      <tr>
-                        <td>{{ fecha(baja.fecha) }}</td>
-                        <td><strong>{{ baja.clave }}</strong></td>
-                        <td>{{ baja.lote }}</td>
-                        <td class="number">{{ baja.piezas }}</td>
-                        <td>{{ motivoTexto[baja.motivo] }}@if (baja.detalle) {<small class="sub">{{ baja.detalle }}</small>}</td>
-                        <td>{{ baja.usuario }}</td>
-                      </tr>
-                    } @empty {
-                      <tr><td colspan="6" class="empty">Aún no hay bajas registradas en Farmacia.</td></tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
-                <app-paginador [control]="pagRegistradas" />
-              <p class="nota">{{ piezasRegistradas().toLocaleString('es-MX') }} piezas dadas de baja. Base del reporte de mermas (Iteración 4).</p>
-            }
-          </section>
-
-          <section class="card">
-            <div class="card-heading">
-              <div>
-                <p class="eyebrow">Registrar baja</p>
-                <h2>{{ seleccionado()?.lote ?? 'Elige un lote' }}</h2>
-              </div>
+            <div class="filtros">
+              <label>Desde <input type="date" [max]="hasta()" [ngModel]="desde()" (ngModelChange)="desde.set($event ?? '')" /></label>
+              <label>Hasta <input type="date" [min]="desde()" [max]="hoy" [ngModel]="hasta()" (ngModelChange)="hasta.set($event ?? '')" /></label>
+              <button class="btn" type="button" [disabled]="generando()" (click)="reporte('pdf')">{{ generando() ? 'Generando…' : 'Reporte PDF' }}</button>
+              <button class="btn secondary" type="button" [disabled]="generando()" (click)="reporte('excel')">Excel</button>
             </div>
-            @if (seleccionado(); as lote) {
-              <dl class="datos">
-                <div><dt>Clave</dt><dd>{{ lote.clave }}</dd></div>
-                <div><dt>Medicamento</dt><dd>{{ lote.medicamento }}</dd></div>
-                <div><dt>Piezas en Farmacia</dt><dd>{{ lote.piezas }}</dd></div>
-              </dl>
-              <div class="field">
-                <label for="piezas">Piezas que se dan de baja</label>
-                <input id="piezas" type="number" min="1" [max]="lote.piezas" [ngModel]="piezas()" (ngModelChange)="piezas.set($event === null || $event === '' ? null : +$event)" />
-              </div>
-              <div class="field">
-                <label for="motivo">Motivo</label>
-                <select id="motivo" [ngModel]="motivo()" (ngModelChange)="motivo.set($event)">
-                  @for (opcion of motivos; track opcion.valor) {
-                    <option [value]="opcion.valor">{{ opcion.etiqueta }}</option>
-                  }
-                </select>
-              </div>
-              <div class="field">
-                <label for="detalle">Detalle {{ motivo() === 'CADUCIDAD' ? '(opcional)' : '' }}</label>
-                <input id="detalle" [ngModel]="detalle()" (ngModelChange)="detalle.set($event)" placeholder="Ej. caja mojada, frasco roto" />
-              </div>
-              <div class="card-foot">
-                <span>
-                  @if (faltantes().length) {
-                    Falta: {{ faltantes().join(', ') }}.
-                  } @else {
-                    Lista para registrar. Queda con tu usuario, la fecha y el motivo.
-                  }
-                </span>
-                <button class="btn" type="button" [disabled]="faltantes().length > 0 || guardando()" (click)="darDeBaja()">{{ guardando() ? 'Guardando…' : 'Dar de baja' }}</button>
-              </div>
-            } @else {
-              <p class="empty-box">Elige un lote vencido de la lista. El sistema lo sugiere, pero la baja siempre la confirma una persona.</p>
-            }
-          </section>
-        </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Fecha</th><th>Clave</th><th>Lote</th><th>Caducidad</th><th>Estante</th><th class="number">Piezas</th><th>Motivo</th><th>Registró</th></tr>
+              </thead>
+              <tbody>
+                @for (baja of pagBajas.visibles(); track baja.id) {
+                  <tr>
+                    <td>{{ fecha(baja.fecha) }}</td>
+                    <td><strong>{{ baja.clave }}</strong><small class="sub">{{ baja.medicamento }}</small></td>
+                    <td>{{ baja.lote }}</td>
+                    <td>{{ fecha(baja.caducidad) }}</td>
+                    <td>{{ baja.ubicacion ?? '—' }}</td>
+                    <td class="number">{{ baja.piezas }}</td>
+                    <td>{{ motivoTexto[baja.motivo] }}@if (baja.detalle) {<small class="sub">{{ baja.detalle }}</small>}</td>
+                    <td>{{ baja.usuario }}</td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="8" class="empty">{{ cargando() ? 'Cargando…' : 'No hay bajas de este tipo en el periodo.' }}</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <app-paginador [control]="pagBajas" />
+          <p class="nota">{{ filtradas().length }} {{ filtradas().length === 1 ? 'lote' : 'lotes' }} · {{ piezasFiltradas().toLocaleString('es-MX') }} piezas en el periodo. El reporte lleva firmas de quien entrega, el jefe en turno y quien recibe, y lugar para el sello.</p>
+        </section>
       </div>
     </main>
   </div>

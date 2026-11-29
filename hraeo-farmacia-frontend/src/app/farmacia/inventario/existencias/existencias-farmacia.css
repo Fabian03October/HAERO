@@ -11,3 +11,9 @@ td.codigos code { display: inline-block; margin: 1px 4px 1px 0; padding: 2px 6px
 .enlazar input { width: 150px; padding: 5px 8px; border: 2px solid var(--color-guinda); border-radius: 6px; font: inherit; font-size: 12px; }
 .codigo-ok { color: #1c5e30; }
 .codigo-error { color: var(--color-error-text); }
+
+.baja-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; padding: 6px 0; }
+.baja-form label { display: grid; gap: 4px; font-size: 0.85rem; }
+.baja-form label.detalle { flex: 1 1 240px; }
+.baja-form input[type='number'] { width: 90px; }
+.baja-form .sub { flex-basis: 100%; }

@@ -20,4 +20,6 @@ public class BajaResponse {
     private LocalDateTime fecha;
     private String usuario;
     private boolean deDevolucion;
+    // Estante donde estaba en Farmacia (para retirarlo y entregarlo).
+    private String ubicacion;
 }

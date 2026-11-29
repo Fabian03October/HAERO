@@ -109,6 +109,47 @@ export class ExistenciasFarmacia {
     });
   }
 
+  // ---------- Baja por daño o extravío (lo caducado se da de baja solo, a las 00:00) ----------
+  readonly puedeDarDeBaja = computed(() => this.session.usuarioActual()?.rol === 'FARMACIA');
+  readonly dandoDeBaja = signal<number | null>(null);
+  readonly bajaPiezas = signal<number | null>(null);
+  readonly bajaMotivo = signal<'DANO' | 'EXTRAVIO'>('DANO');
+  readonly bajaDetalle = signal('');
+  readonly guardandoBaja = signal(false);
+
+  empezarBaja(lote: LoteFarmacia): void {
+    this.dandoDeBaja.set(lote.id);
+    this.bajaPiezas.set(null);
+    this.bajaMotivo.set('DANO');
+    this.bajaDetalle.set('');
+  }
+
+  faltaParaBaja(lote: LoteFarmacia): string {
+    const piezas = Number(this.bajaPiezas());
+    if (!Number.isInteger(piezas) || piezas <= 0) return 'Escribe cuántas piezas se dan de baja.';
+    if (piezas > lote.piezas) return `No pueden ser más de las ${lote.piezas} piezas del lote.`;
+    if (!this.bajaDetalle().trim()) return 'Describe qué pasó (ej. frasco roto, caja mojada).';
+    return '';
+  }
+
+  guardarBaja(lote: LoteFarmacia): void {
+    if (this.faltaParaBaja(lote) || this.guardandoBaja()) return;
+    const piezas = Number(this.bajaPiezas());
+    this.guardandoBaja.set(true);
+    this.api.registrarBaja(lote.id, piezas, this.bajaMotivo(), this.bajaDetalle().trim()).subscribe({
+      next: (baja) => {
+        this.guardandoBaja.set(false);
+        this.dandoDeBaja.set(null);
+        this.avisoCodigo.set({ tipo: 'ok', texto: `Se dieron de baja ${baja.piezas} piezas de ${lote.clave} lote ${lote.lote} por ${baja.motivo === 'DANO' ? 'daño' : 'extravío'}. Aparece en Caducados y mermas.` });
+        this.cargarExistencias();
+      },
+      error: (error) => {
+        this.guardandoBaja.set(false);
+        this.avisoCodigo.set({ tipo: 'error', texto: mensajeDeError(error, 'No se pudo registrar la baja.') });
+      },
+    });
+  }
+
   // ---------- Enlazar el código de la caja a una clave que se dio de alta sin código ----------
   // Cambiar un lote de estante (queda quién, cuándo y de dónde a dónde).
   readonly cambiandoEstante = signal<number | null>(null);

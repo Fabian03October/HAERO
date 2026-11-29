@@ -161,7 +161,7 @@ export class SolicitudesFarmacia {
       const pedir = await this.notificaciones.confirmar({
         titulo: 'Ya hay una solicitud de esta clave',
         mensaje:
-          `${folioSolicitud(abierta.id)} pidió ${abierta.cantidadSolicitada} cajas de ${abierta.nombreGenerico || clave}, hecha ${quien} el ${cuando}. ` +
+          `${folioSolicitud(abierta.id)} pidió ${abierta.paquetes && !abierta.cajasPorPaquete ? abierta.paquetes + ' paquetes' : abierta.cantidadSolicitada + ' cajas'} de ${abierta.nombreGenerico || clave}, hecha ${quien} el ${cuando}. ` +
           `Está ${ESTATUS_SOLICITUD_TEXTO[abierta.estatus].toLowerCase()} (${abierta.cantidadAtendida} de ${abierta.cantidadSolicitada} atendidas). ¿Pedir de todos modos?`,
         textoAceptar: 'Sí, pedir otra',
         textoCancelar: 'No, cancelar',
