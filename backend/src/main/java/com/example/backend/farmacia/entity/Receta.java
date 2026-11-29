@@ -42,6 +42,18 @@ public class Receta {
     @Column(nullable = false)
     private LocalDateTime fecha = LocalDateTime.now();
 
+    // Como viene en Intelisis; vacío si la receta se capturó a mano. No se cambia después.
+    @org.hibernate.annotations.Nationalized
+    @Column(length = 150)
+    private String medico;
+
+    @org.hibernate.annotations.Nationalized
+    @Column(name = "medico_adscrito", length = 150)
+    private String medicoAdscrito;
+
+    @Column(name = "id_receta_intelisis", length = 20)
+    private String idRecetaIntelisis;
+
     @ManyToOne
     @JoinColumn(name = "usuario_id", nullable = false)
     private Usuario usuario;

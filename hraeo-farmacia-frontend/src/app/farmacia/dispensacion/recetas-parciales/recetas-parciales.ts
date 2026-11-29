@@ -7,7 +7,7 @@ import { Topbar } from '../../../shared/topbar/topbar';
 import { Sidebar } from '../../../shared/sidebar/sidebar';
 import { mensajeDeError } from '../../../almacen/almacen-api';
 import { FARMACIA_MENU } from '../../farmacia-nav';
-import { ClaveReceta, FarmaciaApi, Receta } from '../../farmacia-api';
+import { ClaveReceta, Faltante, FarmaciaApi, Receta } from '../../farmacia-api';
 
 import { MarcaSeguridad } from '../../../shared/marca-seguridad/marca-seguridad';
 import { coincide } from '../../../shared/buscar';
@@ -91,6 +91,13 @@ export class RecetasParciales {
     }
     return [...porClave.values()].sort((a, b) => b.piezas - a.piezas).slice(0, 5);
   });
+
+  /** Historial de faltantes de todas las claves de la receta, del más antiguo al más reciente. */
+  faltantesDe(receta: Receta): (Faltante & { clave: string })[] {
+    return receta.claves
+      .flatMap((c) => (c.historialFaltantes ?? []).map((f) => ({ ...f, clave: c.clave })))
+      .sort((a, b) => a.fecha.localeCompare(b.fecha));
+  }
 
   pendiente(item: ClaveReceta): number {
     return Math.max(0, item.indicada - item.entregada);

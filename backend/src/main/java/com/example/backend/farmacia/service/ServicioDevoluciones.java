@@ -111,7 +111,8 @@ public class ServicioDevoluciones {
 
     @Transactional
     public List<DevolucionResponse> registrar(RegistrarDevolucionRequest request, String nombreUsuario) {
-        Entrega entrega = entregaRepository.findById(request.getEntregaId() == null ? -1 : request.getEntregaId())
+        // Bloqueada mientras se guarda: otra devolución de la misma entrega espera y revisa con lo ya devuelto.
+        Entrega entrega = entregaRepository.bloquear(request.getEntregaId() == null ? -1 : request.getEntregaId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Entrega no encontrada"));
         String motivo = ServicioInventarioFarmacia.texto(request.getMotivo());
         if (motivo == null) {
@@ -149,12 +150,22 @@ public class ServicioDevoluciones {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Del lote " + partida.getLote().getNumeroLote()
                         + " solo se pueden devolver " + puede + " piezas");
             }
+            // El lote de la caja que regresa se comprueba (escaneado o revisado a mano) para que las piezas
+            // vuelvan al lote correcto.
+            String verificacion = devuelta.getVerificacion() == null ? null : devuelta.getVerificacion().trim().toUpperCase();
+            boolean delCarrito = PartidaDevolucion.CARRITO.equals(verificacion)
+                    && "Hospitalización".equals(ServicioEntregas.area(entrega.getReceta().getFolio()));
+            if (!delCarrito && !PartidaDevolucion.ESCANEO.equals(verificacion) && !PartidaDevolucion.MANUAL.equals(verificacion)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Escanea la caja o revisa el lote impreso: falta comprobar que es del lote "
+                        + partida.getLote().getNumeroLote());
+            }
             partida.setPiezasDevueltas(partida.getPiezasDevueltas() + devuelta.getPiezas());
             PartidaDevolucion partidaDevolucion = new PartidaDevolucion();
             partidaDevolucion.setDevolucion(devolucion);
             partidaDevolucion.setPartidaEntrega(partida);
             partidaDevolucion.setPiezas(devuelta.getPiezas());
             partidaDevolucion.setDanado(devuelta.isDanado());
+            partidaDevolucion.setVerificacionLote(verificacion);
             devolucion.getPartidas().add(partidaDevolucion);
         }
         devolucionRepository.save(devolucion);

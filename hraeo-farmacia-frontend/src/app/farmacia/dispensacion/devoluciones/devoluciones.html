@@ -55,6 +55,15 @@
                 <div><dt>Fecha</dt><dd>{{ encontrada.fecha }}</dd></div>
                 <div><dt>Entregó</dt><dd>{{ encontrada.despachador }}</dd></div>
               </dl>
+              <!-- Cada caja que regresa se escanea para comprobar que vuelve a su mismo lote. -->
+              <div class="field">
+                <label for="caja-devuelta">Escanea cada caja que regresa</label>
+                <input id="caja-devuelta" [ngModel]="codigoCaja()" (ngModelChange)="codigoCaja.set($event)" (keyup.enter)="escanearCaja()"
+                  placeholder="Escanea el código de la caja y presiona Enter" autocomplete="off" />
+                @if (avisoCaja()) {
+                  <p class="hint pendiente">{{ avisoCaja() }}</p>
+                }
+              </div>
             }
 
             <div class="table-wrap">
@@ -66,6 +75,7 @@
                     <th class="number">Entregadas</th>
                     <th class="number">Devuelve</th>
                     <th>Dañado</th>
+                    <th>Lote comprobado</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -76,9 +86,19 @@
                       <td class="number">{{ partida.entregada }}</td>
                       <td class="number"><input class="celda corta" type="number" min="0" [max]="partida.entregada" [ngModel]="partida.devolver || null" (ngModelChange)="cambiarPartida(i, { devolver: +$event })" /></td>
                       <td><input type="checkbox" [checked]="partida.danado" (change)="cambiarPartida(i, { danado: $any($event.target).checked })" /></td>
+                      <td>
+                        @if (partida.verificacion === 'ESCANEO') {
+                          <span class="estado COMPLETA">✓ Por escaneo</span>
+                        } @else {
+                          <label class="check">
+                            <input type="checkbox" [checked]="partida.verificacion === 'MANUAL'" (change)="revisarAMano(i, $any($event.target).checked)" />
+                            Revisé el lote impreso en la caja
+                          </label>
+                        }
+                      </td>
                     </tr>
                   } @empty {
-                    <tr><td colspan="5" class="empty">Busca la entrega para ver sus partidas. No se puede devolver más de lo que se entregó de cada lote.</td></tr>
+                    <tr><td colspan="6" class="empty">Busca la entrega para ver sus partidas. No se puede devolver más de lo que se entregó de cada lote.</td></tr>
                   }
                 </tbody>
               </table>

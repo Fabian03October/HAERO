@@ -25,6 +25,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -95,6 +96,35 @@ public class ServicioRecetasIntelisis {
         }
         return porFolio.stream().findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No hay una receta con el folio " + limpio + " en Intelisis"));
+    }
+
+    /** Médico, médico adscrito (si es otro) e ID_Receta de la receta con ese folio exacto. */
+    public record MedicoReceta(String idReceta, String medico, String medicoAdscrito) {
+    }
+
+    /**
+     * Para guardar con la receta al registrarla en Ventanilla. Una sola consulta ligera; si Intelisis no
+     * responde o el folio no está ahí (receta capturada a mano), regresa vacío y la entrega sigue.
+     */
+    public Optional<MedicoReceta> medicoDe(String folio) {
+        String limpio = ServicioInventarioFarmacia.texto(folio);
+        Optional<JdbcTemplate> intelisis = conexion.plantilla();
+        if (limpio == null || intelisis.isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            return intelisis.get().query("SELECT TOP (1) r.ID_Receta, COALESCE(um.Nombre, r.Usuario), "
+                    + "CASE WHEN r.MedicoAdscrito <> r.Usuario THEN COALESCE(ua.Nombre, r.MedicoAdscrito) END "
+                    + "FROM vsa_Receta r WITH (NOLOCK) "
+                    + "LEFT JOIN Usuario um WITH (NOLOCK) ON um.Usuario = r.Usuario "
+                    + "LEFT JOIN Usuario ua WITH (NOLOCK) ON ua.Usuario = r.MedicoAdscrito "
+                    + "WHERE r.Folio = ? ORDER BY r.Fecha DESC",
+                    (rs, i) -> new MedicoReceta(String.valueOf(rs.getInt(1)), limpio(rs.getString(2)), limpio(rs.getString(3))), limpio)
+                    .stream().findFirst();
+        } catch (DataAccessException e) {
+            log.warn("No se pudo leer el médico de la receta {} en Intelisis: {}", limpio, e.getMostSpecificCause().getMessage());
+            return Optional.empty();
+        }
     }
 
     private List<RecetaIntelisisResponse> consultar(String where, Object... parametros) {

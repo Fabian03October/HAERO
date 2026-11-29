@@ -21,6 +21,10 @@ import com.example.backend.farmacia.entity.LoteFarmacia;
 import com.example.backend.farmacia.entity.MovimientoFarmacia;
 import com.example.backend.farmacia.entity.PartidaEntrega;
 import com.example.backend.farmacia.entity.Receta;
+import com.example.backend.farmacia.dto.FaltanteResponse;
+import com.example.backend.farmacia.dto.EntregaRecetaResponse;
+import com.example.backend.farmacia.entity.RecetaFaltante;
+import com.example.backend.farmacia.repository.RecetaFaltanteRepository;
 import com.example.backend.farmacia.repository.EntregaRepository;
 import com.example.backend.farmacia.repository.LoteFarmaciaRepository;
 import com.example.backend.farmacia.repository.RecetaRepository;
@@ -54,6 +58,8 @@ import java.util.Set;
 public class ServicioEntregas {
 
     static final String SIN_EXISTENCIA = "Sin existencia";
+    static final String SIN_EXISTENCIA_SUFICIENTE = "Sin existencia suficiente";
+    private static final int LARGO_MOTIVO = 300;
     private static final int LARGO_CURP = 18;
 
     private final RecetaRepository recetaRepository;
@@ -64,6 +70,8 @@ public class ServicioEntregas {
     private final int vigenciaDias;
     private final PartidaEntregaRepository partidaEntregaRepository;
     private final ResurtimientoRepository resurtimientos;
+    private final RecetaFaltanteRepository faltantes;
+    private final ServicioRecetasIntelisis recetasIntelisis;
     // Días hacia atrás en que se avisa que el paciente ya recibió la misma clave.
     static final int DIAS_ENTREGA_REPETIDA = 7;
 
@@ -73,7 +81,11 @@ public class ServicioEntregas {
                             ServicioInventarioFarmacia inventario,
                             @Value("${farmacia.recetas.vigencia-dias:30}") int vigenciaDias,
                             PartidaEntregaRepository partidaEntregaRepository,
-                            ResurtimientoRepository resurtimientos) {
+                            ResurtimientoRepository resurtimientos,
+                            RecetaFaltanteRepository faltantes,
+                            ServicioRecetasIntelisis recetasIntelisis) {
+        this.faltantes = faltantes;
+        this.recetasIntelisis = recetasIntelisis;
         this.vigenciaDias = vigenciaDias;
         this.partidaEntregaRepository = partidaEntregaRepository;
         this.resurtimientos = resurtimientos;
@@ -110,6 +122,8 @@ public class ServicioEntregas {
 
         // HU29 CA2: claves que se marcan como no dispensadas (o dejan de estarlo).
         Set<String> marcadasAhora = new HashSet<>();
+        // Historial (no se borra): cada clave no dispensada en esta visita, con piezas, motivo, quién y cuándo.
+        List<RecetaFaltante> faltantesDeLaVisita = new ArrayList<>();
         boolean cambioNoDispensada = false;
         for (ClaveRecetaRequest pedida : clavesPedidas) {
             ClaveReceta clave = porClave.get(ServicioInventarioFarmacia.texto(pedida.getClave()));
@@ -122,6 +136,7 @@ public class ServicioEntregas {
                 }
                 clave.setNoDispensada(true);
                 clave.setMotivo(motivoNoDispensada(clave, pedida.getMotivo()));
+                faltantesDeLaVisita.add(faltante(clave, RecetaFaltante.NO_DISPENSADA, clave.pendiente(), clave.getMotivo(), usuario));
                 marcadasAhora.add(clave.getMedicamento().getClave());
                 cambioNoDispensada = true;
             }
@@ -216,6 +231,30 @@ public class ServicioEntregas {
             clave.setMotivo(null);
         }
 
+        // Ventanilla: toda clave que se queda con piezas pendientes lleva su motivo en el historial. Si se
+        // entregó una parte es "Entrega parcial"; si no se entregó nada, se tiene que marcar como no dispensada.
+        if (!interna(receta)) {
+            Map<String, String> motivosParcial = new HashMap<>();
+            for (ClaveRecetaRequest pedida : clavesPedidas) {
+                String motivo = ServicioInventarioFarmacia.texto(pedida.getMotivo());
+                if (!pedida.isNoDispensada() && motivo != null) {
+                    motivosParcial.put(ServicioInventarioFarmacia.texto(pedida.getClave()), motivo);
+                }
+            }
+            for (ClaveReceta clave : receta.getClaves()) {
+                String c = clave.getMedicamento().getClave();
+                if (clave.pendiente() == 0 || marcadasAhora.contains(c)) {
+                    continue;
+                }
+                if (!nuevasPorClave.containsKey(c)) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La clave " + c
+                            + " se queda sin entregar: escanea sus cajas o márcala como no dispensada con su motivo");
+                }
+                String motivo = motivoParcial(c, motivosParcial.get(c), lotesPorClave.get(c), restante);
+                faltantesDeLaVisita.add(faltante(clave, RecetaFaltante.PARCIAL, clave.pendiente(), motivo, usuario));
+            }
+        }
+
         receta.setEstado(estado(receta));
         recetaRepository.save(receta);
 
@@ -226,8 +265,28 @@ public class ServicioEntregas {
                 inventario.mover(partida.getLote(), MovimientoFarmacia.ENTREGA, -partida.getPiezas(), partida.getId(), usuario);
             }
         }
+        if (!faltantesDeLaVisita.isEmpty()) {
+            // Si en la visita salieron cajas de otras claves, el faltante queda ligado a esa entrega.
+            faltantesDeLaVisita.forEach(f -> f.setEntrega(entrega.getId() == null ? null : entrega));
+            faltantes.saveAll(faltantesDeLaVisita);
+        }
         return new EntregaResponse(entrega.getId(), entrega.folio(), entrega.getFecha(),
                 entrega.getPartidas().stream().map(ServicioEntregas::aRespuesta).toList(), aRespuesta(receta));
+    }
+
+    private static String recortar(String valor, int largo) {
+        return valor == null || valor.length() <= largo ? valor : valor.substring(0, largo);
+    }
+
+    static RecetaFaltante faltante(ClaveReceta clave, String tipo, int piezas, String motivo, Usuario usuario) {
+        RecetaFaltante f = new RecetaFaltante();
+        f.setClaveReceta(clave);
+        f.setTipo(tipo);
+        f.setPiezas(piezas);
+        f.setMotivo(motivo);
+        f.setUsuario(usuario);
+        f.setFecha(LocalDateTime.now());
+        return f;
     }
 
     /** Descuenta del "restante" del lote y lo suma a su partida (una por clave y lote). */
@@ -264,6 +323,14 @@ public class ServicioEntregas {
         receta.setPacienteCurp(curp == null ? null : curp.toUpperCase(Locale.ROOT));
         receta.setEstado(Receta.PARCIAL);
         receta.setUsuario(usuario);
+        // Ventanilla: el médico se toma de Intelisis por el folio (nunca de la pantalla). Sin Intelisis queda vacío.
+        if (!interna(receta) && recetasIntelisis != null) {
+            recetasIntelisis.medicoDe(folio).ifPresent(m -> {
+                receta.setIdRecetaIntelisis(recortar(m.idReceta(), 20));
+                receta.setMedico(recortar(m.medico(), 150));
+                receta.setMedicoAdscrito(recortar(m.medicoAdscrito(), 150));
+            });
+        }
         Set<String> vistas = new HashSet<>();
         for (ClaveRecetaRequest pedida : claves) {
             Medicamento medicamento = inventario.medicamento(pedida.getClave());
@@ -317,17 +384,53 @@ public class ServicioEntregas {
     /** HU29 CA2: sin motivo escrito y sin existencia de la clave, el motivo es "Sin existencia". */
     private String motivoNoDispensada(ClaveReceta clave, String motivo) {
         String escrito = ServicioInventarioFarmacia.texto(motivo);
-        if (escrito != null) {
+        if (escrito != null && escrito.length() > LARGO_MOTIVO) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El motivo no puede pasar de " + LARGO_MOTIVO + " caracteres");
+        }
+        String c = clave.getMedicamento().getClave();
+        LocalDate hoy = LocalDate.now();
+        int existencia = loteFarmaciaRepository.findByMedicamentoClave(c).stream()
+                .filter(l -> !l.getCaducidad().isBefore(hoy)).mapToInt(LoteFarmacia::getPiezas).sum();
+        if (escrito != null && !diceSinExistencia(escrito)) {
             return escrito;
         }
-        LocalDate hoy = LocalDate.now();
-        boolean hayExistencia = loteFarmaciaRepository.findByMedicamentoClave(clave.getMedicamento().getClave()).stream()
-                .anyMatch(l -> l.getPiezas() > 0 && !l.getCaducidad().isBefore(hoy));
-        if (hayExistencia) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Hay existencia de la clave " + clave.getMedicamento().getClave()
-                    + " en Farmacia: escribe por qué no se dispensa");
+        // "Sin existencia" (escrito o automático) solo se acepta si de verdad no hay piezas vigentes.
+        if (existencia > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, escrito == null
+                    ? "Hay " + existencia + " piezas de la clave " + c + " en Farmacia: escribe por qué no se dispensa"
+                    : "Hay " + existencia + " piezas de la clave " + c + " en Farmacia: no se puede poner \"" + escrito + "\"");
         }
-        return SIN_EXISTENCIA;
+        return escrito != null ? escrito : SIN_EXISTENCIA;
+    }
+
+    /** El motivo dice que no hay existencia ("Sin existencia", "sin existencias", "SIN EXISTENCIA SUFICIENTE"…). */
+    static boolean diceSinExistencia(String motivo) {
+        String normal = java.text.Normalizer.normalize(motivo, java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").trim();
+        return normal.startsWith("sin existencia") || normal.startsWith("no hay existencia") || normal.startsWith("no hay en existencia");
+    }
+
+    /**
+     * Motivo de una entrega parcial: el que se escribió o, si ya no queda existencia vigente de la clave
+     * después de esta entrega, "Sin existencia suficiente". Si todavía hay, se tiene que escribir el porqué.
+     */
+    static String motivoParcial(String clave, String escrito, List<LoteFarmacia> lotes, Map<Long, Integer> restante) {
+        if (escrito != null && escrito.length() > LARGO_MOTIVO) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El motivo no puede pasar de " + LARGO_MOTIVO + " caracteres");
+        }
+        if (escrito != null && !diceSinExistencia(escrito)) {
+            return escrito;
+        }
+        // "Sin existencia suficiente" (escrito o automático) solo si ya no queda nada vigente después de esta entrega.
+        LocalDate hoy = LocalDate.now();
+        int queda = lotes == null ? 0 : lotes.stream().filter(l -> !l.getCaducidad().isBefore(hoy))
+                .mapToInt(l -> restante.getOrDefault(l.getId(), l.getPiezas())).sum();
+        if (queda > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, escrito == null
+                    ? "Todavía quedan " + queda + " piezas de la clave " + clave + " en Farmacia: escribe por qué no se entrega completa"
+                    : "Todavía quedan " + queda + " piezas de la clave " + clave + " en Farmacia: no se puede poner \"" + escrito + "\"");
+        }
+        return escrito != null ? escrito : SIN_EXISTENCIA_SUFICIENTE;
     }
 
     static String estado(Receta receta) {
@@ -471,14 +574,26 @@ public class ServicioEntregas {
         List<Entrega> entregas = receta.getId() == null ? List.of() : entregaRepository.findByRecetaIdOrderByFechaAsc(receta.getId());
         String despachador = entregas.isEmpty() ? receta.getUsuario().getNombreCompleto()
                 : entregas.get(entregas.size() - 1).getUsuario().getNombreCompleto();
+        Map<String, List<FaltanteResponse>> historial = new HashMap<>();
+        if (receta.getId() != null) {
+            for (RecetaFaltante f : faltantes.findByClaveRecetaRecetaIdOrderByFechaAsc(receta.getId())) {
+                historial.computeIfAbsent(f.getClaveReceta().getMedicamento().getClave(), k -> new ArrayList<>())
+                        .add(new FaltanteResponse(f.getFecha(), f.getTipo(), f.getPiezas(), f.getMotivo(), f.getUsuario().getNombreCompleto()));
+            }
+        }
         List<ClaveRecetaResponse> claves = receta.getClaves().stream().map(c -> new ClaveRecetaResponse(
                 c.getMedicamento().getClave(), c.getMedicamento().getNombreGenerico(), c.getMedicamento().getPiezasPorCaja(),
-                c.getPiezasIndicadas(), c.getPiezasEntregadas(), c.pendiente(), c.isNoDispensada(), c.getMotivo())).toList();
+                c.getPiezasIndicadas(), c.getPiezasEntregadas(), c.pendiente(), c.isNoDispensada(), c.getMotivo(),
+                historial.getOrDefault(c.getMedicamento().getClave(), List.of()))).toList();
         return new RecetaResponse(receta.getFolio(), receta.getPacienteExpediente(), receta.getPacienteNombre(), receta.getPacienteCurp(),
                 receta.getFecha(), despachador, receta.getEstado(), claves,
                 !Receta.SURTIDA.equals(receta.getEstado()) && vencida(receta),
                 receta.getId() == null ? 0 : resurtimientos.countByRecetaId(receta.getId()),
-                entregas.isEmpty() ? null : entregas.get(entregas.size() - 1).getFecha());
+                entregas.isEmpty() ? null : entregas.get(entregas.size() - 1).getFecha(),
+                receta.getMedico(), receta.getMedicoAdscrito(), receta.getIdRecetaIntelisis(),
+                entregas.stream().flatMap(e -> e.getPartidas().stream().map(p -> new EntregaRecetaResponse(e.getFecha(), e.folio(),
+                        p.getLote().getMedicamento().getClave(), p.getLote().getNumeroLote(), p.getPiezas(),
+                        p.getPiezasDevueltas() == null ? 0 : p.getPiezasDevueltas(), e.getUsuario().getNombreCompleto()))).toList());
     }
 
     static PartidaEntregadaResponse aRespuesta(PartidaEntrega partida) {

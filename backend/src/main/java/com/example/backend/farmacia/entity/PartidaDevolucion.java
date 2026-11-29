@@ -28,4 +28,13 @@ public class PartidaDevolucion {
     // Lo dañado no regresa al inventario: se registra como merma (HU35).
     @Column(nullable = false)
     private boolean danado;
+
+    public static final String ESCANEO = "ESCANEO";
+    public static final String MANUAL = "MANUAL";
+    // Se sacó del carrito de Hospitalización: no salió de Farmacia, no hay caja que revisar.
+    public static final String CARRITO = "CARRITO";
+
+    // Cómo se comprobó el lote de la caja: ESCANEO, MANUAL o CARRITO (null en devoluciones anteriores).
+    @Column(name = "verificacion_lote", length = 10)
+    private String verificacionLote;
 }

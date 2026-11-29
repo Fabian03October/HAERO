@@ -73,8 +73,13 @@ tr.fila-solicitud:hover td { background: var(--color-guinda-suave); }
 .bloqueado small { color: var(--color-text-muted); font-size: 11px; }
 .tabla-nota tr.ya-surtido .claves-sugeridas { opacity: .55; }
 .tabla-nota tr.ya-surtido .claves-sugeridas:hover { opacity: 1; }
-.tabla-nota td { padding-top: 6px; padding-bottom: 6px; vertical-align: middle; }
-.tabla-nota .en-nota { width: 26%; min-width: 150px; white-space: normal; cursor: help; }
+.tabla-nota td { padding-top: 12px; padding-bottom: 12px; vertical-align: top; }
+/* Cada medicamento de la nota se separa con una línea marcada y su nombre en una columna con fondo. */
+.tabla-nota tbody tr:not(.separador-soluciones):not(.separador-alternativas) td { border-top: 2px solid var(--color-border); }
+.tabla-nota tbody tr:first-child td { border-top: 0; }
+.tabla-nota .en-nota { width: 26%; min-width: 150px; white-space: normal; cursor: help; background: var(--color-bg-suave); }
+.tabla-nota .en-nota strong { font-size: 14px; }
+.tabla-nota .en-nota .cuantas-claves { margin-top: 4px; color: var(--color-text-tenue); font-size: 11px; }
 .tabla-nota .en-nota span { display: block; color: var(--color-text-muted); font-size: 12px; }
 .tabla-nota tr.hecho td:first-child { box-shadow: inset 4px 0 0 var(--color-success-text); }
 .tabla-nota tr.hecho .en-nota strong::before { content: '✓ '; color: var(--color-success-text); }
@@ -86,7 +91,8 @@ tr.fila-solicitud:hover td { background: var(--color-guinda-suave); }
 .pz-editar { width: 58px; padding: 4px 6px; border: 1px solid #b9d8c0; border-radius: 6px; background: #f3faf4; font: inherit; font-weight: 700; text-align: right; }
 .pz-editar:focus { border-color: var(--color-guinda); background: var(--color-card); outline: none; box-shadow: 0 0 0 3px rgb(97 18 50 / 12%); }
 /* Cada clave posible es una ficha completa (nombre, forma y concentración): la nota y el catálogo no dicen lo mismo. */
-.claves-sugeridas { display: grid; gap: 6px; }
+/* En dos o tres columnas según el ancho: el medicamento ocupa menos alto y se ve dónde empieza el siguiente. */
+.claves-sugeridas { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
 .clave-sugerida { display: grid; gap: 2px; width: 100%; padding: 8px 10px; border: 1px solid var(--color-border-campo); border-radius: 10px; background: var(--color-card); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
 .clave-sugerida:hover:not(:disabled) { border-color: var(--color-guinda); background: var(--color-guinda-suave); }
 .clave-sugerida .ficha-linea { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
@@ -99,7 +105,10 @@ tr.fila-solicitud:hover td { background: var(--color-guinda-suave); }
 .clave-sugerida.seleccionada, .clave-sugerida.seleccionada strong, .clave-sugerida.seleccionada span, .clave-sugerida.seleccionada small { color: #fff; }
 .elegida-completa { margin-top: 6px; padding: 6px 10px; border-left: 3px solid var(--color-guinda); border-radius: 4px; background: var(--color-card); font-size: 12px; white-space: normal; }
 .elegida-completa small { display: block; margin-top: 2px; color: var(--color-text-muted); font-size: 11px; }
-.clave-sugerida.agregada { border-color: var(--color-success-text); background: var(--color-success-text); cursor: default; }
+.clave-sugerida.agregada { border-color: var(--color-success-text); background: var(--color-success-text); cursor: pointer; }
+/* Clic en una clave elegida la quita. */
+.clave-sugerida.agregada:hover { filter: brightness(0.92); }
+.clave-sugerida .quitar-clave { margin-left: auto; padding: 1px 8px; border-radius: 999px; background: rgb(255 255 255 / 22%); font-weight: 700; }
 .clave-sugerida.agregada, .clave-sugerida.agregada strong, .clave-sugerida.agregada span, .clave-sugerida.agregada small { color: #fff; }
 .indicacion { margin-top: 14px; }
 

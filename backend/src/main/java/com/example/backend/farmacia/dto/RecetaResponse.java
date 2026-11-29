@@ -24,4 +24,10 @@ public class RecetaResponse {
     private long resurtimientos;
     // Fecha de la última entrega (para ver cuánto ha pasado antes de resurtir).
     private LocalDateTime ultimaEntrega;
+    // Como viene en Intelisis (vacío si la receta se capturó a mano).
+    private String medico;
+    private String medicoAdscrito;
+    private String idRecetaIntelisis;
+    // Cada entrega de la receta por clave y lote, de la más antigua a la más reciente.
+    private List<EntregaRecetaResponse> entregas;
 }

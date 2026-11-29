@@ -57,12 +57,89 @@ td.acciones-renglon .link { padding-left: 0; }
 .cajas-de-baja > .link { justify-self: start; padding-left: 0; }
 .lista-cajas li.de-baja { opacity: 0.85; background: #f3f1ed; }
 
+/* Vales e historial en una línea; el detalle se despliega con clic. */
+details.vale summary, .historial.plegable summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; cursor: pointer; }
+details.vale summary { list-style-position: outside; }
+details.vale[open] summary { margin-bottom: 4px; }
+.historial.plegable li { padding: 6px 12px; }
+.historial.plegable details > span { display: block; margin-top: 4px; color: var(--color-text); }
+.sale-incompleta { display: grid; gap: 6px; margin: 10px 0; padding: 12px 14px; border: 1px solid var(--color-warn-strong); border-radius: 10px; background: var(--color-warn-bg-soft); font-size: 13px; }
+.sale-incompleta strong { color: var(--color-warn-strong); }
+.sale-incompleta ul { margin: 0; padding-left: 18px; }
+.sale-incompleta .field { margin: 4px 0 0; }
+.lista-entregar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+
+/* La guía para reponer y la devolución ocupan todo el ancho: así se ven todas las columnas sin deslizar. */
+.card.ancha { grid-column: 1 / -1; }
+
 /* Checklist de devolución de la caja */
-.checklist td.regreso { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.checklist { width: 100%; table-layout: fixed; }
+.checklist col.c-salio { width: 64px; }
+.checklist col.c-regreso { width: 250px; }
+.checklist col.c-cifra { width: 96px; }
+.checklist col.c-nota { width: 280px; }
+.checklist .que-paso > * { display: block; font-size: 12px; line-height: 1.5; white-space: normal; }
+.checklist .que-paso .pendiente { color: var(--color-text-tenue); }
+.checklist .que-paso .roto { color: var(--color-warn-strong); font-weight: 600; }
+.checklist .que-paso .check { margin-top: 2px; white-space: normal; }
+.checklist td { vertical-align: middle; }
+.checklist .lote-chico { display: block; color: var(--color-text-tenue); font-size: 11px; }
+/* "¿Cuántas regresaron?": botón Todas o la cantidad "de N". */
+.checklist .regreso { display: flex; align-items: center; gap: 8px; }
+.checklist .regreso .o { color: var(--color-text-tenue); font-size: 12px; }
+.checklist .opcion { padding: 6px 12px; border: 1px solid var(--color-border-campo); border-radius: 999px; background: var(--color-card); color: var(--color-text-muted); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.checklist .opcion:hover { border-color: var(--color-success-text); color: var(--color-success-text); }
+.checklist .opcion.activa { border-color: var(--color-success-text); background: var(--color-success-text); color: #fff; }
+.checklist .opcion.ninguna:hover { border-color: var(--color-guinda); color: var(--color-guinda); }
+.checklist .opcion.ninguna.activa { border-color: var(--color-guinda); background: var(--color-guinda); color: #fff; }
+.atajos { display: inline-flex; flex-wrap: wrap; gap: 4px 14px; }
+.checklist .cuantas { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 2px 2px; border: 1px solid var(--color-border-campo); border-radius: 8px; background: var(--color-card); }
+.checklist .cuantas.activa { border-color: var(--color-guinda); }
+.checklist .cuantas input { width: 46px; padding: 5px 4px; border: 0; background: transparent; font: inherit; font-size: 13px; font-weight: 700; text-align: center; -moz-appearance: textfield; }
+.checklist .cuantas input::-webkit-inner-spin-button, .checklist .cuantas input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.checklist .cuantas input:focus { outline: none; }
+.checklist .cuantas small { color: var(--color-text-tenue); font-size: 12px; white-space: nowrap; }
+.checklist .cifra { font-weight: 700; }
+.checklist .cifra.cero { color: var(--color-text-tenue); font-weight: 400; }
+.checklist .listo { color: var(--color-success-text); font-size: 12px; font-weight: 700; }
+
+/* Paso 2 de la devolución: a qué paciente se aplicó. */
+.paso-paciente { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 16px; padding: 14px 16px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-bg-suave); }
+.paso-paciente .eyebrow, .paso-paciente p { margin: 0; }
+.buscar-paciente, .agregar-uso { display: flex; flex-wrap: wrap; gap: 8px; }
+.buscar-paciente input, .agregar-uso select, .agregar-uso input { padding: 9px 12px; border: 1px solid var(--color-border-campo); border-radius: 8px; background: var(--color-card); font: inherit; }
+.buscar-paciente input { flex: 1; min-width: 240px; }
+.agregar-uso select { flex: 1 1 260px; min-width: 0; max-width: 560px; text-overflow: ellipsis; }
+.asignar-todo { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.agregar-uso input { width: 90px; }
+.aviso-paciente { margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--color-warn-bg-soft); color: var(--color-warn-strong); font-size: 13px; }
+.a-mano { display: grid; gap: 6px; padding-top: 8px; border-top: 1px dashed var(--color-border); }
+.a-mano input.exp { flex: 0 0 140px; min-width: 120px; }
+.a-mano-link { justify-self: start; padding-left: 0; font-size: 12px; }
+.no-identificado { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding-top: 8px; border-top: 1px dashed var(--color-border); }
+.paciente-elegido.desconocido { background: var(--color-warn-bg-soft); }
+.paciente-elegido { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--color-card); }
+.usos-paciente { padding: 10px 12px; border-left: 3px solid var(--color-guinda); border-radius: 8px; background: var(--color-card); font-size: 13px; }
+.usos-paciente summary { cursor: pointer; }
+.usos-paciente .usos { margin-top: 8px; }
+.usos-paciente .usos li { border-left: 0; background: var(--color-bg-suave); }
+.usos { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.usos li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-left: 3px solid var(--color-guinda); border-radius: 6px; background: var(--color-card); font-size: 13px; }
 .checklist tr.ok td { background: var(--color-success-bg-soft, #eef8f0); }
 .checklist .error { color: var(--color-error-text, #b42318); }
 /* El nombre del catálogo es larguísimo: en el checklist se corta para que se vean las columnas de conteo. */
-.checklist td:first-child { max-width: 200px; }
 .checklist td:first-child small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.checklist th, .checklist td { padding-left: 6px; padding-right: 6px; }
-.checklist input.corta { width: 70px; }
+.checklist th, .checklist td { padding-left: 8px; padding-right: 8px; }
+/* Un renglón por lote cuando la caja trae dos lotes del mismo medicamento. */
+.checklist tr.sublote td { background: var(--color-bg-suave); font-size: 12px; }
+.checklist tr.sublote td:first-child { padding-left: 28px; }
+.checklist .lote-sub { white-space: normal; line-height: 1.4; }
+
+/* Guía para reponer: qué tomar del estante. */
+.guia { width: 100%; table-layout: fixed; }
+.guia col.c-toma { width: 80px; }
+.guia col.c-lote { width: 160px; }
+.guia col.c-caduca { width: 110px; }
+.guia col.c-estante { width: 130px; }
+.guia td { vertical-align: middle; white-space: normal; overflow-wrap: anywhere; }
+.guia .nombre-corto { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

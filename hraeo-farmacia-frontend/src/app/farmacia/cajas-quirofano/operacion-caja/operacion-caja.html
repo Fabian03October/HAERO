@@ -11,7 +11,7 @@
           <div>
             <p class="eyebrow">Quirófano · Cajas de anestesia</p>
             <h1>Armar, entregar y recibir cajas</h1>
-            <p class="hero-text">Escanea el código de la caja: SICOMED desglosa lo que debe traer. Se arma escaneando cada medicamento (o eligiéndolo si el frasco no trae código), se entrega con el vale del turno y, al regresar, lo utilizado con cada paciente se justifica con la indicación médica. Todo queda con tu usuario.</p>
+            <p class="hero-text">Escanea el código de la caja: SICOMED desglosa lo que debe traer. Para reponerla te dice qué tomar de cada medicamento, de qué lote (el que caduca primero) y de qué estante, sin escanear medicamento por medicamento; se entrega con el vale del turno y, al regresar, se marca qué regresó y solo lo que se usó se da de baja a nombre del paciente. Todo queda con tu usuario.</p>
           </div>
         </header>
 
@@ -110,6 +110,26 @@
                 <button class="link" type="button" (click)="imprimirVale()">🖨 Vale en blanco</button>
               }
             </div>
+            @if (recuperado()) {
+              <div class="banner info lista-entregar">
+                <span><strong>Se recuperó lo que llevabas capturado</strong> de esta caja (guardado el {{ recuperado() | date: 'dd/MM HH:mm' }}). Sigue donde te quedaste.</span>
+                <button class="btn secondary chico" type="button" (click)="descartarBorrador()">Empezar de cero</button>
+              </div>
+            }
+            @if (c.estado === 'COMPLETA') {
+              <div class="banner info lista-entregar">
+                <span>
+                  <strong>Lista para entregar.</strong>
+                  @if (c.vales[0]?.recibidoEn) {
+                    La salida anterior ya regresó y está cerrada ({{ c.vales[0].entregadoEn | date: 'dd/MM HH:mm' }} · {{ c.vales[0].medico }} · recibió {{ c.vales[0].recibidoPor }} el {{ c.vales[0].recibidoEn | date: 'dd/MM HH:mm' }}).
+                  }
+                  Cada entrega abre un vale nuevo.
+                </span>
+                <button class="btn chico" type="button" (click)="irAEntregar()">Entregar ahora ↓</button>
+              </div>
+            } @else if (c.estado === 'INCOMPLETA' && c.vales[0]?.recibidoEn) {
+              <div class="banner warn">La salida anterior ya regresó y está cerrada. Repón lo que falta (paso 2); si no hay existencia, puede salir incompleta con su motivo (paso 3).</div>
+            }
             @if (riesgo().length) {
               <div class="banner" [class.error]="riesgoVencido()" [class.warn]="!riesgoVencido()">
                 {{ riesgoVencido() ? 'La caja trae lotes vencidos: sácalos y repón antes de entregarla.' : 'La caja trae lotes que caducan en ' + mesesCambio + ' meses o menos: conviene regresarlos al estante y meter otros.' }}
@@ -152,62 +172,48 @@
           <div class="two-columns">
             <!-- Armar o reponer -->
             @if (c.estado !== 'ENTREGADA') {
-              <section class="card">
+              <section class="card" [class.ancha]="guia()?.pasos?.length">
                 <div class="card-heading">
                   <div>
                     <p class="eyebrow">Paso 2</p>
-                    <h2>{{ c.estado === 'COMPLETA' ? 'Caja completa' : 'Armar o reponer' }}</h2>
+                    <h2>{{ c.estado === 'COMPLETA' ? 'Caja completa' : 'Reponer la caja' }}</h2>
                   </div>
                 </div>
                 @if (c.estado === 'INCOMPLETA') {
-                  <div class="scanner">
-                    <input #campoMedicamento [(ngModel)]="codigoMedicamento" (keyup.enter)="escanearMedicamento()" placeholder="Escanea el medicamento y Enter" autocomplete="off" />
-                    <button type="button" title="Agregar" (click)="escanearMedicamento()">▣</button>
-                    <button type="button" title="Escanear con la cámara" aria-label="Escanear con la cámara" (click)="camaraMedicamento.set(true)">📷</button>
-                  </div>
-                  <button class="link" type="button" (click)="sinCodigo()">El frasco no trae código de barras</button>
-                  @if (camaraMedicamento()) {
-                    <app-escaner-camara (leido)="medicamentoDesdeCamara($event)" (cerrar)="camaraMedicamento.set(false)" />
-                  }
-                  @if (porMeter(); as p) {
-                    <div class="field">
-                      <label for="clave-caja">Medicamento del listado</label>
-                      <select id="clave-caja" [ngModel]="p.clave" (ngModelChange)="cambiarPorMeter({ clave: $event })">
-                        <option value="">Elige el medicamento</option>
-                        @for (r of renglones(); track r.clave) {
-                          @if (r.falta > 0) {
-                            <option [value]="r.clave">{{ r.clave }} · {{ r.medicamento }} (faltan {{ r.falta }})</option>
-                          }
-                        }
-                      </select>
-                      @if (p.clave) { <app-marca-seguridad [clave]="p.clave" /> }
-                    </div>
-                    <div class="en-linea">
-                      <div class="field">
-                        <label for="lote-caja">Lote</label>
-                        @if (p.loteDelCodigo) {
-                          <input id="lote-caja" [ngModel]="p.lote" readonly />
-                        } @else {
-                          <select id="lote-caja" [ngModel]="p.lote" (ngModelChange)="cambiarPorMeter({ lote: $event })" [disabled]="!p.clave">
-                            <option value="">El que sale primero (FEFO)</option>
-                            @for (l of lotesDeFarmacia(); track l.id) {
-                              <option [value]="l.lote">{{ l.lote }} · cad. {{ l.caducidad | date: 'dd/MM/yyyy' }} · {{ l.piezas }} pz{{ l.estado === 'FEFO' ? ' · sale primero' : '' }}</option>
+                  @if (guia(); as g) {
+                    @if (g.pasos.length) {
+                      <p class="sub">Toma del estante exactamente esto y mételo en la caja. Es el lote que caduca primero: así lo que trae la caja coincide con lo que se da de baja.</p>
+                      <div class="table-wrap">
+                        <table class="guia">
+                          <colgroup><col /><col class="c-toma" /><col class="c-lote" /><col class="c-caduca" /><col class="c-estante" /></colgroup>
+                          <thead><tr><th>Medicamento</th><th class="number">Toma</th><th>Lote</th><th>Caduca</th><th>Estante</th></tr></thead>
+                          <tbody>
+                            @for (p of g.pasos; track p.clave + p.lote) {
+                              <tr>
+                                <td><strong>{{ p.clave }}</strong> <app-marca-seguridad [clave]="p.clave" /><small class="sub nombre-corto" [title]="p.medicamento">{{ p.medicamento }}</small></td>
+                                <td class="number"><strong>{{ p.piezas }} pz</strong></td>
+                                <td><strong>{{ p.lote }}</strong></td>
+                                <td>{{ p.caducidad | date: 'dd/MM/yyyy' }}</td>
+                                <td>@if (p.ubicacion) { <strong>{{ p.ubicacion }}</strong> } @else { <span class="sub">sin estante registrado</span> }</td>
+                              </tr>
                             }
-                          </select>
-                        }
+                          </tbody>
+                        </table>
                       </div>
-                      <div class="field">
-                        <label for="piezas-caja">Piezas</label>
-                        <input id="piezas-caja" type="number" min="1" [ngModel]="p.piezas" (ngModelChange)="cambiarPorMeter({ piezas: $event === null || $event === '' ? null : +$event })" (keyup.enter)="meter()" />
-                      </div>
-                    </div>
-                    @if (p.clave && !lotesDeFarmacia().length) {
-                      <p class="nota">No hay existencia de {{ p.clave }} en Farmacia.</p>
                     }
-                    <div class="acciones">
-                      <button class="btn" type="button" [disabled]="ocupado()" (click)="meter()">Meter a la caja</button>
-                      <button class="btn secondary" type="button" (click)="porMeter.set(null)">Cancelar</button>
-                    </div>
+                    @if (g.sinExistencia.length) {
+                      <div class="banner warn">
+                        Sin existencia en Farmacia: {{ sinExistenciaTexto() }}. La caja quedará incompleta hasta que llegue.
+                      </div>
+                    }
+                    @if (g.pasos.length) {
+                      <div class="acciones">
+                        <button class="btn" type="button" [disabled]="ocupado()" (click)="reponer()">{{ ocupado() ? 'Registrando…' : 'Ya lo metí: reponer caja' }}</button>
+                        <button class="btn secondary" type="button" (click)="imprimirGuia()">🖨 Imprimir lista</button>
+                      </div>
+                    }
+                  } @else if (cargandoGuia()) {
+                    <p class="sub">Buscando qué lote tomar de cada medicamento…</p>
                   }
                   <p class="nota">Las piezas salen del estante de Farmacia. Los de red fría no se meten a la caja: se entregan aparte al momento de la cirugía. Un lote vencido no entra.</p>
                 } @else {
@@ -242,8 +248,8 @@
             }
 
             <!-- Entregar -->
-            @if (c.estado === 'COMPLETA') {
-              <section class="card">
+            @if (puedeEntregar()) {
+              <section class="card" id="entregar-caja">
                 <div class="card-heading">
                   <div>
                     <p class="eyebrow">Paso 3 · vale del turno</p>
@@ -279,6 +285,22 @@
                     <small class="sub">No elegido de la lista: se guarda el nombre tal como lo escribiste.</small>
                   }
                 </div>
+                @if (faltantesParaEntregar().length) {
+                  <div class="sale-incompleta">
+                    <strong>La caja sale incompleta</strong>
+                    <ul>
+                      @for (r of faltantesParaEntregar(); track r.clave) {
+                        <li>{{ r.clave }} · {{ nombreCorto(r.medicamento) }}: lleva {{ r.tiene }} de {{ r.cantidad }} (faltan {{ r.falta }})</li>
+                      }
+                    </ul>
+                    <div class="field">
+                      <label for="motivo-incompleta">¿Por qué sale incompleta?</label>
+                      <input id="motivo-incompleta" maxlength="300" [ngModel]="motivoIncompleta()" (ngModelChange)="motivoIncompleta.set($event)" placeholder="Ej. sin existencia en Farmacia" />
+                      <button class="link a-mano-link" type="button" (click)="motivoSinExistencia()">Usar "Sin existencia en Farmacia"</button>
+                    </div>
+                    <small class="sub">Queda en el historial y el vale dice lo que de verdad salió. Al regresar, la guía te pide reponerlo.</small>
+                  </div>
+                }
                 <label class="check">
                   <input type="checkbox" [checked]="revisado()" (change)="revisado.set($any($event.target).checked)" />
                   Revisé con el médico el contenido de la caja
@@ -292,7 +314,7 @@
 
             <!-- Recibir de regreso -->
             @if (c.estado === 'ENTREGADA' && c.valeAbierto; as v) {
-              <section class="card" id="recibir-caja">
+              <section class="card ancha" id="recibir-caja">
                 <div class="card-heading">
                   <div>
                     <p class="eyebrow">Paso 4 · regresa de quirófano</p>
@@ -303,33 +325,79 @@
 
                 <div class="en-linea">
                   <p class="eyebrow">1 · Checklist: ¿qué regresó en la caja?</p>
-                  <button class="link" type="button" (click)="marcarTodoCompleto()">Todo regresó (no se usó nada)</button>
+                  <span class="atajos">
+                    <button class="link" type="button" (click)="marcarTodoCompleto()">✓ Todo regresó (no se usó nada)</button>
+                    <button class="link" type="button" (click)="marcarNadaRegreso()">✕ No regresó nada (se usó todo)</button>
+                  </span>
                 </div>
                 <div class="table-wrap">
                   <table class="checklist">
-                    <thead><tr><th>Clave</th><th class="number">Salió</th><th>¿Regresó?</th><th class="number">No regresó</th><th class="number">A paciente</th><th></th></tr></thead>
+                    <colgroup><col /><col class="c-salio" /><col class="c-regreso" /><col class="c-cifra" /><col class="c-nota" /></colgroup>
+                    <thead><tr><th>Medicamento</th><th class="number">Salió</th><th>¿Cuántas regresaron?</th><th class="number">Se usaron</th><th>Qué pasó</th></tr></thead>
                     <tbody>
                       @for (r of resumenVale(); track r.clave) {
                         <tr [class.falta]="r.porAsignar > 0 || r.faltante > 0" [class.ok]="r.revisado && !r.porAsignar && !r.faltante">
-                          <td><strong>{{ r.clave }}</strong> <app-marca-seguridad [clave]="r.clave" /><small class="sub">{{ r.medicamento }}</small></td>
-                          <td class="number">{{ r.tiene }}</td>
-                          <td class="regreso">
-                            <label class="check"><input type="checkbox" [checked]="regreso()[r.clave] === 'todo'" (change)="marcarCompleto(r.clave, $any($event.target).checked)" [attr.aria-label]="'Regresó completo ' + r.clave" /> Todo</label>
-                            <input class="corta" type="number" min="0" [max]="r.tiene" placeholder="o cuántas"
-                                   [ngModel]="regreso()[r.clave] === 'todo' ? null : regreso()[r.clave]" (ngModelChange)="escribirRegreso(r.clave, $event)" [attr.aria-label]="'Piezas que regresaron de ' + r.clave" />
+                          <td>
+                            <strong>{{ r.clave }}</strong> <app-marca-seguridad [clave]="r.clave" />
+                            <small class="sub" [title]="r.medicamento">{{ r.medicamento }}</small>
+                            @if (r.lotesChecklist.length === 1 && r.lotesChecklist[0].lote) { <small class="lote-chico">Lote {{ r.lotesChecklist[0].lote }}</small> }
                           </td>
-                          <td class="number">{{ r.revisado ? r.noRegreso : '' }}</td>
-                          <td class="number">
-                            @if (r.noRegreso > 0) {
-                              {{ r.utilizado }}@if (r.porAsignar > 0) {<small class="error"> faltan {{ r.porAsignar }}</small>}
+                          <td class="number"><strong>{{ r.tiene }}</strong></td>
+                          <td>
+                            @if (r.lotesChecklist.length === 1) {
+                              @let l = r.lotesChecklist[0];
+                              <div class="regreso">
+                                <button type="button" class="opcion" [class.activa]="l.marcado === 'todo'" (click)="marcarCompleto(r.clave, l.lote, l.marcado !== 'todo')" [attr.aria-pressed]="l.marcado === 'todo'">✓ Todas</button>
+                                <button type="button" class="opcion ninguna" [class.activa]="l.marcado === 0" (click)="marcarNinguna(r.clave, l.lote, l.marcado !== 0)" [attr.aria-pressed]="l.marcado === 0">✕ Ninguna</button>
+                                <span class="o">o</span>
+                                <span class="cuantas" [class.activa]="l.marcado !== null && l.marcado !== 'todo' && l.marcado !== 0">
+                                  <input type="number" min="0" [max]="l.piezas" placeholder="—"
+                                         [ngModel]="l.marcado === 'todo' ? null : l.marcado" (ngModelChange)="escribirRegreso(r.clave, l.lote, $event)" [attr.aria-label]="'Piezas que regresaron de ' + r.clave" />
+                                  <small>de {{ l.piezas }}</small>
+                                </span>
+                              </div>
+                            } @else {
+                              <small class="sub">{{ r.lotesChecklist.length }} lotes · revisa cada uno abajo</small>
                             }
                           </td>
-                          <td>
-                            @if (r.noRegreso > r.utilizado || r.extravio) {
-                              <label class="check"><input type="checkbox" [checked]="r.extravio" (change)="marcarNoFueAPaciente(r.clave, $any($event.target).checked)" /> Se rompió o se perdió</label>
-                            } @else if (r.revisado) { ✓ }
+                          <td class="number">@if (r.revisado) { @if (r.noRegreso) { <span class="cifra">{{ r.noRegreso }}</span> } @else { <span class="cifra cero">—</span> } }</td>
+                          <td class="que-paso">
+                            @if (!r.revisado) {
+                              <span class="pendiente">Falta revisar</span>
+                            } @else if (!r.noRegreso) {
+                              <span class="listo">✓ Regresó completo · se queda en la caja</span>
+                            } @else {
+                              @if (r.utilizado) { <span class="listo">✓ {{ r.utilizado }} a {{ r.pacientes.join(', ') }}</span> }
+                              @if (r.porAsignar) { <span class="error">Falta decir a qué paciente se le aplicaron {{ r.porAsignar }}</span> }
+                              @if (r.extravio && r.faltante) { <span class="roto">{{ r.faltante }} se rompió o se perdió</span> }
+                              @if (r.porAsignar || r.extravio) {
+                                <label class="check"><input type="checkbox" [checked]="r.extravio" (change)="marcarNoFueAPaciente(r.clave, $any($event.target).checked)" /> Se rompió o se perdió (no fue a un paciente)</label>
+                              }
+                            }
                           </td>
                         </tr>
+                        @if (r.lotesChecklist.length > 1) {
+                          @for (l of r.lotesChecklist; track l.lote) {
+                            <tr class="sublote" [class.falta]="l.excede">
+                              <td><span class="lote-sub">↳ Lote <strong>{{ l.lote }}</strong> · caduca {{ l.caducidad | date: 'MM/yyyy' }}</span></td>
+                              <td class="number">{{ l.piezas }}</td>
+                              <td>
+                                <div class="regreso">
+                                  <button type="button" class="opcion" [class.activa]="l.marcado === 'todo'" (click)="marcarCompleto(r.clave, l.lote, l.marcado !== 'todo')" [attr.aria-pressed]="l.marcado === 'todo'">✓ Todas</button>
+                                  <button type="button" class="opcion ninguna" [class.activa]="l.marcado === 0" (click)="marcarNinguna(r.clave, l.lote, l.marcado !== 0)" [attr.aria-pressed]="l.marcado === 0">✕ Ninguna</button>
+                                  <span class="o">o</span>
+                                  <span class="cuantas" [class.activa]="l.marcado !== null && l.marcado !== 'todo' && l.marcado !== 0">
+                                    <input type="number" min="0" [max]="l.piezas" placeholder="—"
+                                           [ngModel]="l.marcado === 'todo' ? null : l.marcado" (ngModelChange)="escribirRegreso(r.clave, l.lote, $event)" [attr.aria-label]="'Piezas que regresaron del lote ' + l.lote + ' de ' + r.clave" />
+                                    <small>de {{ l.piezas }}</small>
+                                  </span>
+                                </div>
+                              </td>
+                              <td class="number">@if (l.noRegreso !== null) { @if (l.noRegreso) { <span class="cifra">{{ l.noRegreso }}</span> } @else { <span class="cifra cero">—</span> } }</td>
+                              <td></td>
+                            </tr>
+                          }
+                        }
                       }
                     </tbody>
                   </table>
@@ -343,49 +411,97 @@
                 }
 
                 @if (porAsignar().length || usos().length) {
-                <p class="eyebrow">2 · ¿A qué paciente se aplicó lo que no regresó?</p>
-                <div class="en-linea">
-                  <input [ngModel]="usoExpediente()" (ngModelChange)="usoExpediente.set($event); usoNombre.set('')" (keyup.enter)="buscarPaciente()" placeholder="No. expediente" />
-                  <button class="btn secondary" type="button" [disabled]="buscandoPaciente()" (click)="buscarPaciente()">{{ buscandoPaciente() ? 'Buscando…' : 'Buscar' }}</button>
-                </div>
-                @if (usoNombre()) {
-                  <div class="en-linea elegido">
-                    <span><strong>{{ usoNombre() }}</strong> · exp. {{ usoExpediente() }}</span>
-                    <button class="link" type="button" (click)="otroPaciente()">Otro paciente</button>
-                  </div>
-                  <div class="en-linea agregar">
-                    <select [ngModel]="usoClave()" (ngModelChange)="usoClave.set($event)">
-                      <option value="">Medicamento utilizado</option>
-                      @for (r of resumenVale(); track r.clave) {
-                        @if (r.tiene > 0) { <option [value]="r.clave">{{ r.porAsignar ? '⚠ faltan ' + r.porAsignar + ' · ' : '' }}{{ r.clave }} · {{ r.medicamento }}</option> }
-                      }
-                    </select>
-                    <input class="corta" type="number" min="1" [ngModel]="usoPiezas()" (ngModelChange)="usoPiezas.set($event === null || $event === '' ? null : +$event)" (keyup.enter)="agregarUso()" placeholder="Piezas" />
-                    <button class="btn" type="button" (click)="agregarUso()">Agregar</button>
-                  </div>
-                }
-                @if (usos().length) {
-                  <ul class="historial">
-                    @for (u of usos(); track u.id) {
-                      <li><strong>{{ u.clave }} · {{ u.piezas }} pz</strong><span>{{ u.nombre }} · exp. {{ u.expediente }}</span>
-                        <button class="link danger" type="button" (click)="quitarUso(u.id)">Quitar</button></li>
+                <div class="paso-paciente">
+                  <p class="eyebrow">2 · ¿A qué paciente se aplicó lo que no regresó?</p>
+                  @if (!usoNombre()) {
+                    <p class="sub">Busca por <strong>número de expediente</strong> (el "Expdte" que sale en los documentos del paciente en Intelisis) o por <strong>nombre y apellidos</strong>.</p>
+                    <div class="buscar-paciente">
+                      <input [ngModel]="usoBusqueda()" (ngModelChange)="usoBusqueda.set($event)" (keyup.enter)="buscarPaciente()" placeholder="Expediente o nombre del paciente" autocomplete="off" />
+                      <button class="btn secondary" type="button" [disabled]="buscandoPaciente()" (click)="buscarPaciente()">{{ buscandoPaciente() ? 'Buscando…' : 'Buscar' }}</button>
+                    </div>
+                    @if (avisoPaciente()) {
+                      <p class="aviso-paciente">⚠ {{ avisoPaciente() }}</p>
                     }
-                  </ul>
-                }
-
+                    @if (resultadosPaciente().length) {
+                      <ul class="sugerencias">
+                        @for (p of resultadosPaciente(); track p.expediente) {
+                          <li><button type="button" (click)="elegirPaciente(p)"><strong>{{ p.nombre }}</strong> · exp. {{ p.expediente }}{{ p.curp ? ' · ' + p.curp : '' }}</button></li>
+                        }
+                      </ul>
+                    }
+                    @if (aMano()) {
+                      <div class="a-mano">
+                        <small class="sub">Captúralo a mano como viene en sus documentos (expediente y nombre completo):</small>
+                        <div class="buscar-paciente">
+                          <input class="exp" [ngModel]="manoExpediente()" (ngModelChange)="manoExpediente.set($event)" placeholder="Expediente" maxlength="30" autocomplete="off" />
+                          <input [ngModel]="manoNombre()" (ngModelChange)="manoNombre.set($event)" (keyup.enter)="usarCapturaAMano()" placeholder="Nombre completo del paciente" maxlength="250" autocomplete="off" />
+                          <button class="btn" type="button" (click)="usarCapturaAMano()">Usar este paciente</button>
+                        </div>
+                      </div>
+                    } @else {
+                      <button class="link a-mano-link" type="button" (click)="aMano.set(true)">¿No lo encuentras? Captúralo a mano</button>
+                    }
+                    <div class="no-identificado">
+                      <button class="btn secondary chico" type="button" (click)="pacienteNoIdentificado()">No sé qué paciente es</button>
+                      <small class="sub">Se da de baja igual, a nombre de "paciente no identificado".</small>
+                    </div>
+                  } @else {
+                    <div class="paciente-elegido" [class.desconocido]="esNoIdentificado()">
+                      @if (esNoIdentificado()) {
+                        <span>❔ <strong>Paciente no identificado</strong> · la baja se hace sin nombre de paciente</span>
+                      } @else {
+                        <span>👤 <strong>{{ usoNombre() }}</strong> · exp. {{ usoExpediente() }}</span>
+                      }
+                      <button class="link" type="button" (click)="otroPaciente()">Cambiar paciente</button>
+                    </div>
+                    @if (totalPorAsignar() > 0 && !porUno()) {
+                      <div class="asignar-todo">
+                        <button class="btn" type="button" (click)="asignarTodoAlPaciente()">Asignar ({{ totalPorAsignar() }} pz)</button>
+                        <small class="sub">Se le asigna a {{ usoNombre() }} todo lo que no regresó. Si algo fue a otro paciente, lo pasas después.</small>
+                      </div>
+                    }
+                    @if (!porUno()) {
+                      @if (usos().length) {
+                        <button class="btn secondary chico" type="button" (click)="asignarPorMedicamento()">¿Algún medicamento pasó a otro paciente?</button>
+                      }
+                    } @else {
+                    <small class="sub">Elige el medicamento y las piezas que se le dieron a este paciente: se le quitan al paciente anterior.</small>
+                    <div class="agregar-uso">
+                      <select [ngModel]="usoClave()" (ngModelChange)="usoClave.set($event)">
+                        <option value="">Medicamento que se le aplicó</option>
+                        @for (r of resumenVale(); track r.clave) {
+                          @if (r.tiene > 0) { <option [value]="r.clave" [title]="r.medicamento">{{ r.porAsignar ? '⚠ ' + r.porAsignar + ' · ' : '' }}{{ r.clave }} · {{ nombreCorto(r.medicamento) }}</option> }
+                        }
+                      </select>
+                      <input type="number" min="1" [ngModel]="usoPiezas()" (ngModelChange)="usoPiezas.set($event === null || $event === '' ? null : +$event)" (keyup.enter)="agregarUso()" placeholder="Piezas" />
+                      <button class="btn secondary" type="button" (click)="agregarUso()">Agregar</button>
+                    </div>
+                    <button class="link a-mano-link" type="button" (click)="porUno.set(false)">Listo, ya no hay más</button>
+                    }
+                    @if (avisoUso()) {
+                      <p class="aviso-paciente">{{ avisoUso() }}</p>
+                    }
+                  }
+                  @if (usos().length) {
+                    @for (g of usosPorPaciente(); track g.expediente) {
+                      <details class="usos-paciente">
+                        <summary>👤 <strong>{{ g.nombre }}</strong> · exp. {{ g.expediente }} · <strong>{{ g.piezas }} pz</strong> en {{ g.usos.length }} {{ g.usos.length === 1 ? 'medicamento' : 'medicamentos' }} <span class="sub">(clic para ver)</span></summary>
+                        <ul class="usos">
+                          @for (u of g.usos; track u.id) {
+                            <li><span><strong>{{ u.clave }}</strong> · {{ u.piezas }} pz</span>
+                              <button class="link danger" type="button" (click)="quitarUso(u.id)">Quitar</button></li>
+                          }
+                        </ul>
+                      </details>
+                    }
+                  }
+                </div>
                 }
                 @if (usos().length) {
                   <div class="field">
                     <label for="justificacion-caja">Justificación</label>
                     <input id="justificacion-caja" [ngModel]="justificacion()" (ngModelChange)="justificacion.set($event)" placeholder="Ej. se administró durante la cirugía según indicación" />
                   </div>
-                  <p class="eyebrow">Indicación médica en PDF, una por paciente</p>
-                  @for (p of pacientesUso(); track p.expediente) {
-                    <div class="field">
-                      <label [for]="'pdf-' + p.expediente">{{ p.nombre }} · exp. {{ p.expediente }}{{ indicaciones()[p.expediente] ? ' ✓' : '' }}</label>
-                      <input [id]="'pdf-' + p.expediente" type="file" accept="application/pdf" (change)="elegirArchivo(p.expediente, $event)" />
-                    </div>
-                  }
                 }
                 <div class="card-foot">
                   <span>
@@ -405,9 +521,12 @@
               </div>
               @for (v of c.vales; track v.id) {
                 @if (v.recibidoEn) {
-                  <div class="vale">
-                    <strong>{{ v.entregadoEn | date: 'dd/MM/yyyy' }} · {{ turnoEtiqueta(v.turno) }} · {{ v.sala }}</strong>
-                    <small>Médico: {{ v.medico }} · entregó {{ v.entregadoPor }} · recibió {{ v.recibidoPor }}</small>
+                  <details class="vale">
+                    <summary>
+                      <strong>{{ v.entregadoEn | date: 'dd/MM/yyyy HH:mm' }} · {{ turnoEtiqueta(v.turno) }}</strong>
+                      <span class="sub">{{ v.usos.length ? v.usos.length + ' uso(s) con paciente' : 'Regresó completa' }}</span>
+                    </summary>
+                    <small>{{ v.sala }} · Médico: {{ v.medico }} · entregó {{ v.entregadoPor }} · recibió {{ v.recibidoPor }} el {{ v.recibidoEn | date: 'dd/MM HH:mm' }}</small>
                     @for (u of v.usos; track $index) {
                       <small>{{ u.clave }} · {{ u.piezas }} pz · {{ u.nombre }} (exp. {{ u.expediente }}) · {{ u.folioEntrega }}</small>
                     } @empty {
@@ -421,13 +540,19 @@
                         <button class="link" type="button" (click)="verIndicacion(v.id, exp)">Indicación exp. {{ exp }}</button>
                       }
                     </div>
-                  </div>
+                  </details>
                 }
               }
               @if (c.historial.length) {
-                <ul class="historial">
+                <p class="eyebrow">Movimientos de la caja · clic para ver el detalle</p>
+                <ul class="historial plegable">
                   @for (e of c.historial; track $index) {
-                    <li><strong>{{ e.accion }}</strong><span>{{ e.detalle }}</span><small>{{ e.fecha | date: 'dd/MM/yyyy HH:mm' }} · {{ e.usuario }}</small></li>
+                    <li>
+                      <details>
+                        <summary><strong>{{ e.accion }}</strong><small>{{ e.fecha | date: 'dd/MM/yyyy HH:mm' }} · {{ e.usuario }}</small></summary>
+                        <span>{{ e.detalle }}</span>
+                      </details>
+                    </li>
                   }
                 </ul>
               } @else {

@@ -20,7 +20,10 @@
 .firmas-medicos { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 34px; text-align: center; text-transform: uppercase; }
 .linea-firma { height: 30px; border-bottom: 1px solid #000; margin-bottom: 4px; }
 .firmas-medicos small, .firma-surtio small { text-transform: none; }
-.pie { display: flex; justify-content: space-between; margin-top: 24px; font-size: 10px; color: #333; }
+/* La hoja es una columna y el pie se empuja al fondo (margin-top: auto): la fecha y "Impreso desde…" quedan
+   abajo de la hoja aunque el contenido sea corto, en vez de quedar a media página con blanco debajo. */
+.hoja { display: flex; flex-direction: column; }
+.pie { display: flex; justify-content: space-between; margin-top: auto; padding-top: 24px; font-size: 10px; color: #333; }
 .vacio { color: #555; }
 .aviso { margin: 6px 0; padding: 6px 8px; border-radius: 6px; background: var(--color-warn-bg); color: var(--color-warn-text); font-size: 11px; }
 
@@ -56,7 +59,9 @@
   /* Al imprimir no está la casilla de elegir: el renglón vuelve a sus dos columnas. */
   .medicamento:has(.casilla) { grid-template-columns: minmax(0, 1fr) 150px; }
   /* page-break-* además de break-*: Safari solo respeta los antiguos; así cada paciente empieza en hoja nueva. */
-  .hoja { width: auto; min-height: auto; margin: 0; padding: 0.5in 0.45in 0.55in 1in; -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  /* Alto de una hoja carta (11 in, menos un poco para que no brinque a una hoja en blanco): el pie llega al fondo.
+     Si el paciente ocupa más de una hoja, el pie queda al final de lo impreso. */
+  .hoja { width: auto; min-height: calc(11in - 4px); margin: 0; padding: 0.5in 0.45in 0.55in 1in; -webkit-box-decoration-break: clone; box-decoration-break: clone;
           break-after: page; page-break-after: always; }
   .hoja:last-of-type { break-after: auto; page-break-after: auto; }
   /* Que un medicamento, la dieta o las firmas no queden partidos entre dos hojas. */

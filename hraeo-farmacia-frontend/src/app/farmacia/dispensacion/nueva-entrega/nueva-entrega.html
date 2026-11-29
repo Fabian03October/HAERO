@@ -80,12 +80,15 @@
                 <p class="hint">Usa el dato que traiga la receta: expediente, nombre, CURP o el folio de la receta. Los datos se traen de Intelisis; al elegir al paciente aparecen sus recetas.</p>
               </div>
               @if (coincidencias().length) {
-                <ul class="coincidencias">
+                <!-- Lista de alto fijo con su propio scroll: lo de abajo ya no se mueve al buscar. -->
+                <p class="conteo">{{ coincidencias().length }} {{ coincidencias().length === 1 ? 'paciente' : 'pacientes' }} · elige uno</p>
+                <ul class="coincidencias con-scroll">
                   @for (opcion of coincidencias(); track (opcion.expediente ?? '') + (opcion.curp ?? '') + opcion.nombre) {
                     <li>
-                      <button type="button" (click)="elegirPaciente(opcion)">
+                      <button type="button" class="fila-paciente" (click)="elegirPaciente(opcion)">
                         <strong>{{ opcion.nombre }}</strong>
-                        <small>Expediente {{ opcion.expediente ?? '—' }} · CURP {{ opcion.curp ?? '—' }}</small>
+                        <span class="exp">Exp. {{ opcion.expediente ?? '—' }}</span>
+                        <small>CURP {{ opcion.curp ?? '—' }}</small>
                       </button>
                     </li>
                   }
@@ -160,6 +163,9 @@
                       <strong>{{ item.clave }}</strong> <app-marca-seguridad [clave]="item.clave" />
                       <span>{{ item.medicamento }}</span>
                       <small>{{ item.indicada }} piezas indicadas</small>
+                      @for (f of item.historial ?? []; track f.fecha) {
+                        <small class="ya-recibio">⚠ {{ f.tipo === 'NO_DISPENSADA' ? 'No dispensada' : 'Entrega parcial' }} el {{ f.fecha | date: 'dd/MM/yyyy HH:mm' }}: faltaron {{ f.piezas }} pz · {{ f.motivo }} · {{ f.usuario }}</small>
+                      }
                       @if (yaRecibio().get(item.clave); as previa) {
                         <small class="ya-recibio">⚠ Ya se le entregó el {{ previa.fecha | date: 'dd/MM/yyyy HH:mm' }}: {{ previa.piezas }} piezas · receta {{ previa.folioReceta }} · {{ previa.despachador }}. Revisa que no sea la misma dosis.</small>
                       }
@@ -266,7 +272,7 @@
                   <th class="number">Entregada</th>
                   <th class="number">Pendiente</th>
                   <th>Estado</th>
-                  <th>Sin existencia</th>
+                  <th>Faltante y motivo</th>
                 </tr>
               </thead>
               <tbody>
@@ -290,6 +296,14 @@
                       </label>
                       @if (item.noDispensada) {
                         <input class="celda motivo" [ngModel]="item.motivo" (ngModelChange)="cambiarMotivo(item.clave, $event)" placeholder="Motivo" />
+                      } @else if (item.estado === 'PARCIAL') {
+                        <!-- Entrega incompleta: queda en el historial con este motivo, quién y cuándo. -->
+                        <div class="motivos">
+                          @for (mot of motivosParcial; track mot) {
+                            <button type="button" class="btn secondary chico" [class.activo]="item.motivo === mot" (click)="cambiarMotivo(item.clave, mot)">{{ mot }}</button>
+                          }
+                        </div>
+                        <input class="celda motivo" [ngModel]="item.motivo" (ngModelChange)="cambiarMotivo(item.clave, $event)" maxlength="300" placeholder="¿Por qué no se entrega completa?" aria-label="Motivo de la entrega incompleta" />
                       }
                     </td>
                   </tr>

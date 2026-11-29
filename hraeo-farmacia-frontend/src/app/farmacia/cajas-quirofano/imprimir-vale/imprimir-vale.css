@@ -26,11 +26,17 @@ table.vale td.desc { font-size: 11px; }
 .firmas .rol { font-weight: 700; font-size: 11px; min-height: 28px; }
 .firmas .nombre { min-height: 16px; margin-top: 18px; }
 .firmas .linea { border-top: 1px solid #000; padding-top: 3px; font-size: 10.5px; }
-.pie { display: flex; justify-content: space-between; margin-top: 18px; color: #555; font-size: 10px; }
+/* La hoja es una columna y el pie se empuja al fondo (margin-top: auto). */
+.hoja { display: flex; flex-direction: column; }
+.pie { display: flex; justify-content: space-between; margin-top: auto; padding-top: 18px; color: #555; font-size: 10px; }
 
 @media print {
+  /* Sin margen de página: así el navegador no imprime su encabezado ni su pie (fecha, título, link y número de
+     página). El margen de 12 mm lo da la hoja. */
+  @page { size: letter landscape; margin: 0; }
   :host { padding: 0; background: var(--color-card); }
+  :host, :host * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .no-imprimir { display: none; }
-  .hoja { max-width: none; box-shadow: none; padding: 0; }
-  @page { size: letter landscape; margin: 12mm; }
+  /* Alto de una hoja carta horizontal (8.5 in, menos un poco para no brincar a otra hoja): el pie llega al fondo. */
+  .hoja { box-sizing: border-box; max-width: none; min-height: calc(8.5in - 4px); box-shadow: none; padding: 12mm; }
 }

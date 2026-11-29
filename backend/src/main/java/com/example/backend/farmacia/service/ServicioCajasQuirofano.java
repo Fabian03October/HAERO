@@ -5,7 +5,6 @@ import com.example.backend.farmacia.entity.QuirofanoCajaContenido;
 import com.example.backend.farmacia.entity.QuirofanoCajaEvento;
 import com.example.backend.farmacia.entity.QuirofanoCajaPieza;
 import com.example.backend.farmacia.entity.QuirofanoVale;
-import com.example.backend.farmacia.entity.QuirofanoValeIndicacion;
 import com.example.backend.farmacia.entity.QuirofanoValePartida;
 import com.example.backend.farmacia.dto.CajasQuirofanoDtos.DevueltoRequest;
 import com.example.backend.farmacia.entity.BajaFarmacia;
@@ -26,7 +25,12 @@ import com.example.backend.farmacia.dto.CajasQuirofanoDtos.GuardarCajaRequest;
 import com.example.backend.farmacia.dto.CajasQuirofanoDtos.LoteEnCaja;
 import com.example.backend.farmacia.dto.CajasQuirofanoDtos.MedicoResponse;
 import com.example.backend.farmacia.dto.CajasQuirofanoDtos.MotivoCajaRequest;
+import com.example.backend.farmacia.dto.CajasQuirofanoDtos.GuiaReposicion;
 import com.example.backend.farmacia.dto.CajasQuirofanoDtos.PartidaVale;
+import com.example.backend.farmacia.dto.CajasQuirofanoDtos.PasoReponerRequest;
+import com.example.backend.farmacia.dto.CajasQuirofanoDtos.PasoReposicion;
+import com.example.backend.farmacia.dto.CajasQuirofanoDtos.ReponerRequest;
+import com.example.backend.farmacia.dto.CajasQuirofanoDtos.SinExistencia;
 import com.example.backend.farmacia.dto.CajasQuirofanoDtos.RecibirRequest;
 import com.example.backend.farmacia.dto.CajasQuirofanoDtos.RenglonCaja;
 import com.example.backend.farmacia.dto.CajasQuirofanoDtos.SacarRequest;
@@ -46,15 +50,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.io.IOException;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -70,11 +71,13 @@ import java.util.UUID;
  *
  *  - Cada caja tiene un código de barras y un listado fijo de claves y piezas. Cambiar el listado
  *    pide justificación y queda en el historial.
- *  - Armar: las piezas salen del estante de Farmacia a la caja (movimiento CAJA_QUIROFANO). Un
- *    frasco sin código se mete eligiendo la clave del listado y el lote de la lista de Farmacia
- *    (o sin lote: FEFO). Los medicamentos de red fría y los lotes vencidos no entran.
- *  - Entregar: abre el vale del turno (sala y médico anestesiólogo). Solo sale completa.
- *  - Recibir: lo utilizado por paciente (expediente) con la indicación médica en PDF. Cada paciente
+ *  - Reponer: la guía dice qué tomar de cada clave, de qué lote (el que caduca primero) y de qué
+ *    estante; Farmacia lo mete físicamente y confirma todo junto (movimiento CAJA_QUIROFANO), sin
+ *    escanear (las ampolletas y frascos sueltos no traen código). Red fría y vencidos no entran.
+ *  - Entregar: abre el vale del turno (sala y médico anestesiólogo). Si le falta algo (por ejemplo, sin
+ *    existencia en Farmacia) sale incompleta con su motivo, que queda en el historial.
+ *  - Recibir: checklist de lo que regresó (por lote si la caja trae dos lotes de la clave); solo lo
+ *    que no regresó se da de baja: lo utilizado por paciente (expediente) con su justificación. Cada paciente
  *    queda como una entrega normal de Farmacia ("QX-…"): entra al resumen del día, a la baja por
  *    volumen y a la trazabilidad. Lo que regresa se queda en la caja para la siguiente salida.
  */
@@ -84,7 +87,6 @@ public class ServicioCajasQuirofano {
     static final String MOVIMIENTO_CAJA = "CAJA_QUIROFANO";
     static final String PREFIJO_FOLIO = "QX-";
     static final Set<String> TURNOS = Set.of("MATUTINO", "VESPERTINO", "NOCTURNO", "FIN_DE_SEMANA");
-    private static final long TAMANO_MAXIMO_PDF = 10L * 1024 * 1024;
     private static final int VALES_EN_RESPUESTA = 10;
 
     private final JdbcTemplate haero;
@@ -405,6 +407,98 @@ public class ServicioCajasQuirofano {
         return detalle(caja.codigo);
     }
 
+    /**
+     * Guía para reponer la caja sin escanear (las ampolletas y frascos sueltos no traen código): qué tomar de
+     * cada clave, de qué lote y de qué estante. Siempre el lote que caduca primero, que es el único que el
+     * sistema acepta; si no alcanza, sigue con el siguiente.
+     */
+    public GuiaReposicion guiaReposicion(String codigo) {
+        Caja caja = caja(codigo, false);
+        if (valeAbierto(caja.id) != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "La caja está en quirófano; se repone cuando regrese");
+        }
+        List<Pieza> enCaja = piezas(caja.id);
+        LocalDate hoy = LocalDate.now();
+        List<PasoReposicion> pasos = new ArrayList<>();
+        List<SinExistencia> sinExistencia = new ArrayList<>();
+        for (Contenido c : contenido(caja.id).values()) {
+            if (c.aparte) {
+                continue;
+            }
+            int falta = c.cantidad - enCaja.stream().filter(p -> p.clave.equals(c.clave)).mapToInt(p -> p.piezas).sum();
+            if (falta <= 0) {
+                continue;
+            }
+            // Mismo orden que ServicioEntregas.elegirLote: caducidad y, a igual fecha, el lote más antiguo.
+            List<LoteFarmacia> vigentes = loteFarmaciaRepository.findByMedicamentoClave(c.clave).stream()
+                    .filter(l -> l.getPiezas() > 0 && !l.getCaducidad().isBefore(hoy))
+                    .sorted(Comparator.comparing(LoteFarmacia::getCaducidad).thenComparing(LoteFarmacia::getId)).toList();
+            for (LoteFarmacia lote : vigentes) {
+                if (falta == 0) {
+                    break;
+                }
+                int toma = Math.min(falta, lote.getPiezas());
+                pasos.add(new PasoReposicion(c.clave, c.mostrado(), toma, lote.getNumeroLote(), lote.getCaducidad(), lote.getUbicacion()));
+                falta -= toma;
+            }
+            if (falta > 0) {
+                sinExistencia.add(new SinExistencia(c.clave, c.mostrado(), falta));
+            }
+        }
+        return new GuiaReposicion(pasos, sinExistencia);
+    }
+
+    /**
+     * Repone la caja con lo que dijo la guía, todo junto. Cada lote se vuelve a revisar: si mientras tanto salió
+     * otro lote primero o ya no alcanza, no se registra nada y hay que volver a ver la guía.
+     */
+    @Transactional
+    public CajaResponse reponer(String codigo, ReponerRequest request, String nombreUsuario) {
+        Usuario usuario = inventario.usuario(nombreUsuario);
+        Caja caja = caja(codigo, true);
+        if (valeAbierto(caja.id) != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "La caja está en quirófano; se repone cuando regrese");
+        }
+        List<PasoReponerRequest> pasos = request == null || request.pasos() == null ? List.of() : request.pasos();
+        if (pasos.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No hay nada que reponer");
+        }
+        Map<String, Contenido> contenido = contenido(caja.id);
+        Map<String, Integer> faltaPorClave = new LinkedHashMap<>();
+        List<Pieza> enCaja = piezas(caja.id);
+        contenido.values().forEach(c -> faltaPorClave.put(c.clave,
+                c.cantidad - enCaja.stream().filter(p -> p.clave.equals(c.clave)).mapToInt(p -> p.piezas).sum()));
+        List<String> detalle = new ArrayList<>();
+        for (PasoReponerRequest paso : pasos) {
+            String clave = obligatorio(paso.clave(), "Falta la clave de un medicamento de la guía");
+            String numeroLote = obligatorio(paso.lote(), "Falta el lote de " + clave);
+            Contenido renglon = contenido.get(clave);
+            if (renglon == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La clave " + clave + " no está en el listado de la caja " + caja.codigo);
+            }
+            if (renglon.aparte || esRedFria(clave)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, clave + " es de red fría: no se guarda en la caja, sale del refrigerador al entregarla");
+            }
+            int piezas = paso.piezas() == null ? 0 : paso.piezas();
+            int falta = faltaPorClave.getOrDefault(clave, 0);
+            if (piezas <= 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Las piezas de " + clave + " deben ser mayores a cero");
+            }
+            if (piezas > falta) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "A la caja solo le faltan " + Math.max(0, falta) + " piezas de " + clave
+                        + ". Vuelve a cargar la guía");
+            }
+            faltaPorClave.put(clave, falta - piezas);
+            try {
+                detalle.addAll(tomarDelEstante(caja.id, clave, numeroLote, piezas, usuario));
+            } catch (ResponseStatusException cambio) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, cambio.getReason() + ". El inventario cambió: vuelve a cargar la guía");
+            }
+        }
+        evento(caja.id, "ARMADO", String.join(", ", detalle), usuario);
+        return detalle(caja.codigo);
+    }
+
     /** Pasa piezas del estante de Farmacia a la caja: del lote elegido (si es el FEFO) o en orden FEFO. */
     private List<String> tomarDelEstante(Long cajaId, String clave, String numeroLote, int piezas, Usuario usuario) {
         List<LoteFarmacia> lotes = loteFarmaciaRepository.findByMedicamentoClave(clave);
@@ -481,8 +575,33 @@ public class ServicioCajasQuirofano {
         String sala = obligatorio(request.sala(), "Escribe la sala o quirófano");
         String medico = obligatorio(request.medico(), "Escribe el médico anestesiólogo que recibe la caja");
         CajaResponse actual = detalle(caja.codigo);
-        if (actual.piezasFaltantes() > 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A la caja le faltan " + actual.piezasFaltantes() + " piezas; repónla antes de entregarla");
+        // Puede salir incompleta (por ejemplo, un medicamento sin existencia en Farmacia), pero con su motivo: lo que
+        // falta queda en el historial y la columna "Surtido" del vale dice lo que de verdad salió.
+        List<String> incompleta = new ArrayList<>();
+        Map<String, Integer> redFriaQueSale = new LinkedHashMap<>();
+        for (RenglonCaja renglon : actual.renglones()) {
+            if (renglon.aparte()) {
+                int sale = Math.min(renglon.cantidad(), disponibleEnFarmacia(renglon.clave()));
+                redFriaQueSale.put(renglon.clave(), sale);
+                if (sale < renglon.cantidad()) {
+                    incompleta.add(renglon.clave() + " (faltan " + (renglon.cantidad() - sale) + ", red fría)");
+                }
+            } else if (renglon.falta() > 0) {
+                incompleta.add(renglon.clave() + " (faltan " + renglon.falta() + ")");
+            }
+        }
+        int piezasQueSalen = actual.renglones().stream().filter(r -> !r.aparte()).mapToInt(RenglonCaja::tiene).sum()
+                + redFriaQueSale.values().stream().mapToInt(Integer::intValue).sum();
+        if (piezasQueSalen == 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La caja está vacía: repónla antes de entregarla");
+        }
+        String motivoIncompleta = ServicioInventarioFarmacia.texto(request.motivoIncompleta());
+        if (!incompleta.isEmpty() && motivoIncompleta == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La caja sale incompleta (" + String.join(", ", incompleta)
+                    + "): escribe el motivo, por ejemplo \"sin existencia en Farmacia\"");
+        }
+        if (motivoIncompleta != null && motivoIncompleta.length() > 300) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El motivo no puede pasar de 300 caracteres");
         }
         LocalDate hoy = LocalDate.now();
         for (Pieza pieza : piezas(caja.id)) {
@@ -500,11 +619,11 @@ public class ServicioCajasQuirofano {
             }
             medico = nombre.get(0) != null ? nombre.get(0).trim() : medico;
         }
-        // Lo de red fría sale ahora del refrigerador (estante de Farmacia) con la caja.
+        // Lo de red fría sale ahora del refrigerador (estante de Farmacia) con la caja: lo que haya.
         List<String> deRedFria = new ArrayList<>();
-        for (RenglonCaja renglon : actual.renglones()) {
-            if (renglon.aparte()) {
-                deRedFria.addAll(tomarDelEstante(caja.id, renglon.clave(), null, renglon.cantidad(), usuario));
+        for (Map.Entry<String, Integer> redFria : redFriaQueSale.entrySet()) {
+            if (redFria.getValue() > 0) {
+                deRedFria.addAll(tomarDelEstante(caja.id, redFria.getKey(), null, redFria.getValue(), usuario));
             }
         }
         QuirofanoVale vale = new QuirofanoVale();
@@ -522,20 +641,28 @@ public class ServicioCajasQuirofano {
             QuirofanoValePartida partida = new QuirofanoValePartida();
             partida.setValeId(vale.getId());
             partida.setMedicamentoClave(renglon.clave());
-            partida.setSurtido(renglon.aparte() ? renglon.cantidad() : renglon.tiene());
+            partida.setSurtido(renglon.aparte() ? redFriaQueSale.getOrDefault(renglon.clave(), 0) : renglon.tiene());
             partida.setOrden(orden++);
             em.persist(partida);
         }
         em.flush();
         evento(caja.id, "ENTREGA", "A " + medico + " · " + sala + " · turno " + turno.toLowerCase(Locale.ROOT).replace('_', ' ')
-                + (deRedFria.isEmpty() ? "" : " · red fría aparte: " + String.join(", ", deRedFria)), usuario);
+                + (deRedFria.isEmpty() ? "" : " · red fría aparte: " + String.join(", ", deRedFria))
+                + (incompleta.isEmpty() ? "" : " · SALIÓ INCOMPLETA: " + String.join(", ", incompleta) + " (" + motivoIncompleta + ")"), usuario);
         return detalle(caja.codigo);
+    }
+
+    /** Piezas vigentes (sin vencer) de la clave en el estante de Farmacia. */
+    private int disponibleEnFarmacia(String clave) {
+        LocalDate hoy = LocalDate.now();
+        return loteFarmaciaRepository.findByMedicamentoClave(clave).stream()
+                .filter(l -> l.getPiezas() > 0 && !l.getCaducidad().isBefore(hoy)).mapToInt(LoteFarmacia::getPiezas).sum();
     }
 
     // ---------- Recibir ----------
 
     @Transactional
-    public CajaResponse recibir(String codigo, RecibirRequest request, List<MultipartFile> documentos, String nombreUsuario) {
+    public CajaResponse recibir(String codigo, RecibirRequest request, String nombreUsuario) {
         Usuario usuario = inventario.usuario(nombreUsuario);
         Caja caja = caja(codigo, true);
         Long valeId = valeAbierto(caja.id);
@@ -573,29 +700,39 @@ public class ServicioCajasQuirofano {
                         + usadas.getKey() + " y la caja salió con " + tiene);
             }
         }
+
+        // Checklist: lo que NO regresó de cada lote. De ahí sale lo utilizado por paciente y, lo que sobre, es
+        // extravío. Sin checklist (petición vieja) todo lo de la caja puede ir a pacientes y nada es extravío.
+        boolean conChecklist = request != null && request.devueltos() != null;
+        Map<Long, Integer> noRegreso = conChecklist ? noRegresoPorLote(request.devueltos(), contenido, piezas) : new LinkedHashMap<>();
+        if (!conChecklist) {
+            piezas.forEach(p -> noRegreso.put(p.loteId, p.piezas));
+        }
+        Map<String, Integer> noRegresoPorClave = new LinkedHashMap<>();
+        piezas.forEach(p -> noRegresoPorClave.merge(p.clave, noRegreso.getOrDefault(p.loteId, 0), Integer::sum));
+        String motivoFaltante = conChecklist ? ServicioInventarioFarmacia.texto(request.motivoFaltante()) : null;
+        for (Contenido c : contenido.values()) {
+            int noRegresaron = noRegresoPorClave.getOrDefault(c.clave, 0);
+            int usadas = usadasPorClave.getOrDefault(c.clave, 0);
+            if (conChecklist && usadas > noRegresaron) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "De " + c.clave + " no regresaron " + noRegresaron
+                        + " piezas y se registran " + usadas + " utilizadas: revisa el checklist");
+            }
+            if (conChecklist && noRegresaron > usadas && motivoFaltante == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No regresaron " + (noRegresaron - usadas) + " piezas de " + c.clave
+                        + ": escribe qué pasó (o regístralas como utilizadas con su paciente)");
+            }
+        }
+        if (motivoFaltante != null && motivoFaltante.length() > 300) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El motivo de lo que faltó no puede pasar de 300 caracteres");
+        }
         String justificacion = ServicioInventarioFarmacia.texto(request == null ? null : request.justificacion());
-        // Una indicación médica (PDF) por paciente: "indicaciones" dice de qué expediente es cada archivo.
-        Map<String, MultipartFile> pdfPorPaciente = new LinkedHashMap<>();
         if (!usos.isEmpty()) {
             if (justificacion == null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Escribe la justificación de lo utilizado");
             }
             if (justificacion.length() > 500) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La justificación no puede pasar de 500 caracteres");
-            }
-            List<String> expedientes = request.indicaciones() == null ? List.of() : request.indicaciones();
-            List<MultipartFile> archivos = documentos == null ? List.of() : documentos;
-            if (expedientes.size() != archivos.size()) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cada indicación médica debe decir de qué paciente es");
-            }
-            for (int i = 0; i < archivos.size(); i++) {
-                pdfPorPaciente.put(expedientes.get(i).trim().toUpperCase(Locale.ROOT), archivos.get(i));
-            }
-            for (Map.Entry<String, Paciente> paciente : pacientes.entrySet()) {
-                if (!pdfPorPaciente.containsKey(paciente.getKey())) {
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Adjunta la indicación médica en PDF de " + paciente.getValue().nombre
-                            + " (exp. " + paciente.getValue().expediente + ")");
-                }
             }
         }
 
@@ -619,14 +756,18 @@ public class ServicioCajasQuirofano {
                 claveReceta.setPiezasIndicadas(usada.getValue());
                 claveReceta.setPiezasEntregadas(usada.getValue());
                 receta.getClaves().add(claveReceta);
+                // Sale de los lotes que no regresaron (el checklist dice cuáles), el que caduca primero antes.
                 int faltan = usada.getValue();
-                for (Pieza pieza : piezas.stream().filter(p -> p.clave.equals(usada.getKey()) && p.piezas > 0)
-                        .sorted(Comparator.comparing((Pieza p) -> p.caducidad).thenComparing(p -> p.loteId)).toList()) {
+                for (Pieza pieza : porCaducidad(piezas, usada.getKey())) {
+                    int disponibles = noRegreso.getOrDefault(pieza.loteId, 0);
                     if (faltan == 0) {
                         break;
                     }
-                    int tomadas = Math.min(faltan, pieza.piezas);
-                    pieza.piezas -= tomadas;
+                    if (disponibles == 0) {
+                        continue;
+                    }
+                    int tomadas = Math.min(faltan, disponibles);
+                    noRegreso.put(pieza.loteId, disponibles - tomadas);
                     faltan -= tomadas;
                     PartidaEntrega partida = new PartidaEntrega();
                     partida.setEntrega(entrega);
@@ -657,64 +798,21 @@ public class ServicioCajasQuirofano {
             }
         }
 
-        for (Paciente paciente : pacientes.values()) {
-            MultipartFile archivo = pdfPorPaciente.get(paciente.expediente.toUpperCase(Locale.ROOT));
-            String nombrePdf = archivo.getOriginalFilename() == null || archivo.getOriginalFilename().isBlank()
-                    ? "indicacion-" + paciente.expediente + ".pdf" : archivo.getOriginalFilename();
-            if (nombrePdf.length() > 255) {
-                nombrePdf = nombrePdf.substring(nombrePdf.length() - 255);
-            }
-            QuirofanoValeIndicacion indicacion = new QuirofanoValeIndicacion();
-            indicacion.setValeId(valeId);
-            indicacion.setPacienteExpediente(paciente.expediente);
-            indicacion.setDocumentoNombre(nombrePdf);
-            indicacion.setDocumento(leerPdf(archivo));
-            guardar(indicacion);
-        }
 
         // Checklist: lo que regresó de cada medicamento. Lo que debía regresar y no regresó (sin reportarse como
         // utilizado) sale de la caja como extravío, con su motivo, quién y cuándo; la caja queda para reponer.
         List<String> faltaron = new ArrayList<>();
-        if (request != null && request.devueltos() != null) {
-            Map<String, Integer> devueltos = new LinkedHashMap<>();
-            for (DevueltoRequest d : request.devueltos()) {
-                String clave = obligatorio(d.clave(), "Falta la clave de un medicamento del checklist");
-                if (!contenido.containsKey(clave)) {
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La clave " + clave + " no está en la caja");
-                }
-                if (d.piezas() == null || d.piezas() < 0) {
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indica cuántas piezas regresaron de " + clave + " (0 si ninguna)");
-                }
-                devueltos.put(clave, d.piezas());
-            }
-            String motivoFaltante = ServicioInventarioFarmacia.texto(request.motivoFaltante());
-            List<Pieza> enCaja = piezas(caja.id);
+        if (conChecklist) {
             for (Contenido c : contenido.values()) {
-                int esperado = enCaja.stream().filter(p -> p.clave.equals(c.clave)).mapToInt(p -> p.piezas).sum();
-                Integer regreso = devueltos.get(c.clave);
-                if (regreso == null) {
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Falta revisar en el checklist " + c.clave + " · " + c.mostrado());
-                }
-                if (regreso > esperado) {
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "De " + c.clave + " regresan " + regreso + " piezas y en la caja debían quedar "
-                            + esperado + ": revisa lo utilizado");
-                }
-                int falta = esperado - regreso;
-                if (falta > 0 && motivoFaltante == null) {
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No regresaron " + falta + " piezas de " + c.clave
-                            + ": escribe qué pasó (o regístralas como utilizadas con su paciente)");
-                }
-                if (motivoFaltante != null && motivoFaltante.length() > 300) {
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El motivo de lo que faltó no puede pasar de 300 caracteres");
-                }
-                int porSacar = falta;
-                for (Pieza pieza : enCaja.stream().filter(p -> p.clave.equals(c.clave) && p.piezas > 0)
-                        .sorted(Comparator.comparing((Pieza p) -> p.caducidad).thenComparing(p -> p.loteId)).toList()) {
-                    if (porSacar == 0) {
-                        break;
+                int salio = piezas.stream().filter(p -> p.clave.equals(c.clave)).mapToInt(p -> p.piezas).sum();
+                int falta = 0;
+                for (Pieza pieza : porCaducidad(piezas, c.clave)) {
+                    int sacar = noRegreso.getOrDefault(pieza.loteId, 0);
+                    if (sacar == 0) {
+                        continue;
                     }
-                    int sacar = Math.min(porSacar, pieza.piezas);
-                    porSacar -= sacar;
+                    falta += sacar;
+                    noRegreso.put(pieza.loteId, 0);
                     LoteFarmacia lote = lote(pieza.loteId);
                     sumarPieza(caja.id, lote.getId(), -sacar);
                     // Sale de la caja (regresa un momento al lote) y se da de baja por extravío: la bitácora cuadra.
@@ -728,7 +826,7 @@ public class ServicioCajasQuirofano {
                 }
                 QuirofanoValePartida partida = em.find(QuirofanoValePartida.class, new QuirofanoValePartida.Llave(valeId, c.clave));
                 if (partida != null) {
-                    partida.setDevuelto(regreso);
+                    partida.setDevuelto(salio - noRegresoPorClave.getOrDefault(c.clave, 0));
                     partida.setFaltante(falta);
                     partida.setMotivoFaltante(falta > 0 ? motivoFaltante : null);
                 }
@@ -837,6 +935,82 @@ public class ServicioCajasQuirofano {
                 FROM quirofano_caja_pieza p JOIN farmacia_lote f ON f.id = p.farmacia_lote_id
                 WHERE p.caja_id = ? AND p.piezas > 0 ORDER BY f.medicamento_clave, f.caducidad, f.id
                 """, (rs, n) -> new Pieza(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getDate(4).toLocalDate(), rs.getInt(5)), cajaId);
+    }
+
+    /** Los lotes de una clave en la caja, el que caduca primero antes. */
+    private static List<Pieza> porCaducidad(List<Pieza> piezas, String clave) {
+        return piezas.stream().filter(p -> p.clave.equals(clave) && p.piezas > 0)
+                .sorted(Comparator.comparing((Pieza p) -> p.caducidad).thenComparing(p -> p.loteId)).toList();
+    }
+
+    /**
+     * Del checklist, lo que NO regresó de cada lote (lote → piezas). Cada clave se revisa por lote (si la caja
+     * trae dos lotes de la clave, se dice cuál regresó) o completa: entonces lo que regresó se queda en los
+     * lotes que caducan después y lo que no regresó sale de los que caducan primero.
+     */
+    private static Map<Long, Integer> noRegresoPorLote(List<DevueltoRequest> devueltos, Map<String, Contenido> contenido, List<Pieza> piezas) {
+        Map<String, Integer> porClave = new LinkedHashMap<>();
+        Map<Long, Integer> porLote = new LinkedHashMap<>();
+        Set<String> clavesPorLote = new HashSet<>();
+        for (DevueltoRequest d : devueltos) {
+            String clave = obligatorio(d.clave(), "Falta la clave de un medicamento del checklist");
+            if (!contenido.containsKey(clave)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La clave " + clave + " no está en la caja");
+            }
+            if (d.piezas() == null || d.piezas() < 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indica cuántas piezas regresaron de " + clave + " (0 si ninguna)");
+            }
+            String numeroLote = ServicioInventarioFarmacia.texto(d.lote());
+            if (numeroLote == null) {
+                if (porClave.put(clave, d.piezas()) != null) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, clave + " viene dos veces en el checklist");
+                }
+                continue;
+            }
+            Pieza pieza = piezas.stream().filter(p -> p.clave.equals(clave) && p.lote.equalsIgnoreCase(numeroLote)).findFirst()
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "La caja no salió con el lote " + numeroLote + " de " + clave));
+            if (d.piezas() > pieza.piezas) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Del lote " + pieza.lote + " de " + clave + " regresan " + d.piezas()
+                        + " piezas y salieron " + pieza.piezas);
+            }
+            if (porLote.put(pieza.loteId, d.piezas()) != null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El lote " + pieza.lote + " de " + clave + " viene dos veces en el checklist");
+            }
+            clavesPorLote.add(clave);
+        }
+        Map<Long, Integer> noRegreso = new LinkedHashMap<>();
+        for (Contenido c : contenido.values()) {
+            List<Pieza> lotes = porCaducidad(piezas, c.clave);
+            int salio = lotes.stream().mapToInt(p -> p.piezas).sum();
+            if (clavesPorLote.contains(c.clave)) {
+                if (porClave.containsKey(c.clave)) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Revisa " + c.clave + " por lote o completa, no de las dos formas");
+                }
+                for (Pieza p : lotes) {
+                    Integer regreso = porLote.get(p.loteId);
+                    if (regreso == null) {
+                        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Falta revisar en el checklist el lote " + p.lote + " de " + c.clave);
+                    }
+                    noRegreso.put(p.loteId, p.piezas - regreso);
+                }
+                continue;
+            }
+            Integer regreso = porClave.get(c.clave);
+            if (regreso == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Falta revisar en el checklist " + c.clave + " · " + c.mostrado());
+            }
+            if (regreso > salio) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "De " + c.clave + " regresan " + regreso + " piezas y en la caja debían quedar "
+                        + salio + ": revisa lo utilizado");
+            }
+            int porRepartir = salio - regreso;
+            for (Pieza p : lotes) {
+                int n = Math.min(porRepartir, p.piezas);
+                noRegreso.put(p.loteId, n);
+                porRepartir -= n;
+            }
+        }
+        return noRegreso;
     }
 
     private void sumarPieza(Long cajaId, Long loteId, int piezas) {
@@ -984,25 +1158,5 @@ public class ServicioCajasQuirofano {
 
     private static LocalDateTime fecha(Object valor) {
         return valor instanceof Timestamp t ? t.toLocalDateTime() : null;
-    }
-
-    /** PDF de máximo 10 MB que de verdad empieza con "%PDF". */
-    static byte[] leerPdf(MultipartFile archivo) {
-        if (archivo == null || archivo.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Adjunta la indicación médica en PDF");
-        }
-        if (archivo.getSize() > TAMANO_MAXIMO_PDF) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El PDF no puede pesar más de 10 MB");
-        }
-        byte[] contenido;
-        try {
-            contenido = archivo.getBytes();
-        } catch (IOException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No se pudo leer el archivo adjunto");
-        }
-        if (contenido.length < 4 || !Arrays.equals(Arrays.copyOf(contenido, 4), new byte[]{'%', 'P', 'D', 'F'})) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El archivo debe ser un PDF");
-        }
-        return contenido;
     }
 }

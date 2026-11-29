@@ -35,13 +35,13 @@
                     }
                   </datalist>
                 </label>
-                <label>Cantidad ({{ unidad === 'CAJA' ? 'cajas' : 'paquetes' }})
+                <label>Cantidad ({{ unidad === 'CAJA' ? 'cajitas' : 'cajas grandes' }})
                   <input type="number" min="1" [(ngModel)]="cantidad" placeholder="0" />
                 </label>
                 <label>Pedir por
                   <select [(ngModel)]="unidad">
-                    <option value="CAJA">Caja</option>
-                    <option value="PAQUETE">Paquete (Almacén anota cuántas cajas trae)</option>
+                    <option value="CAJA">Cajita (la caja del medicamento)</option>
+                    <option value="PAQUETE">Caja grande / paquete (Almacén anota cuántas cajitas trae)</option>
                   </select>
                 </label>
               </div>
@@ -68,7 +68,7 @@
                       @for (r of renglones(); track r.clave) {
                         <tr>
                           <td><strong>{{ r.clave }}</strong><small>{{ r.nombre }}</small></td>
-                          <td class="number">{{ r.cantidad }} {{ r.unidad === 'CAJA' ? 'cajas' : 'paquetes' }}</td>
+                          <td class="number">{{ r.cantidad }} {{ r.unidad === 'CAJA' ? 'cajitas' : 'cajas grandes' }}</td>
                           <td><button type="button" class="link-cancelar" (click)="quitarRenglon(r.clave)">Quitar</button></td>
                         </tr>
                       }
@@ -144,7 +144,7 @@
                       </td>
                       <td class="number">
                         @if (solicitud.paquetes && !solicitud.cajasPorPaquete) {
-                          {{ solicitud.paquetes }} paq.<small>Almacén anota las cajas</small>
+                          {{ solicitud.paquetes }} caja(s) grande(s)<small>Almacén anota las cajitas</small>
                         } @else {
                           {{ solicitud.cantidadAtendida }} / {{ solicitud.cantidadSolicitada }}
                           @if (solicitud.paquetes) {<small>{{ solicitud.paquetes }} paq. × {{ solicitud.cajasPorPaquete }}</small>}

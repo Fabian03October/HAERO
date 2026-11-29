@@ -641,7 +641,10 @@ public class ServicioQuimioterapia {
         return proveedores;
     }
 
-    /** Un medicamento de la nota surtido con varias claves: todas deben ser del mismo laboratorio. */
+    /**
+     * Un medicamento de la nota surtido con varias claves (ej. 100 mg = 70 mg + 30 mg): todas deben ser del mismo
+     * laboratorio.
+     */
     private void exigirMismoLaboratorio(List<RenglonQuimioRequest> renglones) {
         Map<String, Set<String>> clavesPorMedicamento = new HashMap<>();
         for (RenglonQuimioRequest r : renglones) {

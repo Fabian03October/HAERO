@@ -13,6 +13,14 @@ public interface EntregaRepository extends JpaRepository<Entrega, Long> {
 
     List<Entrega> findByRecetaIdOrderByFechaAsc(Long recetaId);
 
+    /**
+     * La entrega bloqueada hasta que termine la transacción: dos devoluciones de la misma entrega se
+     * registran una después de la otra y la segunda ve lo que ya se devolvió.
+     */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT e FROM Entrega e WHERE e.id = :id")
+    java.util.Optional<Entrega> bloquear(Long id);
+
     List<Entrega> findByFechaBetweenOrderByFechaAsc(LocalDateTime desde, LocalDateTime hasta);
 
     List<Entrega> findTop20ByRecetaPacienteExpedienteOrderByFechaDesc(String expediente);
