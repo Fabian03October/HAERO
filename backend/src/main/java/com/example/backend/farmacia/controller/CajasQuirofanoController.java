@@ -6,6 +6,8 @@ import com.example.backend.farmacia.dto.CajasQuirofanoDtos.CajaResponse;
 import com.example.backend.farmacia.dto.CajasQuirofanoDtos.CodigoResponse;
 import com.example.backend.farmacia.dto.CajasQuirofanoDtos.EntregarRequest;
 import com.example.backend.farmacia.dto.CajasQuirofanoDtos.GuardarCajaRequest;
+import com.example.backend.farmacia.dto.CajasQuirofanoDtos.GuiaReposicion;
+import com.example.backend.farmacia.dto.CajasQuirofanoDtos.ReponerRequest;
 import com.example.backend.farmacia.dto.CajasQuirofanoDtos.MotivoCajaRequest;
 import com.example.backend.farmacia.dto.CajasQuirofanoDtos.RecibirRequest;
 import com.example.backend.farmacia.dto.CajasQuirofanoDtos.SacarRequest;
@@ -17,15 +19,13 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /**
  * Cajas de anestesia de quirófano: catálogo, armado, entrega (vale del turno) y devolución con
- * lo utilizado por paciente. La devolución es multipart: parte "datos" (JSON) y parte
- * "documento" (PDF de la indicación médica, obligatorio si se utilizó algo).
+ * lo utilizado por paciente. La devolución es multipart con la parte "datos" (JSON).
  */
 @RestController
 @RequestMapping("/api/farmacia/quirofano")
@@ -82,6 +82,17 @@ public class CajasQuirofanoController {
         return ResponseEntity.ok(servicio.armar(codigo, request, authentication.getName()));
     }
 
+    // Guía para reponer sin escanear: qué tomar de cada clave, de qué lote (el que caduca primero) y de qué estante.
+    @GetMapping("/cajas/{codigo}/guia-reposicion")
+    public ResponseEntity<GuiaReposicion> guiaReposicion(@PathVariable String codigo) {
+        return ResponseEntity.ok(servicio.guiaReposicion(codigo));
+    }
+
+    @PostMapping("/cajas/{codigo}/reponer")
+    public ResponseEntity<CajaResponse> reponer(@PathVariable String codigo, @RequestBody ReponerRequest request, Authentication authentication) {
+        return ResponseEntity.ok(servicio.reponer(codigo, request, authentication.getName()));
+    }
+
     @PostMapping("/cajas/{codigo}/sacar")
     public ResponseEntity<CajaResponse> sacar(@PathVariable String codigo, @RequestBody SacarRequest request, Authentication authentication) {
         return ResponseEntity.ok(servicio.sacar(codigo, request, authentication.getName()));
@@ -96,9 +107,8 @@ public class CajasQuirofanoController {
     @PostMapping(path = "/cajas/{codigo}/recibir", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<CajaResponse> recibir(@PathVariable String codigo,
                                                 @RequestPart("datos") RecibirRequest datos,
-                                                @RequestPart(value = "documentos", required = false) List<MultipartFile> documentos,
                                                 Authentication authentication) {
-        return ResponseEntity.ok(servicio.recibir(codigo, datos, documentos, authentication.getName()));
+        return ResponseEntity.ok(servicio.recibir(codigo, datos, authentication.getName()));
     }
 
     // Médicos de Intelisis (anestesiólogos primero) para el vale.

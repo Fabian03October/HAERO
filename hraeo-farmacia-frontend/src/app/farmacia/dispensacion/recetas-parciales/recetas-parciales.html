@@ -74,6 +74,7 @@
                 <dl class="datos">
                   <div><dt>Paciente</dt><dd>{{ receta.paciente }}</dd></div>
                   <div><dt>Expediente</dt><dd>{{ receta.expediente }}</dd></div>
+                  <div><dt>Médico</dt><dd>{{ receta.medico ? receta.medico + (receta.medicoAdscrito ? ' (adscrito: ' + receta.medicoAdscrito + ')' : '') : 'Sin dato de Intelisis' }}</dd></div>
                   <div><dt>Entregó</dt><dd>{{ receta.despachador }}</dd></div>
                 </dl>
                 <ul class="claves">
@@ -96,6 +97,39 @@
                     </li>
                   }
                 </ul>
+
+                <!-- Recorrido de la receta: lo que se entregó y lo que no, con quién y cuándo. -->
+                <h3 class="subtitulo">Entregas</h3>
+                @if (receta.entregas.length) {
+                  <ul class="historial">
+                    @for (e of receta.entregas; track e.folio + e.clave + e.lote) {
+                      <li>
+                        <strong>{{ fecha(e.fecha) }}</strong> · {{ e.folio }} · {{ e.clave }} · lote {{ e.lote }} · {{ e.piezas }} pz
+                        @if (e.devueltas) { <span class="devuelto">({{ e.devueltas }} devueltas)</span> }
+                        <small>Entregó: {{ e.usuario }}</small>
+                      </li>
+                    }
+                  </ul>
+                } @else {
+                  <p class="hint">Todavía no se le entrega nada de esta receta.</p>
+                }
+
+                <h3 class="subtitulo">Faltantes</h3>
+                @if (faltantesDe(receta); as faltantes) {
+                  @if (faltantes.length) {
+                    <ul class="historial">
+                      @for (f of faltantes; track f.fecha + f.clave) {
+                        <li>
+                          <strong>{{ fecha(f.fecha) }}</strong> · {{ f.clave }} · {{ f.tipo === 'NO_DISPENSADA' ? 'No dispensada' : 'Entrega parcial' }} · faltaron {{ f.piezas }} pz
+                          <small>{{ f.motivo }} · {{ f.usuario }}</small>
+                        </li>
+                      }
+                    </ul>
+                  } @else {
+                    <p class="hint">Sin faltantes registrados (las recetas anteriores a este cambio no tienen historial).</p>
+                  }
+                }
+
                 @if (receta.vencida) {
                   <p class="hint">Venció: lo que faltó solo se entrega durante 30 días desde la primera entrega. El paciente necesita una receta nueva.</p>
                 } @else {

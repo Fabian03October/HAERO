@@ -11,7 +11,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Medicamento, mensajeDeError } from '../../../almacen/almacen-api';
 import { FARMACIA_MENU } from '../../farmacia-nav';
 import { BuscadorMedicamento } from '../../buscador-medicamento/buscador-medicamento';
-import { EntregaPrevia, EntregaReciente, FarmaciaApi, LoteFarmacia, Receta, RecetaIntelisis } from '../../farmacia-api';
+import { EntregaPrevia, EntregaReciente, FarmaciaApi, Faltante, LoteFarmacia, Receta, RecetaIntelisis } from '../../farmacia-api';
 import { MarcaSeguridad } from '../../../shared/marca-seguridad/marca-seguridad';
 import { SeguridadMedicamentos } from '../../../shared/seguridad-medicamentos';
 import { CantidadPiezas } from '../../../shared/cantidad-piezas/cantidad-piezas';
@@ -25,6 +25,8 @@ interface ClaveReceta {
   // HU29: si no hay existencia, la clave se marca como no dispensada con su motivo.
   noDispensada: boolean;
   motivo: string;
+  // Veces anteriores que no se le entregó (al regresar con el mismo folio); no se borra.
+  historial?: Faltante[];
 }
 
 // Caja escaneada para la entrega (HU28, HU30).
@@ -102,6 +104,8 @@ export class NuevaEntrega {
   readonly motivoResurtir = signal('');
   readonly resurtiendo = signal(false);
   readonly motivosResurtir = ['Tratamiento crónico (mismo esquema)', 'Indicación médica'];
+  // Motivos rápidos cuando una clave se entrega incompleta.
+  readonly motivosParcial = ['Sin existencia suficiente', 'El paciente no lo quiso'];
 
   diasDesde(fecha: string | null): number | null {
     return fecha ? Math.floor((Date.now() - new Date(fecha).getTime()) / 86_400_000) : null;
@@ -210,6 +214,11 @@ export class NuevaEntrega {
     if (this.resumen().some((item) => item.noDispensada && !item.motivo.trim())) faltan.push('el motivo de las claves no dispensadas');
     if (this.cajas().some((caja) => !caja.clave || !(caja.piezas > 0))) faltan.push('la clave y las piezas de cada caja');
     if (!this.cajas().length && !this.claves().some((item) => item.noDispensada)) faltan.push('escanear al menos una caja o marcar las claves no dispensadas');
+    else {
+      const sinEntregar = this.resumen().filter((item) => item.estado === 'SIN_ENTREGAR').map((item) => item.clave);
+      if (sinEntregar.length) faltan.push(`escanear o marcar como no dispensada: ${sinEntregar.join(', ')}`);
+    }
+    if (this.resumen().some((item) => item.estado === 'PARCIAL' && !item.motivo.trim())) faltan.push('el motivo de las claves que se entregan incompletas');
     if (this.previasDeLaEntrega().length && !this.justificacionRepetida().trim()) faltan.push('la justificación (ya se le entregó en los últimos 7 días)');
     return faltan;
   });
@@ -253,6 +262,7 @@ export class NuevaEntrega {
         this.porResurtir.set(null);
         this.recetaExistente.set(receta);
         this.folioReceta.set(receta.folio);
+        this.medicoReceta.set(receta.medico ? receta.medico + (receta.medicoAdscrito ? ` (adscrito: ${receta.medicoAdscrito})` : '') : '');
         this.paciente.set({ nombre: receta.paciente, expediente: receta.expediente, curp: receta.curp });
         // Solo lo pendiente de cada clave: eso es lo que falta entregar.
         this.claves.set(
@@ -265,6 +275,7 @@ export class NuevaEntrega {
               indicada: clave.pendiente,
               noDispensada: clave.noDispensada,
               motivo: clave.motivo ?? '',
+              historial: clave.historialFaltantes ?? [],
             })),
         );
         this.claves().forEach((clave) => this.cargarFefo(clave.clave));
@@ -479,7 +490,15 @@ export class NuevaEntrega {
   }
 
   marcarNoDispensada(clave: string, valor: boolean): void {
-    this.claves.update((lista) => lista.map((item) => (item.clave === clave ? { ...item, noDispensada: valor, motivo: valor ? item.motivo : '' } : item)));
+    // Sin lote disponible en Farmacia el motivo se llena solo (se puede cambiar); el backend revisa que sea cierto.
+    const sinExistencia = this.fefo()[clave] === null;
+    this.claves.update((lista) =>
+      lista.map((item) =>
+        item.clave === clave
+          ? { ...item, noDispensada: valor, motivo: !valor ? '' : item.motivo.trim() || (sinExistencia ? 'Sin existencia' : '') }
+          : item,
+      ),
+    );
     if (valor) this.cajas.update((lista) => lista.filter((caja) => caja.clave !== clave));
   }
 
@@ -559,7 +578,8 @@ export class NuevaEntrega {
         folioReceta: this.folioReceta().trim(),
         paciente: completando ? undefined : paciente,
         claves: this.claves()
-          .filter((item) => !completando || item.noDispensada)
+          // Al completar una receta solo van las claves que se marcan o que llevan motivo de entrega parcial.
+          .filter((item) => !completando || item.noDispensada || !!item.motivo.trim())
           .map((item) => ({
             clave: item.clave,
             piezasIndicadas: completando ? undefined : item.indicada,

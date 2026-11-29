@@ -64,11 +64,13 @@ export const VALES_QUIROFANO: PlantillaVale[] = [
       { clave: '010.000.0291.00', medicamento: 'Neostigmina solución inyectable 0.5 mg/ml', cantidad: 2 },
       { clave: '010.000.4241.00', medicamento: 'Dexametasona solución inyectable 8 mg/2 ml', cantidad: 2 },
       { clave: '040.000.2106.00', medicamento: 'Tramadol sol. 100 mg/2 ml', cantidad: 2 },
-      { clave: '010.000.5721.00', medicamento: 'Paracetamol frasco ámpula 1 g/100 ml', cantidad: 2 },
+      // Paracetamol, dexmedetomidina y ácido tranexámico: la clave que el hospital tiene en existencia en Intelisis
+      // (revisado contra el vale oficial el 2026-11-29).
+      { clave: '010.000.5721.02', medicamento: 'Paracetamol frasco ámpula 1 g/100 ml', cantidad: 1 },
       { clave: '010.000.4028.00', medicamento: 'Clonixinato de lisina sol. inyectable 100 mg/2 ml', cantidad: 2 },
       { clave: '010.000.0476.00', medicamento: 'Metilprednisolona frasco ámpula 500 mg', cantidad: 2 },
-      { clave: '010.000.0247.00', medicamento: 'Dexmedetomidina frasco ámpula 200 mcg/2 ml', cantidad: 1 },
-      { clave: '010.000.7033.00', medicamento: 'Ácido tranexámico frasco ámpula 500 mg', cantidad: 2 },
+      { clave: '010.000.0247.02', medicamento: 'Dexmedetomidina frasco ámpula 200 mcg/2 ml', cantidad: 1 },
+      { clave: '010.000.7021.00', medicamento: 'Ácido tranexámico frasco ámpula 500 mg', cantidad: 2 },
       { clave: '010.000.2308.00', medicamento: 'Furosemida solución inyectable 20 mg/2 ml', cantidad: 2 },
       { clave: '010.000.3620.00', medicamento: 'Gluconato de calcio sol. iny. 1 g', cantidad: 1 },
       { clave: '010.000.0524.00', medicamento: 'Cloruro de potasio 20 mEq', cantidad: 1 },
@@ -81,14 +83,15 @@ export const VALES_QUIROFANO: PlantillaVale[] = [
     servicio: 'Anestesiología / Endoscopias e imagen',
     contenido: [
       { clave: '040.000.0242.00', medicamento: 'Fentanilo solución inyectable 0.5 mg/10 ml', cantidad: 2 },
+      { clave: '040.000.2107.00', medicamento: 'Efedrina solución inyectable 50 mg/2 ml', cantidad: 1 },
       { clave: '040.000.2108.00', medicamento: 'Midazolam solución inyectable 5 mg/5 ml', cantidad: 1 },
       // En el vale la succinilcolina viene sombreada (red fría: se entrega aparte); el catálogo tiene
-      // suxametonio 40 mg/2 ml y el vale dice 100 mg/2 ml.
+      // suxametonio 40 mg/2 ml y el vale dice 100 mg/2 ml (en Intelisis no hay de 100 mg). PENDIENTE: confirmar con la química.
       { clave: '010.000.0252.00', medicamento: 'Succinilcolina solución inyectable', cantidad: 2, aparte: true },
       { clave: '010.000.4241.00', medicamento: 'Dexametasona solución inyectable 8 mg/2 ml', cantidad: 2 },
       { clave: '010.000.1207.00', medicamento: 'Butilhioscina solución inyectable 20 mg/1 ml', cantidad: 3 },
-      { clave: '010.000.5721.00', medicamento: 'Paracetamol solución inyectable 1 g', cantidad: 1 },
-      { clave: '010.000.0247.00', medicamento: 'Dexmedetomidina sol. iny. 200 mcg/2 ml', cantidad: 1 },
+      { clave: '010.000.5721.02', medicamento: 'Paracetamol solución inyectable 1 g', cantidad: 1 },
+      { clave: '010.000.0247.02', medicamento: 'Dexmedetomidina sol. iny. 200 mcg/2 ml', cantidad: 1 },
     ],
   },
   {
@@ -97,6 +100,7 @@ export const VALES_QUIROFANO: PlantillaVale[] = [
     servicio: 'Anestesiología / Hemodinamia',
     contenido: [
       { clave: '040.000.0242.00', medicamento: 'Fentanilo sol. inyectable 0.5 mg/10 ml', cantidad: 2 },
+      { clave: '040.000.2107.00', medicamento: 'Efedrina solución inyectable 50 mg/2 ml', cantidad: 1 },
       { clave: '040.000.2108.00', medicamento: 'Midazolam sol. inyectable 5 mg/5 ml', cantidad: 1 },
       { clave: '010.000.2308.00', medicamento: 'Furosemida solución inyectable 20 mg/2 ml', cantidad: 1 },
     ],
@@ -120,6 +124,21 @@ export interface RenglonCaja {
   aparte: boolean;
   descripcion: string | null;
   nombreCatalogo: string;
+}
+
+// Guía para reponer sin escanear: qué tomar del estante (siempre el lote que caduca primero).
+export interface PasoReposicion {
+  clave: string;
+  medicamento: string;
+  piezas: number;
+  lote: string;
+  caducidad: string;
+  ubicacion: string | null;
+}
+
+export interface GuiaReposicion {
+  pasos: PasoReposicion[];
+  sinExistencia: { clave: string; medicamento: string; faltan: number }[];
 }
 
 export interface UsoCaja {
@@ -148,7 +167,7 @@ export interface ValeCaja {
   recibidoEn: string | null;
   recibidoPor: string | null;
   justificacion: string | null;
-  // Expedientes con su indicación médica en PDF (una por paciente).
+  // Expedientes con indicación médica en PDF de vales anteriores (ya no se pide al recibir).
   indicaciones: string[];
   usos: UsoCaja[];
   partidas: PartidaVale[];
@@ -279,9 +298,14 @@ export class CajasQuirofano {
     return this.http.get<CajaDadaDeBaja[]>(`${this.base}/cajas-de-baja`, this.cabeceras());
   }
 
-  /** Sin lote, Farmacia toma el que sale primero (FEFO). codigo = código de barras escaneado. */
-  armar(codigo: string, clave: string, lote: string | null, piezas: number, codigoBarras: string | null): Observable<CajaQuirofano> {
-    return this.http.post<CajaQuirofano>(`${this.base}/cajas/${encodeURIComponent(codigo)}/armar`, { clave, lote, piezas, codigo: codigoBarras }, this.cabeceras())
+  /** Qué tomar del estante para completar la caja: lote que caduca primero y su estante. */
+  guiaReposicion(codigo: string): Observable<GuiaReposicion> {
+    return this.http.get<GuiaReposicion>(`${this.base}/cajas/${encodeURIComponent(codigo)}/guia-reposicion`, this.cabeceras());
+  }
+
+  /** Registra lo que dijo la guía (ya metido físicamente en la caja). */
+  reponer(codigo: string, pasos: { clave: string; lote: string; piezas: number }[]): Observable<CajaQuirofano> {
+    return this.http.post<CajaQuirofano>(`${this.base}/cajas/${encodeURIComponent(codigo)}/reponer`, { pasos }, this.cabeceras())
       .pipe(tap((caja) => this.poner(caja)));
   }
 
@@ -290,33 +314,28 @@ export class CajasQuirofano {
       .pipe(tap((caja) => this.poner(caja)));
   }
 
-  /** medicoUsuario: el usuario de Intelisis si se eligió de la lista; si no, solo el nombre escrito. */
-  entregar(codigo: string, turno: Turno, sala: string, medico: string, medicoUsuario: string | null): Observable<CajaQuirofano> {
-    return this.http.post<CajaQuirofano>(`${this.base}/cajas/${encodeURIComponent(codigo)}/entregar`, { turno, sala, medico, medicoUsuario }, this.cabeceras())
+  /**
+   * medicoUsuario: el usuario de Intelisis si se eligió de la lista; si no, solo el nombre escrito.
+   * motivoIncompleta: obligatorio si la caja sale sin algo de su listado.
+   */
+  entregar(codigo: string, turno: Turno, sala: string, medico: string, medicoUsuario: string | null, motivoIncompleta: string | null): Observable<CajaQuirofano> {
+    return this.http.post<CajaQuirofano>(`${this.base}/cajas/${encodeURIComponent(codigo)}/entregar`, { turno, sala, medico, medicoUsuario, motivoIncompleta }, this.cabeceras())
       .pipe(tap((caja) => this.poner(caja)));
   }
 
   /**
-   * Una indicación médica (PDF) por paciente: indicaciones[expediente] = archivo. devueltos: el checklist (lo que
-   * regresó de cada medicamento); si falta algo, motivoFaltante explica qué pasó.
+   * devueltos: el checklist (lo que regresó de cada lote de cada medicamento); si falta algo, motivoFaltante explica qué pasó.
    */
-  recibir(codigo: string, usos: UsoCaja[], justificacion: string, indicaciones: Record<string, File>,
-          devueltos: { clave: string; piezas: number }[], motivoFaltante: string): Observable<CajaQuirofano> {
+  recibir(codigo: string, usos: UsoCaja[], justificacion: string,
+          devueltos: { clave: string; lote: string | null; piezas: number }[], motivoFaltante: string): Observable<CajaQuirofano> {
     const cuerpo = new FormData();
-    const expedientes = Object.keys(indicaciones);
-    cuerpo.append('datos', new Blob([JSON.stringify({ usos, justificacion, indicaciones: expedientes, devueltos, motivoFaltante })], { type: 'application/json' }));
-    for (const expediente of expedientes) cuerpo.append('documentos', indicaciones[expediente], indicaciones[expediente].name);
+    cuerpo.append('datos', new Blob([JSON.stringify({ usos, justificacion, devueltos, motivoFaltante })], { type: 'application/json' }));
     return this.http.post<CajaQuirofano>(`${this.base}/cajas/${encodeURIComponent(codigo)}/recibir`, cuerpo, this.cabeceras())
       .pipe(tap((caja) => this.poner(caja)));
   }
 
   medicos(nombre: string): Observable<MedicoIntelisis[]> {
     return this.http.get<MedicoIntelisis[]>(`${this.base}/medicos`, { ...this.cabeceras(), params: { nombre } });
-  }
-
-  /** Clave de un código de barras ya registrado; error 404 si es nuevo. */
-  claveDelCodigo(codigo: string): Observable<{ clave: string; medicamento: string }> {
-    return this.http.get<{ clave: string; medicamento: string }>(`${this.base}/codigo`, { ...this.cabeceras(), params: { codigo } });
   }
 
   indicacion(valeId: number, expediente: string): Observable<Blob> {

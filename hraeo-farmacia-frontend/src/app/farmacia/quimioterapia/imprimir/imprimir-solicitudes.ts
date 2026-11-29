@@ -27,7 +27,8 @@ import { FarmaciaApi, SolicitudQuimioDetalle } from '../../farmacia-api';
 })
 export class ImprimirSolicitudes {
   private readonly api = inject(FarmaciaApi);
-  readonly hojas = signal<{ detalle: SolicitudQuimioDetalle; formato: Record<string, string> }[]>([]);
+  // Datos del formato de Intelisis: puede faltar cualquiera (o todos, si Intelisis no responde); la hoja pone '' o su valor por omisión.
+  readonly hojas = signal<{ detalle: SolicitudQuimioDetalle; formato: Partial<Record<string, string>> }[]>([]);
   readonly cargando = signal(true);
   readonly error = signal('');
   readonly impreso = new Date();

@@ -19,6 +19,13 @@ interface PartidaEntregada {
   // Lo que se captura en esta devolución.
   devolver: number;
   danado: boolean;
+  // Cómo se comprobó que la caja que regresa es de este lote (escaneada o revisada a mano).
+  verificacion: 'ESCANEO' | 'MANUAL' | null;
+}
+
+// Lote sin el sufijo de origen de Intelisis ("6020174 SCC" → "6020174"), en mayúsculas.
+function loteBase(lote: string): string {
+  return lote.trim().toUpperCase().split(/[ /]/)[0];
 }
 
 // Entrega encontrada por folio, expediente o lote.
@@ -53,6 +60,7 @@ interface DevolucionRegistrada {
   imports: [MarcaSeguridad, FormsModule, Topbar, Sidebar],
   templateUrl: './devoluciones.html',
   styleUrls: ['../../panel-farmacia/panel-farmacia.css', '../../farmacia-comun.css'],
+  styles: ['.check { display: flex; align-items: center; gap: 6px; font-size: 12px; }'],
 })
 export class Devoluciones {
   protected readonly session = inject(Session);
@@ -70,6 +78,11 @@ export class Devoluciones {
   readonly buscando = signal(false);
   readonly guardando = signal(false);
   readonly error = signal('');
+  // Caja que regresa: se escanea para comprobar su lote.
+  readonly codigoCaja = signal('');
+  readonly avisoCaja = signal('');
+  // Si la entrega se buscó escaneando la caja, ese lote ya queda comprobado al elegirla.
+  private loteBuscado: string | null = null;
 
   constructor() {
     this.cargarDelDia();
@@ -91,6 +104,8 @@ export class Devoluciones {
     const partidas = this.partidas();
     if (!partidas.some((partida) => partida.devolver > 0)) faltan.push('las piezas que se devuelven');
     if (partidas.some((partida) => partida.excede)) faltan.push('corregir las partidas con más piezas de las entregadas');
+    const sinComprobar = partidas.filter((p) => p.devolver > 0 && !p.verificacion).map((p) => p.lote);
+    if (sinComprobar.length) faltan.push(`escanear la caja o revisar el lote impreso de: ${sinComprobar.join(', ')}`);
     if (!this.motivo().trim()) faltan.push('el motivo de la devolución');
     return faltan;
   });
@@ -103,6 +118,7 @@ export class Devoluciones {
     }
     const gs1 = leerGs1(texto);
     if (gs1?.lote) this.busqueda.set(gs1.lote);
+    this.loteBuscado = gs1?.lote ?? null;
     // HU34 CA1: por folio de la entrega, folio de la receta, expediente o lote.
     this.buscando.set(true);
     this.entrega.set(null);
@@ -163,8 +179,36 @@ export class Devoluciones {
         entregada: p.entregada - p.devuelta,
         devolver: 0,
         danado: false,
+        verificacion: this.loteBuscado && loteBase(p.lote) === loteBase(this.loteBuscado) ? 'ESCANEO' : null,
       })),
     });
+    this.codigoCaja.set('');
+    this.avisoCaja.set('');
+  }
+
+  // Escanea la caja que regresa: si su código trae el lote, se comprueba contra los lotes de la entrega.
+  escanearCaja(): void {
+    const entrega = this.entrega();
+    const codigo = this.codigoCaja().trim();
+    if (!entrega || !codigo) return;
+    this.codigoCaja.set('');
+    const lote = leerGs1(codigo)?.lote;
+    if (!lote) {
+      this.avisoCaja.set('El código de esta caja no trae el lote: revisa el lote impreso en la caja y marca la casilla de su renglón.');
+      return;
+    }
+    const renglon = entrega.partidas.find((p) => loteBase(p.lote) === loteBase(lote));
+    if (!renglon) {
+      this.avisoCaja.set(`El lote ${lote} no es de la entrega ${entrega.folio}: esa caja no se puede devolver aquí.`);
+      return;
+    }
+    this.cambiarPartida(entrega.partidas.indexOf(renglon), { verificacion: 'ESCANEO' });
+    this.avisoCaja.set(`✓ Lote ${renglon.lote} comprobado. Escribe cuántas piezas regresan.`);
+  }
+
+  // Sin lote en el código: el despachador confirma que revisó el lote impreso en la caja.
+  revisarAMano(indice: number, revisado: boolean): void {
+    this.cambiarPartida(indice, { verificacion: revisado ? 'MANUAL' : null });
   }
 
   registrar(): void {
@@ -174,7 +218,7 @@ export class Devoluciones {
     this.error.set('');
     const partidas = entrega.partidas
       .filter((p) => p.devolver > 0)
-      .map((p) => ({ partidaId: p.partidaId, piezas: p.devolver, danado: p.danado }));
+      .map((p) => ({ partidaId: p.partidaId, piezas: p.devolver, danado: p.danado, verificacion: p.verificacion! }));
     this.api.registrarDevolucion(entrega.id, this.motivo().trim(), partidas).subscribe({
       next: (registradas) => {
         this.guardando.set(false);

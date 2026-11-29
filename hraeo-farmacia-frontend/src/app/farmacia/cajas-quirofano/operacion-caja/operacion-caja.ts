@@ -1,44 +1,77 @@
-import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
-import { HttpErrorResponse } from '@angular/common/http';
 import { ROL_ETIQUETA, Session } from '../../../auth/session';
 import { Topbar } from '../../../shared/topbar/topbar';
 import { Sidebar } from '../../../shared/sidebar/sidebar';
 import { EscanerCamara } from '../../../shared/escaner-camara/escaner-camara';
 import { MarcaSeguridad } from '../../../shared/marca-seguridad/marca-seguridad';
 import { SeguridadMedicamentos } from '../../../shared/seguridad-medicamentos';
-import { leerGs1 } from '../../../shared/gs1';
 import { mensajeDeError } from '../../../almacen/almacen-api';
-import { FarmaciaApi, LoteFarmacia } from '../../farmacia-api';
+import { FarmaciaApi, Paciente } from '../../farmacia-api';
 import { FARMACIA_MENU } from '../../farmacia-nav';
 import {
-  CajaQuirofano, CajasQuirofano, EstadoBajaArea, MESES_CAMBIAR_LOTE_CAJA, MedicoIntelisis, TURNOS, Turno, UsoCaja, alertaLote, lotesEnRiesgo,
+  CajaQuirofano, CajasQuirofano, EstadoBajaArea, GuiaReposicion, MESES_CAMBIAR_LOTE_CAJA, MedicoIntelisis, RenglonCaja, TURNOS, Turno, UsoCaja,
+  alertaLote, lotesEnRiesgo,
 } from '../cajas-quirofano';
 import { datosVale, descargarValeExcel, descargarValePdf } from '../vale-documento';
 import { cargarLogo } from '../../../almacen/despacho/salidas-registradas/comprobante-salidas';
 import { diaLocal } from '../../../shared/fechas';
-
-// Medicamento que se está metiendo a la caja. codigo = código de barras escaneado (null si el
-// frasco no trae código). lote = '' quiere decir "el que sale primero" (FEFO).
-interface PorMeter {
-  codigo: string | null;
-  clave: string;
-  lote: string;
-  loteDelCodigo: boolean;
-  piezas: number | null;
-}
 
 // Renglón de lo utilizado en la cirugía (columna "Utilizado" del vale).
 interface Uso extends UsoCaja {
   id: number;
 }
 
+// Borrador de lo capturado por caja (en el navegador, por usuario): si se recarga, se apaga la computadora o se cierra
+// la sesión por inactividad, al volver a abrir la caja sigue como estaba. Se borra al terminar (recibir o entregar).
+interface BorradorCaja {
+  valeId: number | null;
+  guardado: string;
+  regreso: Record<string, Marcado>;
+  noFueAPaciente: Record<string, boolean>;
+  motivoFaltante: string;
+  usos: Uso[];
+  justificacion: string;
+  usoExpediente: string;
+  usoNombre: string;
+  turno: Turno | '';
+  sala: string;
+  medico: string;
+  medicoUsuario: string | null;
+}
+interface Borradores {
+  ultima: string | null;
+  cajas: Record<string, BorradorCaja>;
+}
+const DIAS_BORRADOR = 2;
+
+// Cuando Farmacia no sabe a qué paciente se aplicó lo de la caja.
+const PACIENTE_NO_IDENTIFICADO = { expediente: 'NO-IDENTIFICADO', nombre: 'PACIENTE NO IDENTIFICADO' };
+
+// Lo marcado en el checklist: 'todo' (regresó todo lo que salió), las piezas que regresaron o null (sin revisar).
+type Marcado = number | 'todo' | null;
+
+/** Llave del checklist: cada lote de cada clave se revisa por separado. */
+function llave(clave: string, lote: string | null): string {
+  return `${clave}|${lote ?? ''}`;
+}
+
+/** Los lotes con que salió la clave; sin lotes (no debería pasar) se revisa la clave completa. */
+function lotesDe(r: RenglonCaja): { lote: string | null; caducidad: string | null; piezas: number }[] {
+  return r.lotes.length ? r.lotes.map((l) => ({ lote: l.lote, caducidad: l.caducidad, piezas: l.piezas })) : [{ lote: null, caducidad: null, piezas: r.tiene }];
+}
+
+function escaparHtml(texto: string): string {
+  return texto.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
 // Farmacia · Cajas de anestesia: todo se hace escaneando el código de la caja.
-// 1) Armar o reponer: se escanea cada medicamento; si el frasco no trae código se elige del
-//    listado y el lote de la lista de Farmacia. 2) Entregar: vale del turno con el médico
-//    anestesiólogo. 3) Recibir: lo utilizado por paciente con la indicación médica (PDF); eso se
-//    descuenta como entrega de Farmacia y lo que regresó se queda en la caja.
+// 1) Reponer: SICOMED dice qué tomar de cada medicamento, de qué lote (el que caduca primero) y de
+//    qué estante; se mete físicamente y se confirma todo junto, sin escanear (las ampolletas y frascos
+//    sueltos no traen código). 2) Entregar: vale del turno con el médico anestesiólogo. 3) Recibir:
+//    checklist de lo que regresó (por lote); solo lo que no regresó se da de baja, por paciente con
+//    su justificación, y lo que regresó se queda en la caja.
 @Component({
   selector: 'app-operacion-caja',
   imports: [FormsModule, DatePipe, Topbar, Sidebar, EscanerCamara, MarcaSeguridad],
@@ -73,16 +106,10 @@ export class OperacionCaja {
   readonly alerta = alertaLote;
   readonly mesesCambio = MESES_CAMBIAR_LOTE_CAJA;
 
-  // ---------- Armar ----------
-  codigoMedicamento = '';
-  readonly camaraMedicamento = signal(false);
-  readonly porMeter = signal<PorMeter | null>(null);
-  readonly existencias = signal<LoteFarmacia[]>([]);
-  private readonly campoMedicamento = viewChild<ElementRef<HTMLInputElement>>('campoMedicamento');
-  readonly lotesDeFarmacia = computed(() => {
-    const clave = this.porMeter()?.clave;
-    return clave ? this.existencias().filter((l) => l.clave === clave && l.estado !== 'VENCIDO') : [];
-  });
+  // ---------- Reponer ----------
+  readonly guia = signal<GuiaReposicion | null>(null);
+  readonly cargandoGuia = signal(false);
+  readonly sinExistenciaTexto = computed(() => (this.guia()?.sinExistencia ?? []).map((s) => `${s.clave} (faltan ${s.faltan})`).join(', '));
 
   // ---------- Regresar al estante ----------
   readonly sacarClave = signal('');
@@ -99,57 +126,83 @@ export class OperacionCaja {
   readonly medicoUsuario = signal<string | null>(null);
   readonly medicosSugeridos = signal<MedicoIntelisis[]>([]);
   readonly revisado = signal(false);
+  // Por qué sale incompleta (obligatorio si le falta algo de su listado).
+  readonly motivoIncompleta = signal('');
 
   // ---------- Recibir ----------
   readonly usos = signal<Uso[]>([]);
   private siguienteUso = 1;
+  // Lo que se escribe para buscar al paciente (expediente o nombre) y, si hay varios, la lista para elegir.
+  readonly usoBusqueda = signal('');
+  readonly resultadosPaciente = signal<Paciente[]>([]);
+  // Por qué no se encontró al paciente (junto al buscador) y, si Intelisis no responde, captura a mano.
+  readonly avisoPaciente = signal('');
+  // Por qué no se pudo agregar un medicamento al paciente (junto al botón Agregar).
+  readonly avisoUso = signal('');
+  // Medicamento por medicamento: solo si algo fue a otro paciente (lo normal es "todo a este paciente").
+  readonly porUno = signal(false);
+  readonly aMano = signal(false);
+  readonly manoExpediente = signal('');
+  readonly manoNombre = signal('');
   readonly usoExpediente = signal('');
   readonly usoNombre = signal('');
   readonly usoClave = signal('');
   readonly usoPiezas = signal<number | null>(null);
   readonly buscandoPaciente = signal(false);
   readonly justificacion = signal('');
-  // Una indicación médica (PDF) por paciente: expediente → archivo.
-  readonly indicaciones = signal<Record<string, File>>({});
-  // Checklist de devolución: por clave, 'todo' (regresó todo lo que salió) o las piezas que regresaron; null = sin revisar.
-  readonly regreso = signal<Record<string, number | 'todo' | null>>({});
+  // Checklist de devolución, por lote de cada clave (llave clave|lote).
+  readonly regreso = signal<Record<string, Marcado>>({});
   // Lo que no regresó y NO fue a un paciente (se rompió o se perdió): se da de baja como extravío con su motivo.
   readonly noFueAPaciente = signal<Record<string, boolean>>({});
   readonly motivoFaltante = signal('');
-  readonly pacientesUso = computed(() => {
-    const vistos = new Map<string, { expediente: string; nombre: string }>();
-    for (const u of this.usos()) vistos.set(u.expediente.toUpperCase(), { expediente: u.expediente, nombre: u.nombre });
-    return [...vistos.values()];
-  });
 
   readonly resumenVale = computed(() =>
     this.renglones().map((r) => {
       const utilizado = this.usos().filter((u) => u.clave === r.clave).reduce((t, u) => t + u.piezas, 0);
       const devolucion = r.tiene - utilizado;
-      const marcado = this.regreso()[r.clave] ?? null;
-      // "Completo" = regresó todo lo que salió (no se usó nada).
-      const regreso = marcado === 'todo' ? r.tiene : marcado;
+      // Cada lote se revisa aparte: así la baja sale del lote que de verdad se usó.
+      const lotesChecklist = lotesDe(r).map((l) => {
+        const marcado = this.regreso()[llave(r.clave, l.lote)] ?? null;
+        // "Todo" = regresó todo lo que salió de ese lote.
+        const regreso = marcado === 'todo' ? l.piezas : marcado;
+        return { ...l, marcado, regreso, noRegreso: regreso === null ? null : l.piezas - regreso, excede: regreso !== null && regreso > l.piezas };
+      });
+      const marcado = lotesChecklist.every((l) => l.marcado !== null) ? 'revisado' : null;
+      const regreso = marcado ? lotesChecklist.reduce((t, l) => t + (l.regreso ?? 0), 0) : null;
+      const excede = lotesChecklist.some((l) => l.excede);
       // Lo que no regresó se aplicó a un paciente: falta decir a quién (salvo que se haya roto o perdido).
       const noRegreso = regreso === null ? 0 : Math.max(r.tiene - regreso, 0);
       const extravio = !!this.noFueAPaciente()[r.clave];
       const porAsignar = extravio ? 0 : Math.max(noRegreso - utilizado, 0);
       const faltante = extravio ? Math.max(noRegreso - utilizado, 0) : 0;
-      return { ...r, utilizado, devolucion, regreso, revisado: marcado !== null, noRegreso, porAsignar, extravio, faltante };
+      // A quién se le aplicó (para decirlo en palabras en la columna "Qué pasó").
+      const pacientes = [...new Set(this.usos().filter((u) => u.clave === r.clave).map((u) => u.nombre))];
+      return { ...r, utilizado, devolucion, regreso, revisado: marcado !== null, noRegreso, porAsignar, extravio, faltante, lotesChecklist, excede, pacientes };
     }),
   );
   readonly hayFaltantes = computed(() => this.resumenVale().some((r) => r.faltante > 0));
 
-  marcarCompleto(clave: string, completo: boolean): void {
-    this.regreso.update((r) => ({ ...r, [clave]: completo ? 'todo' : null }));
+  marcarCompleto(clave: string, lote: string | null, completo: boolean): void {
+    this.regreso.update((r) => ({ ...r, [llave(clave, lote)]: completo ? 'todo' : null }));
   }
 
-  escribirRegreso(clave: string, valor: number | string | null): void {
+  escribirRegreso(clave: string, lote: string | null, valor: number | string | null): void {
     const n = valor === null || valor === '' ? null : Number(valor);
-    this.regreso.update((r) => ({ ...r, [clave]: n === null || !Number.isFinite(n) ? null : n }));
+    this.regreso.update((r) => ({ ...r, [llave(clave, lote)]: n === null || !Number.isFinite(n) ? null : n }));
+  }
+
+  /** "Ninguna": no regresó nada de ese lote (se usó todo o se perdió). Otro clic lo desmarca. */
+  marcarNinguna(clave: string, lote: string | null, ninguna: boolean): void {
+    this.regreso.update((r) => ({ ...r, [llave(clave, lote)]: ninguna ? 0 : null }));
+  }
+
+  /** La caja regresó vacía: se usó todo. Luego se dice a qué paciente fue cada cosa. */
+  marcarNadaRegreso(): void {
+    this.regreso.set(Object.fromEntries(this.renglones().flatMap((r) => lotesDe(r).map((l) => [llave(r.clave, l.lote), 0]))));
   }
 
   marcarTodoCompleto(): void {
-    this.regreso.set(Object.fromEntries(this.renglones().map((r) => [r.clave, 'todo' as const])));
+    this.regreso.set(Object.fromEntries(this.renglones().flatMap((r) => lotesDe(r).map((l) => [llave(r.clave, l.lote), 'todo' as const]))));
     this.noFueAPaciente.set({});
   }
 
@@ -178,25 +231,56 @@ export class OperacionCaja {
     if (this.resumenVale().some((r) => r.devolucion < 0)) faltan.push('corregir lo utilizado (es más de lo que salió)');
     const sinRevisar = this.resumenVale().filter((r) => !r.revisado).length;
     if (sinRevisar) faltan.push(`revisar en el checklist ${sinRevisar} medicamento(s)`);
-    if (this.resumenVale().some((r) => r.regreso !== null && r.regreso > r.tiene)) faltan.push('corregir lo que regresó (es más de lo que salió)');
+    if (this.resumenVale().some((r) => r.excede)) faltan.push('corregir lo que regresó (es más de lo que salió)');
     if (this.resumenVale().some((r) => r.regreso !== null && r.utilizado > r.noRegreso)) faltan.push('corregir lo utilizado (es más de lo que no regresó)');
     const sinPaciente = this.porAsignar();
     if (sinPaciente.length) faltan.push(`decir a qué paciente se aplicó: ${sinPaciente.map((r) => `${r.porAsignar} de ${r.clave}`).join(', ')}`);
     if (this.hayFaltantes() && !this.motivoFaltante().trim()) faltan.push('qué pasó con lo que se rompió o se perdió');
-    if (this.usos().length) {
-      if (!this.justificacion().trim()) faltan.push('la justificación');
-      const sinPdf = this.pacientesUso().filter((p) => !this.indicaciones()[p.expediente]);
-      if (sinPdf.length) faltan.push(`la indicación médica en PDF de ${sinPdf.map((p) => p.nombre).join(', ')}`);
-    }
+    if (this.usos().length && !this.justificacion().trim()) faltan.push('la justificación');
     return faltan;
   });
 
   private readonly hoy = diaLocal();
 
+  // Cuándo se guardó lo que se recuperó (para el aviso); null si no se recuperó nada.
+  readonly recuperado = signal<string | null>(null);
+  // Mientras se vuelve a abrir la última caja no se guarda nada (para no pisar el borrador).
+  private readonly restaurando = signal(true);
+
   constructor() {
     this.seguridad.cargar();
     this.cargarBajaDia();
     this.cajas.cargar().subscribe({ error: () => undefined });
+
+    // Si quedó una caja a medias, se vuelve a abrir sola con lo que se llevaba capturado.
+    const ultima = this.leerBorradores().ultima;
+    if (ultima) {
+      this.cajas.detalle(ultima).subscribe({
+        next: (caja) => {
+          this.abrir(caja);
+          this.restaurando.set(false);
+        },
+        error: () => this.restaurando.set(false),
+      });
+    } else {
+      this.restaurando.set(false);
+    }
+
+    // Cada cambio se guarda en el navegador; al terminar (no queda nada capturado) se borra.
+    effect(() => {
+      const caja = this.caja();
+      if (this.restaurando() || !caja) return;
+      const actual = this.borradorActual(caja);
+      const borradores = this.leerBorradores();
+      if (OperacionCaja.tieneAlgo(actual)) {
+        borradores.cajas[caja.codigo] = actual;
+        borradores.ultima = caja.codigo;
+      } else {
+        delete borradores.cajas[caja.codigo];
+        if (borradores.ultima === caja.codigo) borradores.ultima = null;
+      }
+      this.escribirBorradores(borradores);
+    });
   }
 
   // ---------- Caja ----------
@@ -226,116 +310,171 @@ export class OperacionCaja {
 
   private abrir(caja: CajaQuirofano): void {
     this.caja.set(caja);
-    this.porMeter.set(null);
     this.turno.set('');
     this.sala.set(caja.servicio);
     this.medico.set('');
     this.revisado.set(false);
+    this.motivoIncompleta.set('');
     this.usos.set([]);
     this.justificacion.set('');
-    this.indicaciones.set({});
     this.medicoUsuario.set(null);
     this.medicosSugeridos.set([]);
     this.regreso.set({});
     this.noFueAPaciente.set({});
     this.motivoFaltante.set('');
-    this.cargarExistencias();
+    this.porUno.set(false);
+    this.avisoUso.set('');
+    this.otroPaciente();
+    this.restaurarBorrador(caja);
+    this.cargarGuia();
   }
 
-  private cargarExistencias(): void {
-    this.api.existencias().subscribe({ next: (lista) => this.existencias.set(lista), error: () => this.existencias.set([]) });
+  // ---------- Borrador: lo capturado no se pierde al recargar, apagarse la compu o cerrarse la sesión ----------
+  private claveBorrador(): string | null {
+    const usuario = this.session.usuarioActual()?.nombreUsuario;
+    return usuario ? `hraeo.borrador.cajas-quirofano.${usuario}` : null;
   }
 
-  // ---------- Armar ----------
-  escanearMedicamento(): void {
-    const caja = this.caja();
-    const codigo = this.codigoMedicamento.trim();
-    if (!caja || !codigo) return;
-    this.codigoMedicamento = '';
-    const gs1 = leerGs1(codigo);
-    if (gs1?.caducidad && gs1.caducidad < this.hoy) {
-      return this.mostrar(`El lote ${gs1.lote ?? ''} está vencido: no se mete a la caja.`, 'error');
+  private leerBorradores(): Borradores {
+    const clave = this.claveBorrador();
+    if (!clave) return { ultima: null, cajas: {} };
+    try {
+      const guardado = JSON.parse(localStorage.getItem(clave) ?? 'null') as Borradores | null;
+      if (!guardado?.cajas) return { ultima: null, cajas: {} };
+      // Lo de hace más de 2 días ya no sirve.
+      const limite = Date.now() - DIAS_BORRADOR * 24 * 60 * 60 * 1000;
+      const cajas = Object.fromEntries(Object.entries(guardado.cajas).filter(([, b]) => Date.parse(b.guardado) >= limite));
+      return { ultima: guardado.ultima && cajas[guardado.ultima] ? guardado.ultima : null, cajas };
+    } catch {
+      return { ultima: null, cajas: {} };
     }
-    const llave = gs1?.gtin ?? codigo;
-    const lote = gs1?.lote ?? '';
-    this.cajas.claveDelCodigo(llave).subscribe({
-      next: ({ clave }) => {
-        if (!this.renglones().some((r) => r.clave === clave)) {
-          return this.mostrar(`Ese medicamento (${clave}) no está en el listado de la caja.`, 'error');
-        }
-        this.nuevoPorMeter(llave, clave, lote);
-        this.mostrar('Confirma el lote y las piezas.', 'info');
-      },
-      error: (e: HttpErrorResponse) => {
-        if (e.status !== 404) return this.mostrar(mensajeDeError(e), 'error');
-        this.nuevoPorMeter(llave, '', lote);
-        this.mostrar('Código nuevo: elige a qué medicamento del listado corresponde; la próxima vez se reconoce solo.', 'info');
-      },
-    });
   }
 
-  /** Frasco o ampolleta sin código de barras: se elige del listado y del lote de Farmacia. */
-  sinCodigo(): void {
-    const unico = this.renglones().filter((r) => r.falta > 0);
-    this.nuevoPorMeter(null, unico.length === 1 ? unico[0].clave : '', '');
-    this.mostrar('Elige el medicamento del listado y el lote que tomaste del estante.', 'info');
+  private escribirBorradores(borradores: Borradores): void {
+    const clave = this.claveBorrador();
+    if (!clave) return;
+    try {
+      localStorage.setItem(clave, JSON.stringify(borradores));
+    } catch {
+      // Sin espacio o bloqueado: solo se pierde la recuperación, no lo que está en pantalla.
+    }
   }
 
-  medicamentoDesdeCamara(codigo: string): void {
-    this.camaraMedicamento.set(false);
-    this.codigoMedicamento = codigo;
-    this.escanearMedicamento();
+  /** Lo que se está capturando de la caja abierta (devolución o entrega). */
+  private borradorActual(caja: CajaQuirofano): BorradorCaja {
+    return {
+      valeId: caja.valeAbierto?.id ?? null,
+      guardado: new Date().toISOString(),
+      regreso: this.regreso(),
+      noFueAPaciente: this.noFueAPaciente(),
+      motivoFaltante: this.motivoFaltante(),
+      usos: this.usos(),
+      justificacion: this.justificacion(),
+      usoExpediente: this.usoExpediente(),
+      usoNombre: this.usoNombre(),
+      turno: this.turno(),
+      sala: this.sala(),
+      medico: this.medico(),
+      medicoUsuario: this.medicoUsuario(),
+    };
   }
 
-  private nuevoPorMeter(codigo: string | null, clave: string, lote: string): void {
-    // Como en todas las pantallas: lo que falta, hasta una caja completa.
-    this.porMeter.set({ codigo, clave, lote, loteDelCodigo: !!lote, piezas: this.cajaHastaLoQueFalta(clave) });
+  private static tieneAlgo(b: BorradorCaja): boolean {
+    return Object.keys(b.regreso).length > 0 || b.usos.length > 0 || !!b.justificacion.trim() || !!b.usoNombre || !!b.motivoFaltante.trim()
+      || !!b.turno || !!b.medico.trim();
   }
 
-  /** Lo que falta de esa clave, hasta una caja completa; null si la clave no está en el contenido (se escribe a mano). */
-  private cajaHastaLoQueFalta(clave: string): number | null {
-    const falta = this.faltaDe(clave);
-    return falta === null ? null : Math.max(1, Math.min(this.seguridad.piezasPorCaja(clave), falta));
+  /** Si de esta caja (y del mismo vale) había algo a medias, se vuelve a poner como estaba. */
+  private restaurarBorrador(caja: CajaQuirofano): void {
+    const b = this.leerBorradores().cajas[caja.codigo];
+    this.recuperado.set(null);
+    if (!b || b.valeId !== (caja.valeAbierto?.id ?? null) || !OperacionCaja.tieneAlgo(b)) return;
+    this.regreso.set(b.regreso ?? {});
+    this.noFueAPaciente.set(b.noFueAPaciente ?? {});
+    this.motivoFaltante.set(b.motivoFaltante ?? '');
+    this.usos.set(b.usos ?? []);
+    this.siguienteUso = Math.max(0, ...this.usos().map((u) => u.id)) + 1;
+    this.justificacion.set(b.justificacion ?? '');
+    this.usoExpediente.set(b.usoExpediente ?? '');
+    this.usoNombre.set(b.usoNombre ?? '');
+    this.turno.set(b.turno ?? '');
+    if (b.sala) this.sala.set(b.sala);
+    this.medico.set(b.medico ?? '');
+    this.medicoUsuario.set(b.medicoUsuario ?? null);
+    this.recuperado.set(b.guardado);
   }
 
-  private faltaDe(clave: string): number | null {
-    return this.renglones().find((r) => r.clave === clave)?.falta || null;
-  }
-
-  cambiarPorMeter(cambios: Partial<PorMeter>): void {
-    this.porMeter.update((actual) => {
-      if (!actual) return actual;
-      const nuevo = { ...actual, ...cambios };
-      if (cambios.clave !== undefined) {
-        nuevo.piezas = this.faltaDe(cambios.clave);
-        if (!actual.loteDelCodigo) nuevo.lote = '';
-      }
-      return nuevo;
-    });
-  }
-
-  meter(): void {
+  /** "Empezar de cero": se borra lo guardado de esta caja y se limpia la pantalla. */
+  descartarBorrador(): void {
     const caja = this.caja();
-    const pieza = this.porMeter();
-    if (!caja || !pieza || this.ocupado()) return;
-    if (!pieza.clave) return this.mostrar('Elige el medicamento del listado.', 'error');
-    if (this.seguridad.marcas(pieza.clave).redFria) return this.mostrar(`${pieza.clave} es de red fría: no se guarda en la caja.`, 'error');
-    if (!pieza.piezas || pieza.piezas <= 0 || !Number.isInteger(pieza.piezas)) return this.mostrar('Escribe las piezas que metes.', 'error');
+    if (!caja) return;
+    const borradores = this.leerBorradores();
+    delete borradores.cajas[caja.codigo];
+    this.escribirBorradores(borradores);
+    this.abrir(caja);
+  }
+
+  // ---------- Reponer ----------
+  /** Qué tomar del estante (lote que caduca primero y su estante); solo si la caja está en Farmacia y le falta algo. */
+  cargarGuia(): void {
+    const caja = this.caja();
+    this.guia.set(null);
+    if (!caja || caja.estado !== 'INCOMPLETA') return;
+    this.cargandoGuia.set(true);
+    this.cajas.guiaReposicion(caja.codigo).subscribe({
+      next: (guia) => {
+        this.cargandoGuia.set(false);
+        if (this.caja()?.codigo === caja.codigo) this.guia.set(guia);
+      },
+      error: (e) => {
+        this.cargandoGuia.set(false);
+        this.mostrar(mensajeDeError(e, 'No se pudo cargar qué meter a la caja.'), 'error');
+      },
+    });
+  }
+
+  /** Registra exactamente lo de la guía (Farmacia ya lo metió físicamente en la caja). */
+  reponer(): void {
+    const caja = this.caja();
+    const guia = this.guia();
+    if (!caja || !guia?.pasos.length || this.ocupado()) return;
     this.ocupado.set(true);
-    this.cajas.armar(caja.codigo, pieza.clave, pieza.lote || null, pieza.piezas, pieza.codigo).subscribe({
+    this.cajas.reponer(caja.codigo, guia.pasos.map(({ clave, lote, piezas }) => ({ clave, lote, piezas }))).subscribe({
       next: (actualizada) => {
         this.ocupado.set(false);
         this.caja.set(actualizada);
-        this.porMeter.set(null);
-        this.cargarExistencias();
-        this.mostrar(actualizada.piezasFaltantes ? `Listo. A la caja le faltan ${actualizada.piezasFaltantes} piezas.` : 'La caja quedó completa: ya se puede entregar.', 'info');
-        this.campoMedicamento()?.nativeElement.focus();
+        this.cargarGuia();
+        this.mostrar(actualizada.piezasFaltantes
+          ? `Listo. A la caja le siguen faltando ${actualizada.piezasFaltantes} piezas sin existencia en Farmacia.`
+          : 'La caja quedó completa: ya se puede entregar.', actualizada.piezasFaltantes ? 'warn' : 'info');
       },
       error: (e) => {
         this.ocupado.set(false);
-        this.mostrar(mensajeDeError(e, 'No se pudo meter a la caja.'), 'error');
+        this.cargarGuia();
+        this.mostrar(mensajeDeError(e, 'No se pudo reponer la caja.'), 'error');
       },
     });
+  }
+
+  /** Hoja para llevar al estante: qué tomar, de qué lote y de dónde. */
+  imprimirGuia(): void {
+    const caja = this.caja();
+    const guia = this.guia();
+    if (!caja || !guia) return;
+    const fecha = (iso: string) => iso.split('-').reverse().join('/');
+    const filas = guia.pasos.map((p) => `<tr><td>${escaparHtml(p.clave)}</td><td>${escaparHtml(p.medicamento)}</td><td class="n">${p.piezas}</td>`
+      + `<td>${escaparHtml(p.lote)}</td><td>${fecha(p.caducidad)}</td><td>${escaparHtml(p.ubicacion ?? 'sin estante registrado')}</td><td class="ok"></td></tr>`).join('');
+    const sin = guia.sinExistencia.length
+      ? `<p><strong>Sin existencia en Farmacia:</strong> ${guia.sinExistencia.map((s) => `${escaparHtml(s.clave)} ${escaparHtml(s.medicamento)} (faltan ${s.faltan})`).join('; ')}</p>` : '';
+    const ventana = window.open('', '_blank');
+    if (!ventana) return this.mostrar('El navegador bloqueó la ventana para imprimir.', 'error');
+    ventana.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Reponer ${escaparHtml(caja.codigo)}</title><style>
+      body{font-family:Arial,sans-serif;font-size:12px;margin:24px}h1{font-size:16px;margin:0 0 4px}table{border-collapse:collapse;width:100%;margin-top:12px}
+      th,td{border:1px solid #999;padding:6px;text-align:left;vertical-align:top}th{background:#eee}.n{text-align:right}.ok{width:40px}</style></head><body>
+      <h1>Reponer ${escaparHtml(caja.codigo)} · ${escaparHtml(caja.nombre)}</h1><div>Toma del estante exactamente este lote: es el que caduca primero.</div>
+      <table><thead><tr><th>Clave</th><th>Medicamento</th><th>Toma</th><th>Lote</th><th>Caduca</th><th>Estante</th><th>✓</th></tr></thead><tbody>${filas}</tbody></table>
+      ${sin}<script>window.onload=()=>window.print()</script></body></html>`);
+    ventana.document.close();
   }
 
   // ---------- Regresar al estante ----------
@@ -355,7 +494,7 @@ export class OperacionCaja {
         this.sacarLote.set('');
         this.sacarPiezas.set(null);
         this.sacarMotivo.set('');
-        this.cargarExistencias();
+        this.cargarGuia();
         this.mostrar('Las piezas regresaron al estante de Farmacia.', 'info');
       },
       error: (e) => {
@@ -366,15 +505,37 @@ export class OperacionCaja {
   }
 
   // ---------- Entregar ----------
+  irAEntregar(): void {
+    document.getElementById('entregar-caja')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setTimeout(() => document.getElementById('turno')?.focus(), 400);
+  }
+
+  /** Lo que le falta a la caja para salir completa (sin contar red fría, que sale del refrigerador al entregar). */
+  readonly faltantesParaEntregar = computed(() => this.renglones().filter((r) => !r.aparte && r.falta > 0));
+
+  /** Sale completa o, si le falta algo, incompleta con motivo; vacía no. */
+  readonly puedeEntregar = computed(() => {
+    const caja = this.caja();
+    if (!caja || caja.estado === 'ENTREGADA') return false;
+    return caja.estado === 'COMPLETA' || this.renglones().some((r) => r.aparte || r.tiene > 0);
+  });
+
+  /** Atajo para el motivo más común. */
+  motivoSinExistencia(): void {
+    const claves = this.faltantesParaEntregar().map((r) => r.clave).join(', ');
+    this.motivoIncompleta.set(`Sin existencia en Farmacia${claves ? ': ' + claves : ''}`);
+  }
+
   entregar(): void {
     const caja = this.caja();
     const turno = this.turno();
-    if (!caja || caja.estado !== 'COMPLETA' || this.ocupado()) return;
+    if (!caja || !this.puedeEntregar() || this.ocupado()) return;
     if (!turno) return this.mostrar('Elige el turno del vale.', 'error');
     if (!this.medico().trim() || !this.sala().trim()) return this.mostrar('Escribe el médico anestesiólogo y la sala.', 'error');
+    if (this.faltantesParaEntregar().length && !this.motivoIncompleta().trim()) return this.mostrar('La caja sale incompleta: escribe el motivo.', 'error');
     if (!this.revisado()) return this.mostrar('Revisa el contenido con el médico y marca la casilla.', 'error');
     this.ocupado.set(true);
-    this.cajas.entregar(caja.codigo, turno, this.sala().trim(), this.medico().trim(), this.medicoUsuario()).subscribe({
+    this.cajas.entregar(caja.codigo, turno, this.sala().trim(), this.medico().trim(), this.medicoUsuario(), this.motivoIncompleta().trim() || null).subscribe({
       next: (actualizada) => {
         this.ocupado.set(false);
         this.abrir(actualizada);
@@ -405,30 +566,89 @@ export class OperacionCaja {
   }
 
   // ---------- Recibir ----------
+  /** Busca en Intelisis por expediente (si trae números) o por nombre; si hay varios, se elige de la lista. */
   buscarPaciente(): void {
-    const expediente = this.usoExpediente().trim();
-    if (!expediente) return this.mostrar('Escribe el expediente del paciente.', 'error');
+    const texto = this.usoBusqueda().trim();
+    this.avisoPaciente.set('');
+    if (!texto) return this.avisoPaciente.set('Escribe el expediente o el nombre del paciente.');
+    const porExpediente = /\d/.test(texto);
+    if (!porExpediente && texto.replace(/\s/g, '').length < 4) return this.avisoPaciente.set('Escribe al menos nombre y un apellido.');
     this.buscandoPaciente.set(true);
-    this.api.buscarPacientes('EXPEDIENTE', expediente).subscribe({
+    this.resultadosPaciente.set([]);
+    this.api.buscarPacientes(porExpediente ? 'EXPEDIENTE' : 'NOMBRE', texto).subscribe({
       next: (lista) => {
         this.buscandoPaciente.set(false);
-        const paciente = lista.find((p) => p.expediente?.toUpperCase() === expediente.toUpperCase()) ?? lista[0];
-        if (!paciente) return this.mostrar(`El expediente ${expediente} no existe en Intelisis.`, 'warn');
-        this.usoNombre.set(paciente.nombre);
+        const conExpediente = lista.filter((p) => p.expediente);
+        if (!conExpediente.length) {
+          this.avisoPaciente.set(porExpediente ? `El expediente ${texto} no existe en Intelisis.` : `No se encontró a "${texto}" en Intelisis.`);
+          return;
+        }
+        const exacto = porExpediente ? conExpediente.find((p) => p.expediente!.toUpperCase() === texto.toUpperCase()) : undefined;
+        if (exacto || conExpediente.length === 1) return this.elegirPaciente(exacto ?? conExpediente[0]);
+        this.resultadosPaciente.set(conExpediente.slice(0, 10));
         this.mensaje.set('');
       },
       error: (e) => {
         this.buscandoPaciente.set(false);
-        this.mostrar(mensajeDeError(e, 'No se pudo consultar Intelisis.'), 'error');
+        // Sin Intelisis no se puede buscar: se ofrece capturarlo a mano para no detener la devolución.
+        this.avisoPaciente.set(mensajeDeError(e, 'No se pudo consultar Intelisis.'));
+        this.aMano.set(true);
       },
     });
   }
 
+  /**
+   * El despachador no sabe a qué paciente se aplicó (no siempre les dan la receta): la baja se hace igual, a nombre de
+   * "paciente no identificado". La baja del día en Intelisis va por clave y lote, así que no cambia.
+   */
+  pacienteNoIdentificado(): void {
+    this.elegirPaciente({ expediente: PACIENTE_NO_IDENTIFICADO.expediente, nombre: PACIENTE_NO_IDENTIFICADO.nombre, curp: null });
+  }
+
+  readonly esNoIdentificado = computed(() => this.usoExpediente() === PACIENTE_NO_IDENTIFICADO.expediente);
+
+  /** Paciente capturado a mano (Intelisis no responde o no lo encuentra): expediente y nombre como vienen en sus documentos. */
+  usarCapturaAMano(): void {
+    const expediente = this.manoExpediente().trim();
+    const nombre = this.manoNombre().trim();
+    if (!expediente || !nombre) return this.avisoPaciente.set('Escribe el expediente y el nombre completo del paciente.');
+    if (expediente.length > 30 || nombre.length > 250) return this.avisoPaciente.set('El expediente o el nombre es demasiado largo.');
+    this.elegirPaciente({ expediente, nombre: nombre.toUpperCase(), curp: null });
+  }
+
   agregarUso(): void {
     const piezas = this.usoPiezas();
-    if (!this.usoExpediente().trim() || !this.usoNombre().trim()) return this.mostrar('Busca al paciente por su expediente.', 'error');
-    if (!this.usoClave()) return this.mostrar('Elige el medicamento utilizado.', 'error');
-    if (!piezas || piezas <= 0 || !Number.isInteger(piezas)) return this.mostrar('Escribe las piezas utilizadas.', 'error');
+    this.avisoUso.set('');
+    if (!this.usoExpediente().trim() || !this.usoNombre().trim()) return this.avisoUso.set('Busca al paciente por su expediente.');
+    if (!this.usoClave()) return this.avisoUso.set('Elige el medicamento que se le aplicó.');
+    if (!piezas || piezas <= 0 || !Number.isInteger(piezas)) return this.avisoUso.set('Escribe las piezas que se le aplicaron.');
+    // No se puede aplicar más de lo que salió en la caja ni de lo que el checklist dice que no regresó. Si ya se
+    // asignó todo a otro paciente, lo que falta se le quita a ese (se "pasa" de un paciente a otro).
+    const r = this.resumenVale().find((x) => x.clave === this.usoClave());
+    if (r) {
+      const total = r.revisado ? r.noRegreso : r.tiene;
+      const disponibles = total - r.utilizado;
+      const expediente = this.usoExpediente().trim().toUpperCase();
+      const deOtros = this.usos().filter((u) => u.clave === r.clave && u.expediente.toUpperCase() !== expediente);
+      const deOtrosPiezas = deOtros.reduce((t, u) => t + u.piezas, 0);
+      if (piezas > disponibles + deOtrosPiezas) {
+        const yaEste = r.utilizado - deOtrosPiezas;
+        return this.avisoUso.set(`De ${r.clave} ${r.revisado ? `no regresaron ${total}` : `salieron ${total}`}`
+          + (yaEste > 0 ? ` y a este paciente ya le asignaste ${yaEste}` : '') + `: no puedes asignarle ${piezas}.`);
+      }
+      let pasar = piezas - Math.max(disponibles, 0);
+      if (pasar > 0) {
+        const quitados: string[] = [];
+        this.usos.update((lista) => lista.flatMap((u) => {
+          if (pasar <= 0 || u.clave !== r.clave || u.expediente.toUpperCase() === expediente) return [u];
+          const quita = Math.min(pasar, u.piezas);
+          pasar -= quita;
+          quitados.push(`${quita} de ${u.nombre}`);
+          return u.piezas - quita > 0 ? [{ ...u, piezas: u.piezas - quita }] : [];
+        }));
+        this.avisoUso.set(`Se pasaron a ${this.usoNombre()}: ${quitados.join(', ')} (${r.clave}).`);
+      }
+    }
     this.usos.update((lista) => [
       ...lista,
       { id: this.siguienteUso++, expediente: this.usoExpediente().trim(), nombre: this.usoNombre().trim(), clave: this.usoClave(), piezas },
@@ -438,24 +658,77 @@ export class OperacionCaja {
     this.mensaje.set('');
   }
 
+  /** Lo asignado, agrupado por paciente (una línea por paciente; el detalle se despliega). */
+  readonly usosPorPaciente = computed(() => {
+    const grupos = new Map<string, { expediente: string; nombre: string; piezas: number; usos: Uso[] }>();
+    for (const u of this.usos()) {
+      const llavePaciente = u.expediente.toUpperCase();
+      const g = grupos.get(llavePaciente) ?? { expediente: u.expediente, nombre: u.nombre, piezas: 0, usos: [] };
+      g.piezas += u.piezas;
+      g.usos.push(u);
+      grupos.set(llavePaciente, g);
+    }
+    return [...grupos.values()];
+  });
+
+  /** Piezas que todavía no tienen paciente (sin contar lo que se rompió o se perdió). */
+  readonly totalPorAsignar = computed(() => this.porAsignar().reduce((t, r) => t + r.porAsignar, 0));
+
+  /**
+   * Un clic: todo lo que no regresó (y no se rompió ni se perdió) se aplicó a este paciente. Si fue a varios
+   * pacientes, se asigna medicamento por medicamento.
+   */
+  asignarTodoAlPaciente(): void {
+    const expediente = this.usoExpediente().trim();
+    const nombre = this.usoNombre().trim();
+    const pendientes = this.porAsignar();
+    if (!expediente || !nombre || !pendientes.length) return;
+    this.usos.update((lista) => [
+      ...lista,
+      ...pendientes.map((r) => ({ id: this.siguienteUso++, expediente, nombre, clave: r.clave, piezas: r.porAsignar })),
+    ]);
+    this.usoClave.set('');
+    this.usoPiezas.set(null);
+    this.avisoUso.set('');
+  }
+
+  /**
+   * "Un medicamento fue a otro paciente": se elige al otro paciente y, medicamento por medicamento, lo que se le dio
+   * (se le quita al primero). Si todavía no se asignó nada, solo abre la lista para el paciente actual.
+   */
+  asignarPorMedicamento(): void {
+    this.porUno.set(true);
+    this.avisoUso.set('');
+    if (this.usos().length) this.otroPaciente();
+  }
+
+  /** Nombre corto para la lista de medicamentos (los del catálogo son larguísimos). */
+  nombreCorto(nombre: string): string {
+    return nombre.length > 45 ? nombre.slice(0, 44).trimEnd() + '…' : nombre;
+  }
+
   quitarUso(id: number): void {
     this.usos.update((lista) => lista.filter((u) => u.id !== id));
+  }
+
+  elegirPaciente(paciente: Paciente): void {
+    this.usoExpediente.set(paciente.expediente ?? '');
+    this.usoNombre.set(paciente.nombre);
+    this.resultadosPaciente.set([]);
+    this.usoBusqueda.set('');
+    this.avisoPaciente.set('');
+    this.aMano.set(false);
+    this.manoExpediente.set('');
+    this.manoNombre.set('');
+    this.mensaje.set('');
   }
 
   otroPaciente(): void {
     this.usoExpediente.set('');
     this.usoNombre.set('');
-  }
-
-  elegirArchivo(expediente: string, evento: Event): void {
-    const archivo = (evento.target as HTMLInputElement).files?.[0] ?? null;
-    this.indicaciones.update((actual) => {
-      const nuevo = { ...actual };
-      delete nuevo[expediente];
-      if (archivo && archivo.type === 'application/pdf') nuevo[expediente] = archivo;
-      return nuevo;
-    });
-    if (archivo && archivo.type !== 'application/pdf') this.mostrar('La indicación médica debe ser un archivo PDF.', 'error');
+    this.usoBusqueda.set('');
+    this.resultadosPaciente.set([]);
+    this.avisoPaciente.set('');
   }
 
   recibir(): void {
@@ -464,12 +737,9 @@ export class OperacionCaja {
     const usos = this.usos().map(({ expediente, nombre, clave, piezas }) => ({ expediente, nombre, clave, piezas }));
     const total = usos.reduce((t, u) => t + u.piezas, 0);
     this.ocupado.set(true);
-    // Solo los PDF de pacientes que siguen en la lista de lo utilizado.
-    const pacientes = new Set(this.pacientesUso().map((p) => p.expediente));
-    const indicaciones = Object.fromEntries(Object.entries(this.indicaciones()).filter(([expediente]) => pacientes.has(expediente)));
-    const devueltos = this.resumenVale().map((r) => ({ clave: r.clave, piezas: r.regreso ?? 0 }));
+    const devueltos = this.resumenVale().flatMap((r) => r.lotesChecklist.map((l) => ({ clave: r.clave, lote: l.lote, piezas: l.regreso ?? 0 })));
     const faltaron = this.resumenVale().filter((r) => r.faltante > 0).map((r) => `${r.clave} (${r.faltante})`);
-    this.cajas.recibir(caja.codigo, usos, this.justificacion().trim(), indicaciones, devueltos, this.hayFaltantes() ? this.motivoFaltante().trim() : '').subscribe({
+    this.cajas.recibir(caja.codigo, usos, this.justificacion().trim(), devueltos, this.hayFaltantes() ? this.motivoFaltante().trim() : '').subscribe({
       next: (actualizada) => {
         this.ocupado.set(false);
         this.abrir(actualizada);

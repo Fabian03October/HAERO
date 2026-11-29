@@ -512,6 +512,8 @@ public class ServicioCarrito {
                     PartidaDevueltaRequest devuelta = new PartidaDevueltaRequest();
                     devuelta.setPartidaId(partida.getId());
                     devuelta.setPiezas(pendiente);
+                    // No hay caja que revisar: la pieza nunca salió del carrito, regresa a su mismo lote.
+                    devuelta.setVerificacion(com.example.backend.farmacia.entity.PartidaDevolucion.CARRITO);
                     partidas.add(devuelta);
                     sacadas += pendiente;
                 }

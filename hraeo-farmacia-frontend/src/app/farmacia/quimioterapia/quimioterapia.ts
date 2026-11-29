@@ -792,6 +792,33 @@ export class Quimioterapia {
     return agregados.some((r) => r.principal.clave === clave);
   }
 
+  /** Si dos claves comparten laboratorio (según los códigos de barras dados de alta). */
+  private mismoLaboratorio(m: MedicamentoEnNota, a: string, b: string): boolean {
+    const labs = (clave: string) => m.claves.find((x) => x.clave === clave)?.proveedores ?? [];
+    return labs(a).some((p) => labs(b).includes(p));
+  }
+
+  /**
+   * Clic en una clave: si ya estaba elegida, se quita; si no, se agrega. Otra clave del mismo medicamento se suma
+   * (ej. 100 mg = 70 mg + 30 mg) solo si es del mismo laboratorio.
+   */
+  elegirClave(m: MedicamentoEnNota, c: ClaveSugerida): void {
+    const agregados = this.renglonesDe(m);
+    if (this.claveAgregadaEn(agregados, c.clave)) {
+      const quitar = new Set(agregados.filter((r) => r.principal.clave === c.clave).map((r) => r.id));
+      this.renglones.update((lista) => lista.filter((r) => !quitar.has(r.id)));
+      if (this.pendientePiezas()?.clave === c.clave) this.pendientePiezas.set(null);
+      return this.mostrar(`${m.farmaco}: se quitó ${c.clave}.`, 'info');
+    }
+    const otroLab = agregados.find((r) => !this.mismoLaboratorio(m, r.principal.clave, c.clave));
+    if (otroLab) {
+      const lab = (clave: string) => this.laboratorioDe(clave) || 'laboratorio sin registrar';
+      return this.mostrar(`${m.farmaco}: no se combina ${c.clave} (${lab(c.clave)}) con ${otroLab.principal.clave} (${lab(otroLab.principal.clave)}). `
+        + 'Solo se combinan claves del mismo laboratorio. Para cambiar de clave, primero quita la otra (clic en ella).', 'error');
+    }
+    this.agregarSugerencia(m, c);
+  }
+
   /**
    * Tabla de 1 clic: la clave elegida pasa directo a la indicación con la dosis de la nota y las
    * piezas calculadas. Si no se pueden calcular, se piden en el mismo renglón (Enter agrega).
@@ -835,6 +862,15 @@ export class Quimioterapia {
     return null;
   }
 
+  /** Laboratorio (proveedor) de una clave según los códigos de barras dados de alta; '' si no se sabe. */
+  laboratorioDe(clave: string): string {
+    for (const m of this.detalle()?.medicamentos ?? []) {
+      const c = m.claves.find((x) => x.clave === clave);
+      if (c?.proveedores?.length) return c.proveedores.join(' / ');
+    }
+    return '';
+  }
+
   /** Escanear la caja elige la clave: se agrega a su medicamento de la nota y la caja cuenta como pieza. */
   private agregarPorEscaneo(m: MedicamentoEnNota, c: ClaveSugerida, codigo: string, gs1: DatosGs1 | null): void {
     const piezas = this.piezasCalculadas(m, c);
@@ -850,12 +886,10 @@ export class Quimioterapia {
   private agregarDeNota(m: MedicamentoEnNota, c: ClaveSugerida, piezas: number): void {
     const dosisNota = m.dosisCantidad ? `${m.dosisCantidad} ${m.dosisUnidad ?? ''}`.trim() : '';
     const unidad = m.dosisUnidad && this.unidades.includes(m.dosisUnidad) ? m.dosisUnidad : 'mg';
-    // Otra clave del mismo medicamento se combina solo si es del mismo laboratorio (ej. 300 mg + 150 mg);
-    // si no, la cambia.
+    // Otra clave del mismo medicamento se combina solo si es del mismo laboratorio (ej. 100 mg = 70 mg + 30 mg);
+    // si no (por ejemplo, al escanear una caja de otro laboratorio), la cambia.
     const anteriores = this.renglonesDe(m);
-    const labs = (clave: string) => m.claves.find((x) => x.clave === clave)?.proveedores ?? [];
-    const comparte = (clave: string) => clave !== c.clave && labs(clave).some((p) => (c.proveedores ?? []).includes(p));
-    const combinar = anteriores.length > 0 && anteriores.every((r) => comparte(r.principal.clave));
+    const combinar = anteriores.length > 0 && anteriores.every((r) => r.principal.clave !== c.clave && this.mismoLaboratorio(m, r.principal.clave, c.clave));
     const quitar = new Set(combinar ? [] : anteriores.map((r) => r.id));
     this.renglones.update((lista) => [
       ...lista.filter((r) => !quitar.has(r.id)),
@@ -884,7 +918,8 @@ export class Quimioterapia {
     this.pendientePiezas.set(null);
     this.piezasFila.set(null);
     if (combinar) {
-      this.mostrar(`${m.farmaco}: se combinó ${c.clave} (${piezas} pz) con ${anteriores.map((r) => r.principal.clave).join(', ')}; son del mismo laboratorio.`, 'info');
+      this.mostrar(`${m.farmaco}: se combinó ${c.clave} (${piezas} pz) con ${anteriores.map((r) => r.principal.clave).join(', ')}; `
+        + `son del mismo laboratorio (${this.laboratorioDe(c.clave)}). Si no querías combinarlas, da clic en la que sobra para quitarla.`, 'info');
     } else if (anteriores.length) {
       const antes = anteriores.map((r) => r.principal.clave).join(', ');
       this.mostrar(`${m.farmaco}: se cambió ${antes} por ${c.clave} (${piezas} pz). Solo se combinan claves del mismo laboratorio.`, 'info');

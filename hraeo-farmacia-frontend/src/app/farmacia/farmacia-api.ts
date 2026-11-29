@@ -195,6 +195,16 @@ export interface ClaveReceta {
   pendiente: number;
   noDispensada: boolean;
   motivo: string | null;
+  // Cada vez que no se le entregó la clave (o se le entregó a medias): no se borra.
+  historialFaltantes: Faltante[];
+}
+
+export interface Faltante {
+  fecha: string;
+  tipo: 'NO_DISPENSADA' | 'PARCIAL';
+  piezas: number;
+  motivo: string;
+  usuario: string;
 }
 
 export interface Receta {
@@ -211,6 +221,22 @@ export interface Receta {
   // Veces que se resurtió con el mismo folio y fecha de la última entrega.
   resurtimientos: number;
   ultimaEntrega: string | null;
+  // Como viene en Intelisis; vacío si la receta se capturó a mano.
+  medico: string | null;
+  medicoAdscrito: string | null;
+  idRecetaIntelisis: string | null;
+  // Cada entrega de la receta por clave y lote, de la más antigua a la más reciente.
+  entregas: EntregaDeReceta[];
+}
+
+export interface EntregaDeReceta {
+  fecha: string;
+  folio: string;
+  clave: string;
+  lote: string;
+  piezas: number;
+  devueltas: number;
+  usuario: string;
 }
 
 export interface PartidaEntregada {
@@ -769,7 +795,11 @@ export class FarmaciaApi {
     return this.http.get<EntregaEncontrada[]>(`${this.base}/entregas`, { ...this.cabeceras(), params: { buscar } });
   }
 
-  registrarDevolucion(entregaId: number, motivo: string, partidas: { partidaId: number; piezas: number; danado: boolean }[]): Observable<Devolucion[]> {
+  registrarDevolucion(
+    entregaId: number,
+    motivo: string,
+    partidas: { partidaId: number; piezas: number; danado: boolean; verificacion: 'ESCANEO' | 'MANUAL' }[],
+  ): Observable<Devolucion[]> {
     return this.http.post<Devolucion[]>(`${this.base}/devoluciones`, { entregaId, motivo, partidas }, this.cabeceras());
   }
 

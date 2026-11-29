@@ -21,6 +21,8 @@ import com.example.backend.farmacia.repository.LoteFarmaciaRepository;
 import com.example.backend.farmacia.repository.MovimientoFarmaciaRepository;
 import com.example.backend.farmacia.repository.PartidaEntregaRepository;
 import com.example.backend.farmacia.repository.PartidaRecepcionFarmaciaRepository;
+import com.example.backend.farmacia.repository.RecetaRepository;
+import com.example.backend.farmacia.entity.Receta;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -59,9 +61,11 @@ public class ServicioTrazabilidad {
     private final ServicioBajasPacienteIntelisis bajasIntelisis;
     private final ServicioRecetasIntelisis recetasIntelisis;
     private final ServicioFinanciamientoIntelisis financiamiento;
+    private final RecetaRepository recetaRepository;
 
     public ServicioTrazabilidad(ServicioBajasPacienteIntelisis bajasIntelisis,
                                 ServicioRecetasIntelisis recetasIntelisis,
+                                RecetaRepository recetaRepository,
                                 LoteFarmaciaRepository loteFarmaciaRepository,
                                 LoteRepository loteRepository,
                                 PartidaRecepcionFarmaciaRepository recepcionRepository,
@@ -82,6 +86,7 @@ public class ServicioTrazabilidad {
         this.haero = haero;
         this.bajasIntelisis = bajasIntelisis;
         this.recetasIntelisis = recetasIntelisis;
+        this.recetaRepository = recetaRepository;
     }
 
     @Transactional
@@ -270,7 +275,16 @@ public class ServicioTrazabilidad {
         // En Intelisis el folio tiene 6 dígitos con ceros a la izquierda ("074525").
         String buscado = texto.matches("\\d{1,5}") ? String.format("%06d", Integer.parseInt(texto)) : texto;
         registrarConsulta(nombreUsuario, "RECETA", buscado);
-        RecetaIntelisisResponse receta = recetasIntelisis.porFolio(buscado);
+        RecetaIntelisisResponse receta;
+        try {
+            receta = recetasIntelisis.porFolio(buscado);
+        } catch (ResponseStatusException sinIntelisis) {
+            // Intelisis no respondió o no tiene ese folio: si la receta se surtió en HAERO, se muestra con lo que se guardó.
+            Receta enHaero = recetaRepository.findByFolioIgnoreCase(texto).or(() -> recetaRepository.findByFolioIgnoreCase(buscado))
+                    .orElseThrow(() -> sinIntelisis);
+            return recetaDeHaero(enHaero, sinIntelisis.getStatusCode().value() == 503
+                    ? "Intelisis no respondió: se muestra lo que se guardó en HAERO al surtir la receta." : null);
+        }
         String folioReceta = receta.getFolio() != null ? receta.getFolio() : buscado;
 
         List<PartidaEntrega> partidas = partidaEntregaRepository.findByEntregaRecetaFolioIgnoreCaseOrderByEntregaFechaDesc(folioReceta);
@@ -306,6 +320,26 @@ public class ServicioTrazabilidad {
             aviso = "La receta no tiene un paciente del padrón de Intelisis; no se pueden buscar sus bajas.";
         }
         return new TrazabilidadResponse("RECETA", folioReceta, recorrido, entregas, aviso);
+    }
+
+    /** La receta como quedó en HAERO (médico guardado de Intelisis, claves y entregas). */
+    private TrazabilidadResponse recetaDeHaero(Receta receta, String aviso) {
+        String medicamentos = receta.getClaves().stream()
+                .map(c -> c.getMedicamento().getClave() + " " + c.getMedicamento().getNombreGenerico() + " ×" + c.getPiezasIndicadas())
+                .collect(Collectors.joining("; "));
+        String medico = receta.getMedico() == null ? "" : "Dr(a). " + receta.getMedico()
+                + (receta.getMedicoAdscrito() != null ? " (adscrito: " + receta.getMedicoAdscrito() + ")" : "") + " · ";
+        List<PartidaEntrega> partidas = partidaEntregaRepository.findByEntregaRecetaFolioIgnoreCaseOrderByEntregaFechaDesc(receta.getFolio());
+        List<EntregaPacienteResponse> entregas = partidas.stream().map(ServicioTrazabilidad::aRespuesta).toList();
+        int piezas = entregas.stream().mapToInt(EntregaPacienteResponse::getPiezas).sum();
+        List<PasoRecorridoResponse> recorrido = List.of(
+                new PasoRecorridoResponse("Receta " + receta.getFolio(), receta.getFecha(),
+                        medico + (medicamentos.isEmpty() ? "sin medicamentos" : medicamentos), "HAERO"),
+                new PasoRecorridoResponse("Surtido en Farmacia",
+                        entregas.stream().map(EntregaPacienteResponse::getFecha).filter(Objects::nonNull).min(Comparator.naturalOrder()).orElse(null),
+                        entregas.isEmpty() ? "Sin entregas" : entregas.size() + (entregas.size() == 1 ? " renglón" : " renglones") + ", " + piezas + " piezas",
+                        entregas.isEmpty() ? null : "HAERO"));
+        return new TrazabilidadResponse("RECETA", receta.getFolio(), recorrido, entregas, aviso);
     }
 
     // Días después de la receta en que se buscan las bajas de Farmacia del paciente.
@@ -655,6 +689,7 @@ public class ServicioTrazabilidad {
         var receta = entrega.getReceta();
         return new EntregaPacienteResponse(entrega.getFecha(), entrega.folio(), receta.getPacienteNombre(), receta.getPacienteExpediente(),
                 partida.getLote().getMedicamento().getClave(), partida.getLote().getNumeroLote(),
-                partida.getPiezas() - partida.getPiezasDevueltas(), entrega.getUsuario().getNombreCompleto(), "HAERO");
+                // La receta guarda el médico de Intelisis desde V51 (vacío si se capturó a mano).
+                partida.getPiezas() - partida.getPiezasDevueltas(), entrega.getUsuario().getNombreCompleto(), "HAERO", receta.getMedico());
     }
 }

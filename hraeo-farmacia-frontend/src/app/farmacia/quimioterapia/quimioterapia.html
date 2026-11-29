@@ -467,6 +467,7 @@
                       <td class="en-nota" [title]="m.texto">
                         <strong>{{ m.farmaco }}</strong>
                         @if (m.dosisCantidad) { <span>{{ m.dosisCantidad }} {{ m.dosisUnidad }}{{ m.solucion ? " · " + m.veces + (m.veces === 1 ? " bolsa" : " bolsas") : "" }}</span> }
+                        @if (m.claves.length > 1) { <small class="cuantas-claves">{{ m.claves.length }} claves posibles · puedes sumar varias del mismo laboratorio</small> }
                         @for (h of historial.surtido; track $index) {
                           <small class="historial" [class.ok]="!h.devuelto" [class.pendiente]="h.devuelto">{{ h.devuelto ? '↩ Devuelto' : '✓ Ya entregado' }} en sesión {{ h.sesion }} ({{ h.fecha | date: 'dd/MM' }}): {{ h.clave }} · {{ h.piezas }} pz{{ h.devuelto ? ' · se puede volver a surtir' : '' }}</small>
                         }
@@ -487,13 +488,18 @@
                             @let enLista = claveAgregadaEn(agregados, c.clave);
                             @let esperando = pidePiezas && pendientePiezas()?.clave === c.clave;
                             <button type="button" class="clave-sugerida" [class.agregada]="enLista" [class.seleccionada]="esperando" [class.sin-piezas]="c.existencia <= 0"
-                                    [disabled]="enLista" [title]="(agregados.length && !enLista ? 'Cambiar a esta clave: ' : '') + c.nombre + (c.forma ? ' · ' + c.forma : '') + (c.concentracion ? ' · ' + c.concentracion : '')"
-                                    (click)="agregarSugerencia(m, c)">
-                              <span class="ficha-linea"><strong>{{ enLista ? '✓ ' : '' }}{{ c.clave }}</strong>
+                                    [attr.aria-pressed]="enLista" [title]="(enLista ? 'Clic para quitar esta clave: ' : agregados.length ? 'Sumar esta clave (solo si es del mismo laboratorio): ' : '') + c.nombre + (c.forma ? ' · ' + c.forma : '') + (c.concentracion ? ' · ' + c.concentracion : '')"
+                                    (click)="elegirClave(m, c)">
+                              <span class="ficha-linea"><strong>{{ enLista ? '✓ ' : '' }}{{ c.clave }}</strong>@if (enLista) { <small class="quitar-clave">✕ quitar</small> }
                                 <small>{{ c.existencia > 0 ? c.existencia + ' pz en Farmacia' : 'sin existencia' }}{{ c.usadaAntes ? ' · usada en el ciclo anterior' : '' }}</small></span>
                               <span class="ficha-nombre">{{ c.nombre }}</span>
                               @if (c.forma || c.concentracion) {
                                 <span class="ficha-detalle">{{ c.forma ?? '' }}{{ c.forma && c.concentracion ? ' · ' : '' }}{{ c.concentracion ?? '' }}</span>
+                              }
+                              @if (c.proveedores?.length) {
+                                <span class="ficha-detalle ficha-lab">Lab.: {{ (c.proveedores ?? []).join(' / ') }}</span>
+                              } @else if (m.claves.length > 1) {
+                                <span class="ficha-detalle ficha-lab">Lab. sin registrar (no se puede combinar)</span>
                               }
                             </button>
                           } @empty {
@@ -536,7 +542,7 @@
           <!-- Lo que ya va en la indicación -->
           <div class="table-wrap indicacion">
             <table>
-              <thead><tr><th>Indicación</th><th>Dosis</th><th class="number">Piezas</th><th></th></tr></thead>
+              <thead><tr><th>Indicación</th><th>Laboratorio</th><th>Dosis</th><th class="number">Piezas</th><th></th></tr></thead>
               <tbody>
                 @for (r of renglones(); track r.id) {
                   <tr>
@@ -544,6 +550,7 @@
                       <strong>{{ r.principal.clave }}</strong> {{ r.principal.nombre }} <app-marca-seguridad [clave]="r.principal.clave" />
                       @if (r.alternativa) { <span class="alternativa">Si no hay: {{ r.alternativa.clave }} {{ r.alternativa.nombre }}</span> }
                     </td>
+                    <td>{{ laboratorioDe(r.principal.clave) || '—' }}</td>
                     <td>{{ r.dosis }}</td>
                     <td class="number">
                       <input class="pz-editar" type="number" min="1" step="1" aria-label="Corregir piezas"
@@ -552,7 +559,7 @@
                     <td><button class="link danger" type="button" (click)="quitarRenglon(r.id)">Quitar</button></td>
                   </tr>
                 } @empty {
-                  <tr><td colspan="4" class="empty">Pasa a claves cada medicamento de la nota.</td></tr>
+                  <tr><td colspan="5" class="empty">Pasa a claves cada medicamento de la nota.</td></tr>
                 }
               </tbody>
             </table>
