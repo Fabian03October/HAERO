@@ -68,6 +68,8 @@ export class BajasFarmacia {
   readonly observacionesActa = signal('');
   readonly creandoActa = signal(false);
   readonly avisoActa = signal('');
+  readonly pagPendientes = new Paginacion(() => this.pendientes());
+  readonly pagActas = new Paginacion(() => this.actas());
   readonly actasAtrasadas = computed(() => this.actas().filter((a) => a.estatus === 'ENVIADA' && diasSinRecibir(a) >= 2));
   readonly puedeEntregar = computed(() => this.session.usuarioActual()?.rol === 'FARMACIA');
 

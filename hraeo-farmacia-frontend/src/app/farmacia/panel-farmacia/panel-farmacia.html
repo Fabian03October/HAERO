@@ -22,38 +22,6 @@
           </a>
         }
 
-        @if (bajoMinimo(); as minimo) {
-          @if (minimo.claves.length) {
-            <section class="card aviso-minimo">
-              <div class="card-heading">
-                <div>
-                  <p class="eyebrow">Stock mínimo</p>
-                  <h2>{{ minimo.claves.length }} {{ minimo.claves.length === 1 ? 'clave no alcanza' : 'claves no alcanzan' }} para {{ minimo.diasCobertura }} días</h2>
-                </div>
-                <a class="btn" routerLink="/farmacia/solicitudes">Pedir a Almacén</a>
-              </div>
-              <p class="card-help">{{ sinPedir().length }} sin pedido abierto a Almacén. Consumo de {{ minimo.origenConsumo === 'SICOMED' ? 'las entregas de SICOMED de los últimos 30 días' : 'Intelisis de los últimos 6 meses (hasta que SICOMED junte 30 días de entregas)' }}.</p>
-              <div class="table-wrap">
-                <table>
-                  <thead><tr><th>Clave</th><th class="number">Hay (piezas)</th><th class="number">Mínimo</th><th class="number">Alcanza</th><th>Pedido a Almacén</th></tr></thead>
-                  <tbody>
-                    @for (c of minimo.claves.slice(0, 10); track c.clave) {
-                      <tr>
-                        <td><strong>{{ c.clave }}</strong><small class="sub">{{ c.medicamento }}</small></td>
-                        <td class="number">{{ c.existencia }}</td>
-                        <td class="number">{{ c.minimo }}</td>
-                        <td class="number">{{ c.diasQueAlcanza }} días</td>
-                        <td>{{ c.pedidoAbierto ? 'Ya pedido' : 'Sin pedir' }}</td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
-              @if (minimo.claves.length > 10) { <p class="card-help">Y {{ minimo.claves.length - 10 }} más.</p> }
-            </section>
-          }
-        }
-
         <section class="kpi-grid" aria-label="Indicadores de Farmacia">
           @for (item of indicadores(); track item.titulo) {
             <a [class]="'kpi ' + item.tono" [routerLink]="item.ruta">
@@ -63,6 +31,40 @@
             </a>
           }
         </section>
+
+        @if (bajoMinimo(); as minimo) {
+          @if (minimo.claves.length) {
+            <section class="card">
+              <div class="card-heading">
+                <div>
+                  <p class="eyebrow">Stock mínimo · {{ minimo.diasCobertura }} días</p>
+                  <h2>{{ minimo.claves.length }} {{ minimo.claves.length === 1 ? 'clave bajo el mínimo' : 'claves bajo el mínimo' }}</h2>
+                </div>
+                <a class="card-link" routerLink="/farmacia/solicitudes">Pedir a Almacén →</a>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Clave</th><th class="number">Hay</th><th class="number">Mínimo</th><th class="number">Alcanza</th><th>Pedido</th></tr></thead>
+                  <tbody>
+                    @for (c of minimo.claves.slice(0, 5); track c.clave) {
+                      <tr>
+                        <td><strong>{{ c.clave }}</strong><small class="med" [title]="c.medicamento">{{ c.medicamento }}</small></td>
+                        <td class="number">{{ c.existencia }}</td>
+                        <td class="number">{{ c.minimo }}</td>
+                        <td class="number">{{ c.diasQueAlcanza }} {{ c.diasQueAlcanza === 1 ? 'día' : 'días' }}</td>
+                        <td><span class="pill" [class.success]="c.pedidoAbierto" [class.warning]="!c.pedidoAbierto">{{ c.pedidoAbierto ? 'Ya pedido' : 'Sin pedir' }}</span></td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              <p class="nota-minimo">
+                {{ minimo.claves.length > 5 ? 'Se muestran las 5 que se acaban antes de ' + minimo.claves.length + ' · ' : '' }}{{ sinPedir().length }} sin pedido abierto ·
+                consumo de {{ minimo.origenConsumo === 'SICOMED' ? 'SICOMED (últimos 30 días)' : 'Intelisis (últimos 6 meses), hasta que SICOMED junte 30 días de entregas' }}.
+              </p>
+            </section>
+          }
+        }
 
         <div class="two-columns">
           <section class="card">
@@ -89,7 +91,7 @@
                   @for (renglon of resumenEnInicio(); track renglon.claveIntelisis + renglon.lote) {
                     <tr>
                       <td><strong>{{ renglon.claveIntelisis }}</strong></td>
-                      <td>{{ renglon.medicamento }}</td>
+                      <td><span class="med" [title]="renglon.medicamento">{{ renglon.medicamento }}</span></td>
                       <td>{{ renglon.lote }}</td>
                       <td class="number">{{ renglon.piezas }}</td>
                       <td class="number">{{ renglon.pacientes }}</td>
@@ -171,7 +173,7 @@
                 @for (lote of lotesEnInicio(); track lote.clave + lote.lote) {
                   <tr>
                     <td><strong>{{ lote.clave }}</strong></td>
-                    <td>{{ lote.medicamento }}</td>
+                    <td><span class="med" [title]="lote.medicamento">{{ lote.medicamento }}</span></td>
                     <td>{{ lote.lote }}</td>
                     <td>
                       {{ lote.caducidad }}

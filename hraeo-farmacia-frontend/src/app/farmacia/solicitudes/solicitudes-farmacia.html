@@ -28,7 +28,7 @@
             <div class="entry-form">
               <div class="form-row">
                 <label>Clave
-                  <input [ngModel]="clave()" (ngModelChange)="clave.set($event)" list="claves-catalogo" placeholder="Clave del catálogo" />
+                  <input [ngModel]="clave()" (ngModelChange)="clave.set($event)" list="claves-catalogo" placeholder="Clave" />
                   <datalist id="claves-catalogo">
                     @for (item of catalogo(); track item.clave) {
                       <option [value]="item.clave">{{ item.nombreGenerico }} · {{ item.presentacion }}</option>
@@ -40,9 +40,10 @@
                 </label>
                 <label>Pedir por
                   <select [(ngModel)]="unidad">
-                    <option value="CAJA">Cajita (la caja del medicamento)</option>
-                    <option value="PAQUETE">Caja grande / paquete (Almacén anota cuántas cajitas trae)</option>
+                    <option value="CAJA">Cajita</option>
+                    <option value="PAQUETE">Caja grande o paquete</option>
                   </select>
+                  @if (unidad === 'PAQUETE') { <small class="ayuda-campo">Almacén anota cuántas cajitas trae cada paquete.</small> }
                 </label>
               </div>
               <label>Medicamento
@@ -53,7 +54,7 @@
                   <input [value]="solicitante()" readonly />
                 </label>
                 <label>Fecha y hora
-                  <input value="Se registra al enviar" readonly />
+                  <input value="Al enviar" readonly />
                 </label>
               </div>
               <button class="secondary-button" type="button" (click)="agregar()">+ Agregar al pedido</button>
@@ -122,7 +123,6 @@
                   <tr>
                     <th>Folio</th>
                     <th>Medicamento</th>
-                    <th>Solicitó</th>
                     <th class="number">Atendidas</th>
                     <th>Estatus</th>
                     <th></th>
@@ -133,18 +133,13 @@
                     <tr [class.mia]="esMia(solicitud)">
                       <td>
                         <strong>{{ solicitud.pedidoId ? folioPedido(solicitud.pedidoId) : folio(solicitud.id) }}</strong>
-                        <small>{{ solicitud.pedidoId ? folio(solicitud.id) + ' · ' : '' }}{{ solicitud.fecha | date: 'dd/MM/yyyy HH:mm' }}</small>
+                        <small [title]="solicitud.fecha | date: 'dd/MM/yyyy HH:mm'">{{ solicitud.pedidoId ? folio(solicitud.id) + ' · ' : '' }}{{ solicitud.fecha | date: 'dd/MM HH:mm' }}</small>
+                        <small class="quien">{{ solicitud.solicitadoPor || '—' }}@if (esMia(solicitud)) { <span class="tu">tú</span>}</small>
                       </td>
-                      <td><strong>{{ solicitud.clave }}</strong><small>{{ solicitud.nombreGenerico || '—' }}</small></td>
-                      <td class="quien">
-                        <strong>{{ solicitud.solicitadoPor || '—' }}</strong>
-                        @if (esMia(solicitud)) {
-                          <small class="tu">tú</small>
-                        }
-                      </td>
+                      <td><strong>{{ solicitud.clave }}</strong><small class="med" [title]="solicitud.nombreGenerico">{{ solicitud.nombreGenerico || '—' }}</small></td>
                       <td class="number">
                         @if (solicitud.paquetes && !solicitud.cajasPorPaquete) {
-                          {{ solicitud.paquetes }} caja(s) grande(s)<small>Almacén anota las cajitas</small>
+                          {{ solicitud.paquetes }} {{ solicitud.paquetes === 1 ? 'caja grande' : 'cajas grandes' }}<small>Almacén anota las cajitas</small>
                         } @else {
                           {{ solicitud.cantidadAtendida }} / {{ solicitud.cantidadSolicitada }}
                           @if (solicitud.paquetes) {<small>{{ solicitud.paquetes }} paq. × {{ solicitud.cajasPorPaquete }}</small>}
@@ -158,21 +153,21 @@
                           <small class="motivo-cierre">No surtido: {{ solicitud.motivoFaltante }}</small>
                         }
                       </td>
-                      <td>
+                      <td class="acciones">
                         @if (solicitud.pedidoId && solicitud.cantidadAtendida > 0) {
-                          <button type="button" class="link-cancelar" [disabled]="generandoVale()" (click)="imprimirVale(solicitud.pedidoId)">🖨 Vale</button>
-                          <button type="button" class="link-cancelar" [disabled]="generandoVale()" (click)="imprimirVale(solicitud.pedidoId, 'excel')">Excel</button>
+                          <button type="button" class="link-cancelar accion" [disabled]="generandoVale()" (click)="imprimirVale(solicitud.pedidoId)">🖨 Vale</button>
+                          <button type="button" class="link-cancelar accion" [disabled]="generandoVale()" (click)="imprimirVale(solicitud.pedidoId, 'excel')">Excel</button>
                         }
                         @if (abierta(solicitud.estatus)) {
                           <button type="button" class="link-cancelar" (click)="cancelar(solicitud)">Cancelar</button>
                           @if (abiertasDelPedido(solicitud.pedidoId) > 1) {
-                            <button type="button" class="link-cancelar" (click)="cancelarPedido(solicitud.pedidoId!)">Cancelar pedido</button>
+                            <button type="button" class="link-cancelar" (click)="cancelarPedido(solicitud.pedidoId!)">Cancelar todo</button>
                           }
                         }
                       </td>
                     </tr>
                   } @empty {
-                    <tr><td colspan="6" class="empty">{{ cargando() ? 'Cargando…' : solicitudes().length ? 'Ninguna solicitud coincide con el filtro o la búsqueda.' : 'Aún no hay solicitudes.' }}</td></tr>
+                    <tr><td colspan="5" class="empty">{{ cargando() ? 'Cargando…' : solicitudes().length ? 'Ninguna solicitud coincide con el filtro o la búsqueda.' : 'Aún no hay solicitudes.' }}</td></tr>
                   }
                 </tbody>
               </table>

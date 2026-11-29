@@ -48,7 +48,8 @@ export const MOTIVO_ACTA: Record<string, string> = { CADUCIDAD: 'Caducidad', DAN
 
 /** Días desde que se envió el acta (para la alerta de "sin recibir"). */
 export function diasSinRecibir(acta: ActaCaducos): number {
-  return Math.floor((Date.now() - new Date(acta.fecha).getTime()) / 86_400_000);
+  // Unos segundos de diferencia entre el reloj del servidor y el de la computadora no deben dar "-1 día".
+  return Math.max(0, Math.floor((Date.now() - new Date(acta.fecha).getTime()) / 86_400_000));
 }
 
 function fechaHora(valor: string): string {

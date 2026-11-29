@@ -132,3 +132,7 @@ tr.locked td strong { color: #a3a09a; }
 .pedido-completo small { color: var(--color-text-muted); }
 .pedido-completo .primary-button { justify-self: start; }
 .parcial-pedido { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--color-text-secundario); }
+
+/* Pedido por paquete: cuántas cajas trae cada paquete antes de despachar. */
+.paquete-form { margin: 14px 0 6px; }
+.aviso-paquete { display: block; margin: 6px 0; color: var(--color-warn-text); font-size: 12px; font-weight: 700; }

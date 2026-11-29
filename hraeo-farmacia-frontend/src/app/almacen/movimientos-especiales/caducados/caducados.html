@@ -9,7 +9,7 @@
 }
 
 @if (porRecibir().length) {
-  <div class="message error" role="status">
+  <div class="message warn" role="status">
     <strong>Farmacia te entregó {{ porRecibir().length }} {{ porRecibir().length === 1 ? 'acta' : 'actas' }} de caducados o dañados por recibir:</strong>
     {{ porRecibir().map((a) => a.folio).join(', ') }}. Revisa el medicamento contra el acta y márcala como recibida abajo.
   </div>
@@ -151,25 +151,25 @@
             <td class="number">{{ a.partidas.reduce((t, x) => t + x.piezasEnviadas, 0) }}</td>
             <td>
               @if (a.estatus === 'RECIBIDA') {
-                <strong>Recibida</strong><small>{{ a.recibio }} · {{ a.fechaRecepcion | date: 'dd/MM/yyyy HH:mm' }}</small>
+                <span class="status recibido">Recibida</span><small>{{ a.recibio }} · {{ a.fechaRecepcion | date: 'dd/MM/yyyy HH:mm' }}</small>
               } @else {
-                <strong>Por recibir</strong><small>{{ diasSinRecibir(a) ? 'hace ' + diasSinRecibir(a) + ' día(s)' : 'hoy' }}</small>
+                <span class="status" [class.pendiente]="diasSinRecibir(a) < 2" [class.cancelado]="diasSinRecibir(a) >= 2">Por recibir</span><small>{{ diasSinRecibir(a) ? 'hace ' + diasSinRecibir(a) + (diasSinRecibir(a) === 1 ? ' día' : ' días') : 'llegó hoy' }}</small>
               }
             </td>
-            <td>
+            <td class="acciones-acta">
               <button type="button" class="link-button" (click)="abrir(a)">{{ abierta() === a.id ? 'Cerrar' : a.estatus === 'ENVIADA' && puedeRecibir() ? 'Revisar y recibir' : 'Ver' }}</button>
               <button type="button" class="link-button" (click)="imprimirActa(a)">🖨 Acta</button>
             </td>
           </tr>
           @if (abierta() === a.id) {
-            <tr>
+            <tr class="detalle-acta">
               <td colspan="6">
                 <table>
                   <thead><tr><th>Clave</th><th>Lote</th><th>Caducidad</th><th>Motivo</th><th class="number">Enviadas</th><th class="number">Recibidas</th><th>Si llegó distinto, por qué</th></tr></thead>
                   <tbody>
                     @for (p of a.partidas; track p.id) {
                       <tr>
-                        <td><strong>{{ p.clave }}</strong><small>{{ p.medicamento }}</small></td>
+                        <td><strong>{{ p.clave }}</strong><small class="med" [title]="p.medicamento">{{ p.medicamento }}</small></td>
                         <td>{{ p.lote }}</td>
                         <td>{{ p.caducidad | date: 'dd/MM/yyyy' }}</td>
                         <td>{{ motivoActa[p.motivo] }}</td>

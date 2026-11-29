@@ -4,7 +4,7 @@ tr.vencido td { color: var(--color-text-tenue); }
 
 /* Código de barras de la caja ligado a la clave (el que se escanea al surtir) */
 td.codigos { white-space: nowrap; }
-td.codigos code { display: inline-block; margin: 1px 4px 1px 0; padding: 2px 6px; border-radius: 4px; background: #f3f0ea; color: var(--color-text); font-size: 12px; letter-spacing: .02em; }
+td.codigos code { display: inline-block; margin: 1px 4px 1px 0; padding: 2px 6px; border-radius: 4px; background: var(--color-chip-bg); color: var(--color-text); font-size: 11px; }
 .sin-codigo { color: var(--color-error-text); font-size: 12px; font-weight: 600; cursor: help; }
 .agregar-codigo { margin-left: 6px; font-size: 12px; }
 .enlazar { display: inline-flex; align-items: center; gap: 6px; }
@@ -12,8 +12,16 @@ td.codigos code { display: inline-block; margin: 1px 4px 1px 0; padding: 2px 6px
 .codigo-ok { color: #1c5e30; }
 .codigo-error { color: var(--color-error-text); }
 
-.baja-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; padding: 6px 0; }
-.baja-form label { display: grid; gap: 4px; font-size: 0.85rem; }
-.baja-form label.detalle { flex: 1 1 240px; }
-.baja-form input[type='number'] { width: 90px; }
-.baja-form .sub { flex-basis: 100%; }
+.fila-baja td { background: var(--color-guinda-suave); white-space: normal; }
+.baja-form { display: grid; gap: 10px; padding: 6px 4px; }
+.baja-titulo { margin: 0; font-size: 13px; color: var(--color-text); }
+.baja-titulo span { color: var(--color-text-muted); font-size: 12px; }
+.baja-campos { display: grid; grid-template-columns: 110px 150px minmax(200px, 1fr); gap: 12px; }
+.baja-campos .field { margin: 0; }
+.baja-pie { display: flex; align-items: center; justify-content: flex-end; gap: 14px; }
+.baja-pie small { margin-right: auto; color: var(--color-text-muted); font-size: 12px; }
+@media (max-width: 760px) { .baja-campos { grid-template-columns: 1fr; } }
+
+/* Para que la tabla quepa: la marca de seguridad va debajo de la clave y "Por caducar" debajo de la fecha. */
+td.apilado > app-marca-seguridad, td.apilado > .pill { display: block; width: fit-content; margin: 3px 0 0; }
+.baja-titulo span { margin-left: 6px; }

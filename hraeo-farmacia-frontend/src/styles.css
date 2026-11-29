@@ -259,3 +259,16 @@ td {
 h1 {
   color: var(--color-guinda);
 }
+
+/* Nombre de medicamento en tablas: el catálogo trae descripciones muy largas. Máximo dos renglones y un ancho
+   tope, para que no empuje las demás columnas fuera de la pantalla (el nombre completo va en el title). */
+.med {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+  min-width: 16ch;
+  max-width: 40ch;
+  line-height: 1.35;
+}

@@ -21,7 +21,7 @@
         @if (caducadosHoy().length) {
           <div class="banner error">
             <strong>Hoy caducaron {{ caducadosHoy().length }} {{ caducadosHoy().length === 1 ? 'lote' : 'lotes' }} ({{ piezasHoy().toLocaleString('es-MX') }} piezas).</strong>
-            Ya se dieron de baja y no se pueden entregar. Retíralos del estante y entrégalos con su reporte firmado.
+            Ya se dieron de baja y no se pueden entregar. Retíralos del estante y entrégalos a Almacén con un acta (abajo).
             <button class="btn" type="button" (click)="verHoy()">Ver los de hoy</button>
           </div>
         }
@@ -56,12 +56,12 @@
                 <tr>@if (puedeEntregar()) {<th></th>}<th>Clave</th><th>Lote</th><th>Caducidad</th><th>Estante</th><th class="number">Piezas</th><th>Motivo</th><th>Dado de baja</th></tr>
               </thead>
               <tbody>
-                @for (p of pendientes(); track p.bajaId) {
+                @for (p of pagPendientes.visibles(); track p.bajaId) {
                   <tr>
                     @if (puedeEntregar()) {
                       <td><input type="checkbox" [checked]="elegidas().has(p.bajaId)" (change)="alternarPendiente(p.bajaId)" [attr.aria-label]="'Entregar ' + p.clave + ' lote ' + p.lote" /></td>
                     }
-                    <td><strong>{{ p.clave }}</strong><small class="sub">{{ p.medicamento }}</small></td>
+                    <td><strong>{{ p.clave }}</strong><small class="sub med" [title]="p.medicamento">{{ p.medicamento }}</small></td>
                     <td>{{ p.lote }}</td>
                     <td>{{ fecha(p.caducidad) }}</td>
                     <td>{{ p.ubicacion ?? '—' }}</td>
@@ -75,6 +75,7 @@
               </tbody>
             </table>
           </div>
+          <app-paginador [control]="pagPendientes" />
           @if (puedeEntregar() && pendientes().length) {
             <div class="barra">
               <input class="observaciones" [ngModel]="observacionesActa()" (ngModelChange)="observacionesActa.set($event)" maxlength="300" placeholder="Observaciones (opcional)" aria-label="Observaciones del acta" />
@@ -90,7 +91,7 @@
               <table>
                 <thead><tr><th>Folio</th><th>Entregó</th><th class="number">Lotes</th><th class="number">Piezas</th><th>Estado</th><th></th></tr></thead>
                 <tbody>
-                  @for (a of actas(); track a.id) {
+                  @for (a of pagActas.visibles(); track a.id) {
                     <tr>
                       <td><strong>{{ a.folio }}</strong><small class="sub">{{ fecha(a.fecha) }}</small></td>
                       <td>{{ a.entrego }}</td>
@@ -100,7 +101,7 @@
                         @if (a.estatus === 'RECIBIDA') {
                           <span class="pill success">Recibida</span><small class="sub">{{ a.recibio }} · {{ fecha(a.fechaRecepcion!) }}</small>
                         } @else {
-                          <span class="pill" [class.danger]="diasSinRecibir(a) >= 2">Sin recibir{{ diasSinRecibir(a) ? ' · ' + diasSinRecibir(a) + ' día(s)' : '' }}</span>
+                          <span class="pill" [class.warning]="diasSinRecibir(a) < 2" [class.danger]="diasSinRecibir(a) >= 2">Sin recibir{{ diasSinRecibir(a) ? ' · ' + diasSinRecibir(a) + (diasSinRecibir(a) === 1 ? ' día' : ' días') : '' }}</span>
                         }
                       </td>
                       <td><button class="link" type="button" (click)="imprimirActa(a)">🖨 Acta</button></td>
@@ -109,6 +110,7 @@
                 </tbody>
               </table>
             </div>
+            <app-paginador [control]="pagActas" />
           }
         </section>
 
@@ -120,8 +122,8 @@
               <button type="button" role="tab" [class.activo]="vista() === 'TODAS'" (click)="vista.set('TODAS')">Todas <span>{{ cuenta().TODAS }}</span></button>
             </div>
             <div class="filtros">
-              <label>Desde <input type="date" [max]="hasta()" [ngModel]="desde()" (ngModelChange)="desde.set($event ?? '')" /></label>
-              <label>Hasta <input type="date" [min]="desde()" [max]="hoy" [ngModel]="hasta()" (ngModelChange)="hasta.set($event ?? '')" /></label>
+              <label class="fecha-filtro">Desde <input type="date" [max]="hasta()" [ngModel]="desde()" (ngModelChange)="desde.set($event ?? '')" /></label>
+              <label class="fecha-filtro">Hasta <input type="date" [min]="desde()" [max]="hoy" [ngModel]="hasta()" (ngModelChange)="hasta.set($event ?? '')" /></label>
               <button class="btn" type="button" [disabled]="generando()" (click)="reporte('pdf')">{{ generando() ? 'Generando…' : 'Reporte PDF' }}</button>
               <button class="btn secondary" type="button" [disabled]="generando()" (click)="reporte('excel')">Excel</button>
             </div>
@@ -136,7 +138,7 @@
                 @for (baja of pagBajas.visibles(); track baja.id) {
                   <tr>
                     <td>{{ fecha(baja.fecha) }}</td>
-                    <td><strong>{{ baja.clave }}</strong><small class="sub">{{ baja.medicamento }}</small></td>
+                    <td><strong>{{ baja.clave }}</strong><small class="sub med" [title]="baja.medicamento">{{ baja.medicamento }}</small></td>
                     <td>{{ baja.lote }}</td>
                     <td>{{ fecha(baja.caducidad) }}</td>
                     <td>{{ baja.ubicacion ?? '—' }}</td>

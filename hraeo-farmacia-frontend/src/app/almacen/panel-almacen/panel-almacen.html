@@ -23,7 +23,7 @@
         }
 
         @if (actasPorRecibir() > 0) {
-          <a class="aviso-intelisis" routerLink="/almacen/movimientos-especiales/caducados">
+          <a class="aviso-intelisis pendiente" routerLink="/almacen/movimientos-especiales/caducados">
             <strong>Farmacia te entregó {{ actasPorRecibir() }} {{ actasPorRecibir() === 1 ? 'acta de caducados por recibir' : 'actas de caducados por recibir' }}</strong>
             <span>Revisa el medicamento contra el acta y márcala como recibida en Caducados.</span>
           </a>

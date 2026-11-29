@@ -58,5 +58,9 @@ p.pendiente { margin: 8px 0 12px; }
 .datos div { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
 .datos dt { color: var(--color-text-muted); }
 .datos dd { margin: 0; font-weight: 600; text-align: right; }
-.observaciones { flex: 1 1 260px; padding: 8px 10px; border: 1px solid var(--color-border); border-radius: 8px; font: inherit; }
+.observaciones { flex: 1 1 260px; padding: 8px 10px; border: 1px solid var(--color-border-campo); border-radius: 8px; font: inherit; font-size: 13px; }
 .subtitulo-actas { margin: 18px 0 8px; font-size: 14px; }
+.fecha-filtro { display: inline-flex; align-items: center; gap: 6px; color: var(--color-text-muted); font-size: 12px; font-weight: 700; }
+.fecha-filtro input { padding: 6px 8px; border: 1px solid var(--color-border-campo); border-radius: 8px; font: inherit; font-size: 13px; font-weight: 400; color: var(--color-text); }
+.ayuda-campo { display: block; margin-top: 4px; color: var(--color-text-muted); font-size: 12px; font-weight: 400; }
+small.sub.med { display: -webkit-box; }

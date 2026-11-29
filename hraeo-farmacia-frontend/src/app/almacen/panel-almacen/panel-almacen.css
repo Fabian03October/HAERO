@@ -39,3 +39,7 @@
   text-decoration: none;
 }
 .more-link:hover { background: var(--color-bg-suave); border-color: var(--color-dorado); }
+
+/* Aviso de algo pendiente (no es error): amarillo de "cuidado". */
+.aviso-intelisis.pendiente { border-color: var(--color-warn-border); border-left-color: var(--color-warn-strong); background: var(--color-warn-bg); color: var(--color-warn-text); }
+.aviso-intelisis.pendiente:hover { filter: brightness(0.98); }

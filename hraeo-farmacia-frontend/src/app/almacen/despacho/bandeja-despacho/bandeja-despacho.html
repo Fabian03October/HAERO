@@ -52,8 +52,13 @@
           <p class="card-help">Clave {{ actual.clave }} · Solicitud de Farmacia <app-marca-seguridad [clave]="actual.clave" /></p>
         </div>
         <div class="quantity">
-          <strong>{{ porSurtir() }}</strong>
-          <span>cajas por surtir</span>
+          @if (actual.paquetes && !actual.cajasPorPaquete) {
+            <strong>{{ actual.paquetes }}</strong>
+            <span>paquetes · falta anotar cajas</span>
+          } @else {
+            <strong>{{ porSurtir() }}</strong>
+            <span>cajas por surtir</span>
+          }
           @if (actual.cantidadAtendida) {
             <small>{{ actual.cantidadAtendida }} de {{ actual.cantidadSolicitada }} ya entregadas</small>
           }
@@ -62,17 +67,19 @@
 
       @if (actual.paquetes && !actual.cajasPorPaquete) {
         <div class="message info">Farmacia pidió <strong>{{ actual.paquetes }} paquetes</strong>. Antes de despachar, anota cuántas cajas trae cada paquete; el pedido queda en cajas (paquetes × cajas).</div>
-        <div class="form-row">
-          <label>Cajas por paquete
-            <input type="number" min="1" [ngModel]="cajasPorPaquete()" (ngModelChange)="cajasPorPaquete.set($event)" placeholder="0" />
-          </label>
-          <label>Total en cajas
-            <input [value]="(cajasPorPaquete() || 0) * actual.paquetes" readonly />
-          </label>
+        <div class="entry-form paquete-form">
+          <div class="form-row">
+            <label>Cajas que trae cada paquete
+              <input type="number" min="1" [ngModel]="cajasPorPaquete()" (ngModelChange)="cajasPorPaquete.set($event)" placeholder="Ej. 10" />
+            </label>
+            <label>Total a despachar
+              <input [value]="(cajasPorPaquete() || 0) * actual.paquetes + ' cajas'" readonly />
+            </label>
+          </div>
+          <button class="primary-button" type="button" [disabled]="guardandoPaquete() || !cajasPorPaquete()" (click)="guardarCajasPorPaquete(actual.id)">
+            {{ guardandoPaquete() ? 'Guardando…' : 'Guardar cajas por paquete' }}
+          </button>
         </div>
-        <button class="primary-button" type="button" [disabled]="guardandoPaquete()" (click)="guardarCajasPorPaquete(actual.id)">
-          {{ guardandoPaquete() ? 'Guardando…' : 'Guardar cajas por paquete' }}
-        </button>
       } @else if (cargandoDetalle()) {
         <p class="card-help">Cargando existencias y sugerencia FEFO…</p>
       } @else if (sugerenciaFefo(); as fefo) {
@@ -209,7 +216,10 @@
             <input id="pedido-parcial" type="checkbox" [ngModel]="pedidoParcial()" (ngModelChange)="pedidoParcial.set($event)" />
             Si a una clave no le alcanza, despachar lo que haya y dejarla pendiente
           </label>
-          <button type="button" class="primary-button" [disabled]="enviando()" (click)="despacharPedido()">Despachar pedido completo</button>
+          @if (paquetesSinCajas().length) {
+            <small class="aviso-paquete">Primero anota las cajas por paquete de {{ paquetesSinCajas().map((s) => folio(s.id)).join(', ') }}.</small>
+          }
+          <button type="button" class="primary-button" [disabled]="enviando() || paquetesSinCajas().length > 0" (click)="despacharPedido()">Despachar pedido completo</button>
         </div>
       }
 

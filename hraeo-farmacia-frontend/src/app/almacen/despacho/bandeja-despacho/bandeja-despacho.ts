@@ -60,6 +60,8 @@ export class BandejaDespacho {
     return pedidoId ? this.porAtender().filter((item) => item.pedidoId === pedidoId) : [];
   });
   readonly pedidoParcial = signal(false);
+  // Claves del pedido pedidas por paquete a las que todavía no se les anotan las cajas (no se puede despachar el pedido).
+  readonly paquetesSinCajas = computed(() => this.delPedido().filter((s) => s.paquetes && !s.cajasPorPaquete));
   readonly porSurtir = signal(0);
 
   // Existencias de la clave seleccionada (sin vencidas ni vacías), en orden FEFO.

@@ -64,8 +64,8 @@
               <tbody>
                 @for (lote of pagLotes.visibles(); track lote.clave + lote.lote) {
                   <tr [class.vencido]="lote.estado === 'VENCIDO'">
-                    <td><strong>{{ lote.clave }}</strong> <app-marca-seguridad [clave]="lote.clave" /></td>
-                    <td>{{ lote.medicamento }}</td>
+                    <td class="apilado"><strong>{{ lote.clave }}</strong> <app-marca-seguridad [clave]="lote.clave" /></td>
+                    <td><span class="med" [title]="lote.medicamento">{{ lote.medicamento }}</span></td>
                     <td class="codigos">
                       @if (claveEnlazando() === lote.clave) {
                         <span class="enlazar">
@@ -94,7 +94,7 @@
                         <button class="link" type="button" (click)="empezarCambioEstante(lote)">{{ lote.ubicacion ? 'Cambiar' : 'Ponerle estante' }}</button>
                       }
                     </td>
-                    <td>
+                    <td class="apilado">
                       {{ fecha(lote.caducidad) }}
                       @if (lote.porCaducar) {
                         <span class="pill warning">Por caducar</span>
@@ -121,23 +121,29 @@
                     <tr class="fila-baja">
                       <td colspan="10">
                         <div class="baja-form">
-                          <strong>Baja de {{ lote.clave }} · lote {{ lote.lote }} ({{ lote.piezas }} piezas)</strong>
-                          <label>Piezas
-                            <input type="number" min="1" [max]="lote.piezas" [ngModel]="bajaPiezas()" (ngModelChange)="bajaPiezas.set($event)" />
-                          </label>
-                          <label>Motivo
-                            <select [ngModel]="bajaMotivo()" (ngModelChange)="bajaMotivo.set($event)">
-                              <option value="DANO">Daño</option>
-                              <option value="EXTRAVIO">Extravío</option>
-                            </select>
-                          </label>
-                          <label class="detalle">Qué pasó
-                            <input [ngModel]="bajaDetalle()" (ngModelChange)="bajaDetalle.set($event)" maxlength="300" placeholder="Ej. frasco roto, caja mojada" />
-                          </label>
-                          <button class="btn" type="button" [disabled]="!!faltaParaBaja(lote) || guardandoBaja()" (click)="guardarBaja(lote)">{{ guardandoBaja() ? 'Guardando…' : 'Dar de baja' }}</button>
-                          <button class="link" type="button" (click)="dandoDeBaja.set(null)">Cancelar</button>
-                          @if (faltaParaBaja(lote)) { <small class="sub">{{ faltaParaBaja(lote) }}</small> }
-                          <small class="sub">Queda con tu usuario, la fecha y el motivo. Lo caducado no se da de baja aquí: pasa solo a Caducados y mermas a las 00:00 del día que caduca.</small>
+                          <p class="baja-titulo"><strong>Dar de baja {{ lote.clave }} · lote {{ lote.lote }}</strong> <span>Hay {{ lote.piezas }} piezas. Solo por daño o extravío: lo caducado pasa solo a Caducados y mermas.</span></p>
+                          <div class="baja-campos">
+                            <div class="field">
+                              <label [for]="'baja-piezas-' + lote.id">Piezas</label>
+                              <input [id]="'baja-piezas-' + lote.id" type="number" min="1" [max]="lote.piezas" [ngModel]="bajaPiezas()" (ngModelChange)="bajaPiezas.set($event)" />
+                            </div>
+                            <div class="field">
+                              <label [for]="'baja-motivo-' + lote.id">Motivo</label>
+                              <select [id]="'baja-motivo-' + lote.id" [ngModel]="bajaMotivo()" (ngModelChange)="bajaMotivo.set($event)">
+                                <option value="DANO">Daño</option>
+                                <option value="EXTRAVIO">Extravío</option>
+                              </select>
+                            </div>
+                            <div class="field detalle">
+                              <label [for]="'baja-detalle-' + lote.id">Qué pasó</label>
+                              <input [id]="'baja-detalle-' + lote.id" [ngModel]="bajaDetalle()" (ngModelChange)="bajaDetalle.set($event)" maxlength="300" placeholder="Ej. frasco roto, caja mojada" />
+                            </div>
+                          </div>
+                          <div class="baja-pie">
+                            <small>{{ faltaParaBaja(lote) || 'Lista para registrar. Queda con tu usuario, la fecha y el motivo.' }}</small>
+                            <button class="link" type="button" (click)="dandoDeBaja.set(null)">Cancelar</button>
+                            <button class="btn danger" type="button" [disabled]="!!faltaParaBaja(lote) || guardandoBaja()" (click)="guardarBaja(lote)">{{ guardandoBaja() ? 'Guardando…' : 'Dar de baja' }}</button>
+                          </div>
                         </div>
                       </td>
                     </tr>
@@ -174,7 +180,7 @@
                   @for (l of enCajas(); track l.loteId) {
                     <tr [class.vencido]="vencido(l.caducidad)">
                       <td><strong>{{ l.clave }}</strong> <app-marca-seguridad [clave]="l.clave" /></td>
-                      <td>{{ l.medicamento }}</td>
+                      <td><span class="med" [title]="l.medicamento">{{ l.medicamento }}</span></td>
                       <td>{{ l.lote }}</td>
                       <td>
                         {{ fecha(l.caducidad) }}
