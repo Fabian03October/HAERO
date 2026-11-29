@@ -225,3 +225,5 @@
 .estado-linea.pendiente { background: #fff3e2; color: var(--color-warn-strong); }
 .estado-linea.surtido { background: var(--color-success-bg); color: var(--color-success-text); }
 
+
+.nota-elegidos { margin: 0 0 10px; color: var(--color-text-muted); font-size: 12px; }

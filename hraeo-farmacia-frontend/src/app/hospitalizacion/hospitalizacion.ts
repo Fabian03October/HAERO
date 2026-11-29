@@ -141,11 +141,16 @@ export class Hospitalizacion {
   });
   private readonly campoCodigo = viewChild<ElementRef<HTMLInputElement>>('campoCodigo');
 
+  // Paso 2: si en el paso 1 se eligieron pacientes, se surten solo esos (con opción de ver todos).
+  readonly verTodosAlSurtir = signal(false);
+  readonly soloElegidos = computed(() => this.elegidosImprimir().size > 0 && !this.verTodosAlSurtir());
+
   readonly camasCarrito = computed(() => {
     const carrito = this.carrito();
     if (!carrito) return [];
     // Los que ya egresaron van en su propio aviso; a ellos ya no se les surte.
-    const enCama = carrito.camas.filter((cama) => !cama.egresado);
+    const elegidos = this.elegidosImprimir();
+    const enCama = carrito.camas.filter((cama) => !cama.egresado && (!this.soloElegidos() || elegidos.has(cama.idIngreso)));
     if (!this.soloPendientes()) return enCama;
     return enCama
       .map((cama) => ({ ...cama, lineas: cama.lineas.filter((l) => l.estado === 'PENDIENTE' || l.estado === 'SUSPENDIDO') }))
@@ -513,6 +518,15 @@ export class Hospitalizacion {
   }
 
   private prepararSurtido(escaneo: EscaneoCarrito, candidato: CandidatoCarrito, desdeHistorial = false): void {
+    // Con pacientes elegidos en el paso 1, la caja escaneada se propone primero a ellos (y solo a ellos si alguno la necesita).
+    const elegidos = this.elegidosImprimir();
+    if (this.soloElegidos() && escaneo.candidatos.length > 1) {
+      const deElegidos = escaneo.candidatos.filter((c) => elegidos.has(c.idIngreso));
+      if (deElegidos.length) {
+        escaneo = { ...escaneo, candidatos: deElegidos };
+        if (!elegidos.has(candidato.idIngreso)) candidato = deElegidos[0];
+      }
+    }
     this.surtidoDesdeHistorial.set(desdeHistorial);
     this.porSurtir.set(escaneo);
     this.elegirCandidato(candidato);
@@ -645,6 +659,7 @@ export class Hospitalizacion {
     this.mensajeCarrito.set('');
     this.busquedaCarrito.set('');
     this.elegidosImprimir.set(new Set());
+    this.verTodosAlSurtir.set(false);
     this.paso.set(1);
     this.cargarArea(central);
   }

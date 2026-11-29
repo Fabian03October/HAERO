@@ -178,6 +178,9 @@
                       <button class="btn secondary" type="button" [disabled]="!elegidosImprimir().size" (click)="imprimirElegidos()">🖨 Imprimir elegidos ({{ elegidosImprimir().size }})</button>
                     </span>
                   </div>
+                  @if (elegidosImprimir().size) {
+                    <p class="nota-elegidos">{{ elegidosImprimir().size }} {{ elegidosImprimir().size === 1 ? 'paciente elegido' : 'pacientes elegidos' }}: en «2 · Surtir» aparecen solo ellos (ahí puedes ver a todos si lo necesitas).</p>
+                  }
                   <div class="carrito">
                     @for (cama of pacientesDelDia(); track cama.idIngreso) {
                       <div class="carrito-cama">
@@ -324,6 +327,9 @@
 
                   <div class="barra">
                     <label class="check"><input type="checkbox" [checked]="soloPendientes()" (change)="soloPendientes.set($any($event.target).checked)" /> Solo pendientes</label>
+                    @if (elegidosImprimir().size) {
+                      <label class="check"><input type="checkbox" [checked]="soloElegidos()" (change)="verTodosAlSurtir.set(!$any($event.target).checked)" /> Solo los {{ elegidosImprimir().size }} elegidos en el paso 1</label>
+                    }
                   </div>
 
                   <div class="carrito">
