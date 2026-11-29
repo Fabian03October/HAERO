@@ -24,7 +24,10 @@ public final class NombrePaciente {
      * Buscar a un paciente por su expediente (un parámetro "?"). No se acepta Cliente y ClaveECE a la vez: el mismo
      * número puede ser de dos personas distintas (73499 es Cliente de una y ClaveECE de otra).
      */
-    public static final String FILTRO_EXPEDIENTE = "(c.ClaveECE = CAST(? AS VARCHAR(50)) OR (NULLIF(LTRIM(RTRIM(c.ClaveECE)), '') IS NULL AND c.Cliente = CAST(? AS VARCHAR(50))))";
+    // El 48 % de Cte no tiene ClaveECE (casi todos registros viejos: solo 2 % de los pacientes activos). Sin ClaveECE
+    // se busca por Cliente, pero no si ese número es el expediente (ClaveECE) de otra persona: así no salen dos.
+    public static final String FILTRO_EXPEDIENTE = "(c.ClaveECE = CAST(? AS VARCHAR(50)) OR (NULLIF(LTRIM(RTRIM(c.ClaveECE)), '') IS NULL AND c.Cliente = CAST(? AS VARCHAR(50))"
+            + " AND NOT EXISTS (SELECT 1 FROM Cte x WITH (NOLOCK) WHERE x.ClaveECE = c.Cliente)))";
 
     private NombrePaciente() {
     }

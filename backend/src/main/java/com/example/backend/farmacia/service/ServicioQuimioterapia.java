@@ -498,8 +498,6 @@ public class ServicioQuimioterapia {
     /**
      * Datos de la hoja impresa "Solicitud de procedimiento" que no se copian de Intelisis (sexo, nacimiento, CURP, sesiones,
      * prioridad, portátil, procedimiento, cédula). Solo SELECT; si Intelisis no responde, la hoja sale con esos campos en blanco.
-     * shortcut: los nombres de columna de vsa_AuxTxSol y Usuario se buscan entre varios posibles; si alguno sale vacío,
-     * revisar el nombre real en Intelisis y agregarlo a la lista.
      */
     public Map<String, String> formatoImpresion(String folio) {
         int numero = numeroDeFolio(folio);
@@ -510,11 +508,18 @@ public class ServicioQuimioterapia {
             List<Map<String, Object>> sol = intelisis.queryForList("SELECT * FROM vsa_AuxTxSol WITH (NOLOCK) WHERE ID_AuxTxSol = ?", numero);
             if (sol.isEmpty()) return datos;
             Map<String, Object> s = sol.get(0);
-            poner(datos, "procedimiento", s, "Procedimiento", "ProcedimientoRealizar", "Descripcion", "Tratamiento", "Servicio");
-            poner(datos, "fechaSugerida", s, "FechaSugerida", "FechaProgramar", "FechaRequerida");
-            poner(datos, "sesiones", s, "Sesiones", "NumSesiones", "NoSesiones", "Sesion");
-            poner(datos, "prioridad", s, "Prioridad", "Urgente", "TipoPrioridad");
-            poner(datos, "portatil", s, "Portatil", "EsPortatil");
+            // Columnas reales (validadas en Intelisis el 29/11/2026): Prioridad True = urgente, EquipoPortatil 1 = portátil.
+            poner(datos, "fechaSugerida", s, "FechaRequerida", "FechaAgendada");
+            poner(datos, "prioridad", s, "Prioridad");
+            poner(datos, "portatil", s, "EquipoPortatil");
+            // Procedimiento y sesiones vienen del detalle de la solicitud (vsa_AuxTxSolD): el servicio pedido y su cantidad.
+            List<Map<String, Object>> detalle = intelisis.queryForList("SELECT TOP 1 a.Descripcion1 AS Procedimiento, d.Cantidad AS Sesiones "
+                    + "FROM vsa_AuxTxSolD d WITH (NOLOCK) LEFT JOIN Art a WITH (NOLOCK) ON a.Articulo = d.Articulo "
+                    + "WHERE d.ID_AuxTxSol = ? AND d.CancelFecha IS NULL ORDER BY d.ID_AuxTxSolD", numero);
+            if (!detalle.isEmpty()) {
+                poner(datos, "procedimiento", detalle.get(0), "Procedimiento");
+                poner(datos, "sesiones", detalle.get(0), "Sesiones");
+            }
             poner(datos, "notas", s, "Notas");
             Object expKey = buscar(s, "ExpKey");
             if (expKey != null) {
@@ -527,10 +532,12 @@ public class ServicioQuimioterapia {
             }
             Object medico = buscar(s, "MedicoAdscrito");
             if (medico != null) {
-                List<Map<String, Object>> u = intelisis.queryForList("SELECT * FROM Usuario WITH (NOLOCK) WHERE Usuario = ?", medico);
-                if (!u.isEmpty()) {
-                    poner(datos, "cedula", u.get(0), "Cedula", "CedulaProfesional", "NoCedula", "Cedula1");
-                    poner(datos, "especialidad", u.get(0), "Especialidad", "Departamento", "Puesto");
+                // La cédula y la especialidad están en Personal, ligada al usuario del médico (Usuario.Personal).
+                List<Map<String, Object>> p = intelisis.queryForList("SELECT p.vsa_CedulaProfesional AS Cedula, p.vsa_Especialidad AS Especialidad "
+                        + "FROM Usuario u WITH (NOLOCK) JOIN Personal p WITH (NOLOCK) ON p.Personal = u.Personal WHERE u.Usuario = ?", medico);
+                if (!p.isEmpty()) {
+                    poner(datos, "cedula", p.get(0), "Cedula");
+                    poner(datos, "especialidad", p.get(0), "Especialidad");
                 }
             }
         } catch (DataAccessException e) {
