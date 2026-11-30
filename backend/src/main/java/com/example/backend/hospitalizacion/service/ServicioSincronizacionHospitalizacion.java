@@ -35,7 +35,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *    enfermería) con su nombre y tipo en Espacio.
  *  - Quién está en cada cama: vsa_IngArea (Activo = 1 y sin FechaEgreso) ligado por
  *    ID_IngHosp a vsa_Ingreso.ID; el paciente es Cte.Cliente = vsa_Ingreso.ExpKey.
- *    vsa_IngHosp ya no se usa. Hay estancias "activas" cuyo ingreso ya tiene EgresoFecha o
+ *    vsa_IngHosp ya no se usa. Un EgresoFecha ANTERIOR a la entrada a la cama no cuenta (pasa: Intelisis marca
+ *    egreso y el paciente sigue internado en otra cama, 2026-11-30). Hay estancias "activas" cuyo ingreso ya tiene EgresoFecha o
  *    está cancelado: no se cuentan.
  *  - Medicamentos: vsa_IndMedicaMedicamento (Activo, SuspendeFecha) de las vsa_IndMedica del
  *    ingreso. No se leen diagnósticos ni indicaciones generales.
@@ -58,7 +59,8 @@ public class ServicioSincronizacionHospitalizacion {
     private static final String INTERNADOS = """
             FROM vsa_IngArea a WITH (NOLOCK)
             JOIN vsa_Ingreso i WITH (NOLOCK) ON i.ID = a.ID_IngHosp
-            WHERE a.Activo = 1 AND a.FechaEgreso IS NULL AND i.EgresoFecha IS NULL AND i.FechaCancelado IS NULL
+            WHERE a.Activo = 1 AND a.FechaEgreso IS NULL AND i.FechaCancelado IS NULL
+              AND (i.EgresoFecha IS NULL OR i.EgresoFecha < a.FechaIngreso)
             """;
 
     private final ConexionIntelisis conexion;

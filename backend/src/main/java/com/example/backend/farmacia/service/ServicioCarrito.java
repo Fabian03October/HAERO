@@ -53,8 +53,8 @@ import java.util.stream.Collectors;
 
 /**
  * Carrito del día de Hospitalización (reglas acordadas con Farmacia):
- *  - Se surte solo lo NUEVO: lo indicado desde las 12 de la noche de hoy; lo que el paciente ya
- *    venía tomando no vuelve a salir.
+ *  - Hoy se surte TODO lo activo (la dosis del día), aunque se haya indicado otro día (cambio del
+ *    2026-11-30: antes solo lo nuevo). En el historial, los días anteriores siguen con la regla de solo lo nuevo.
  *  - Más lo pendiente de ayer: lo indicado ayer que no se surtió (por ejemplo, lo de después de la
  *    1:00 p.m.).
  *  - Lo indicado hoy después de la hora de corte (1:00 p.m.) sale aparte: se surte si urge; si no,
@@ -204,6 +204,7 @@ public class ServicioCarrito {
         LocalDateTime inicioDia = dia.atStartOfDay();
         LocalDateTime corte = dia.atTime(horaCorte);
         LocalDateTime inicioAyer = inicioDia.minusDays(1);
+        boolean esHoy = dia.equals(LocalDate.now());
 
         // Indicaciones activas; por clave, la más reciente (la que manda).
         Map<String, Indicado> activos = new LinkedHashMap<>();
@@ -243,8 +244,9 @@ public class ServicioCarrito {
             boolean despues = deHoy && !indicado.isBefore(corte);
             boolean deAyer = indicado != null && !indicado.isBefore(inicioAyer) && indicado.isBefore(inicioDia)
                     && entregadasAyer.getOrDefault(llave, 0) == 0;
-            // Solo lo nuevo: lo de días anteriores ya se surtió (salvo que hoy se haya surtido algo).
-            if (!deHoy && !deAyer && entregado == 0) {
+            // Hoy se surte todo lo activo, aunque se haya indicado otro día (la dosis de cada día).
+            // Días anteriores (historial): solo lo nuevo de ese día, como se surtía antes.
+            if (!esHoy && !deHoy && !deAyer && entregado == 0) {
                 return;
             }
             boolean conClave = m.clave() != null;
