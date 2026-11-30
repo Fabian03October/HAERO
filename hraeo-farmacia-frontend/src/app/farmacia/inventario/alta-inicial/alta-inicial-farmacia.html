@@ -99,7 +99,7 @@
                       </td>
                       <td>{{ r.contadoPor ?? '— falta' }}</td>
                       <td class="acciones-renglon">
-                        @if (!r.guardadoEn) {
+                        @if (!r.guardadoEn && estado()?.puedeEditar) {
                           <button class="btn-quitar" type="button" (click)="abrirCorregir(r)">Corregir</button>
                           <button class="btn-quitar" type="button" (click)="abrirMover(r)">Mover</button>
                           <button class="btn-quitar" type="button" (click)="quitar(r)">Quitar</button>
@@ -137,7 +137,9 @@
               </div>
             }
 
-            @if (!confirmando()) {
+            @if (!estado()?.puedeEditar) {
+              <p class="nota">Solo los responsables del inventario inicial pueden corregir y guardar.</p>
+            } @else if (!confirmando()) {
               @if (!enAlmacen) {
                 <!-- Farmacia empieza a surtir con lo ya contado; lo que falta se sigue escaneando. -->
                 <div class="centro">
@@ -170,7 +172,7 @@
             <div class="estante-cabeza">
               <button class="link volver" type="button" (click)="volver()">← Estantes</button>
               <h2>{{ estante() ? 'Estante ' + estante() : 'Sin estante' }}</h2>
-              <button class="link" type="button" (click)="abrirRenombrar()">{{ estante() ? 'Cambiar nombre' : 'Ponerle estante' }}</button>
+              <button class="link" type="button" [hidden]="!estado()?.puedeEditar" (click)="abrirRenombrar()">{{ estante() ? 'Cambiar nombre' : 'Ponerle estante' }}</button>
               <span class="contador-estante">{{ contadosEstante() }} de {{ renglonesDelEstante().length }} contados</span>
             </div>
 
@@ -418,7 +420,7 @@
                         }
                       </td>
                       <td class="acciones-renglon">
-                        @if (!r.guardadoEn) {
+                        @if (!r.guardadoEn && estado()?.puedeEditar) {
                           <button class="btn-quitar" type="button" (click)="abrirMover(r)">Mover</button>
                           <button class="btn-quitar" type="button" (click)="quitar(r)">Quitar</button>
                         }

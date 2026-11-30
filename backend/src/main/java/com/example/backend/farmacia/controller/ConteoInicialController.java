@@ -80,8 +80,8 @@ public class ConteoInicialController {
     }
 
     @DeleteMapping("/renglones/{id}")
-    public ResponseEntity<Void> quitar(@PathVariable long id, HttpServletRequest request) {
-        servicio.quitar(area(request), id);
+    public ResponseEntity<Void> quitar(@PathVariable long id, HttpServletRequest request, Authentication authentication) {
+        servicio.quitar(area(request), id, authentication.getName());
         return ResponseEntity.noContent().build();
     }
 

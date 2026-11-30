@@ -64,6 +64,8 @@ export interface EstadoConteo {
   totalRenglones: number;
   sinCantidad: number;
   renglones: RenglonConteo[];
+  // Corregir, mover, quitar y guardar: solo los responsables (farmacia.conteo.editores).
+  puedeEditar: boolean;
 }
 
 // Caja escaneada. La clave solo se manda cuando el backend dijo que el código es nuevo (404).

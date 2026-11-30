@@ -57,11 +57,16 @@ public class ServicioConteoInicial {
     private final ServicioRecepcion recepcion;
     private final ServicioRegistrosIntelisis registrosIntelisis;
     private final ServicioInventarioFarmacia farmacia;
+    // Usuarios que pueden corregir, mover, quitar y guardar el conteo (farmacia.conteo.editores=a,b). Vacío = todos.
+    private final java.util.Set<String> editores;
 
     public ServicioConteoInicial(JdbcTemplate haero, ConteoInicialRepository cierres, ConteoInicialRenglonRepository renglones,
                                  LoteFarmaciaRepository lotesFarmacia, LoteRepository lotesAlmacen, EntityManager em,
                                  ServicioRecepcion recepcion, ServicioRegistrosIntelisis registrosIntelisis,
-                                 ServicioInventarioFarmacia farmacia) {
+                                 ServicioInventarioFarmacia farmacia,
+                                 @org.springframework.beans.factory.annotation.Value("${farmacia.conteo.editores:}") String editores) {
+        this.editores = java.util.Arrays.stream(editores.split(",")).map(String::trim).filter(e -> !e.isEmpty())
+                .map(e -> e.toLowerCase(Locale.ROOT)).collect(java.util.stream.Collectors.toSet());
         this.haero = haero;
         this.cierres = cierres;
         this.renglones = renglones;
@@ -80,7 +85,7 @@ public class ServicioConteoInicial {
     }
 
     public record Estado(String area, boolean cerrado, LocalDateTime cerradoEn, String cerradoPor, int totalRenglones,
-                         int sinCantidad, List<Renglon> renglones) {
+                         int sinCantidad, List<Renglon> renglones, boolean puedeEditar) {
     }
 
     /** Lo que se escanea: el código, el lote y el anaquel. La clave solo si el código es nuevo. */
@@ -121,7 +126,20 @@ public class ServicioConteoInicial {
                 .map(ServicioConteoInicial::renglon).toList();
         int sinCantidad = (int) lista.stream().filter(r -> r.cantidad() == null && r.guardadoEn() == null).count();
         return new Estado(area, cierre != null, cierre == null ? null : cierre.getCerradoEn(),
-                cierre == null ? null : cierre.getCerradoPor().getNombreCompleto(), lista.size(), sinCantidad, lista);
+                cierre == null ? null : cierre.getCerradoPor().getNombreCompleto(), lista.size(), sinCantidad, lista,
+                puedeEditar(org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication() == null ? null
+                        : org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication().getName()));
+    }
+
+    public boolean puedeEditar(String nombreUsuario) {
+        return editores.isEmpty() || (nombreUsuario != null && editores.contains(nombreUsuario.toLowerCase(Locale.ROOT)));
+    }
+
+    /** Escanear y escribir piezas lo hace todo el personal; corregir, mover, quitar y guardar solo los editores. */
+    private void exigirEditor(String nombreUsuario) {
+        if (!puedeEditar(nombreUsuario)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Solo los responsables del inventario inicial pueden corregir, mover, quitar o guardar");
+        }
     }
 
     /** Ya no se puede contar ni dar de alta inicial cuando el área guardó su inventario inicial. */
@@ -219,6 +237,7 @@ public class ServicioConteoInicial {
     @Transactional
     public Renglon mover(String area, long id, String ubicacionNueva, String nombreUsuario) {
         exigirAbierto(area);
+        exigirEditor(nombreUsuario);
         String destino = ServicioInventarioFarmacia.texto(ubicacionNueva);
         if (destino == null) {
             throw malo("Indica el anaquel o la ubicación");
@@ -254,6 +273,7 @@ public class ServicioConteoInicial {
     @Transactional
     public Estado renombrarEstante(String area, String actual, String nuevo, String nombreUsuario) {
         exigirAbierto(area);
+        exigirEditor(nombreUsuario);
         String de = ServicioInventarioFarmacia.texto(actual);
         List<Long> ids = renglones.idsDelEstante(area, de);
         if (ids.isEmpty()) {
@@ -277,6 +297,7 @@ public class ServicioConteoInicial {
     @Transactional
     public Renglon corregir(String area, long id, Correccion correccion, String nombreUsuario) {
         exigirAbierto(area);
+        exigirEditor(nombreUsuario);
         ConteoInicialRenglon renglon = pendiente(area, id);
         String claveNueva = ServicioInventarioFarmacia.texto(correccion.clave());
         Medicamento medicamento = claveNueva == null ? renglon.getMedicamento() : farmacia.medicamento(claveNueva);
@@ -342,8 +363,9 @@ public class ServicioConteoInicial {
     }
 
     @Transactional
-    public void quitar(String area, long id) {
+    public void quitar(String area, long id, String nombreUsuario) {
         exigirAbierto(area);
+        exigirEditor(nombreUsuario);
         renglones.delete(pendiente(area, id));
     }
 
@@ -365,6 +387,7 @@ public class ServicioConteoInicial {
     @Transactional
     public Estado cerrar(String area, String nombreUsuario) {
         exigirAbierto(area);
+        exigirEditor(nombreUsuario);
         List<Renglon> todos = estado(area).renglones();
         if (todos.isEmpty()) {
             throw malo("El conteo no tiene renglones");
@@ -397,6 +420,7 @@ public class ServicioConteoInicial {
     @Transactional
     public Estado guardarContado(String area, String nombreUsuario) {
         exigirAbierto(area);
+        exigirEditor(nombreUsuario);
         if (!FARMACIA.equals(area)) {
             throw malo("Solo Farmacia guarda su inventario inicial por partes");
         }

@@ -36,7 +36,7 @@ class ServicioConteoInicialGuardadoParcialTest {
     @Mock private ServicioInventarioFarmacia farmacia;
 
     private ServicioConteoInicial servicio() {
-        return new ServicioConteoInicial(null, cierres, renglones, lotesFarmacia, null, null, null, null, farmacia);
+        return new ServicioConteoInicial(null, cierres, renglones, lotesFarmacia, null, null, null, null, farmacia, "Fabian, rubi");
     }
 
     private static ConteoInicialRenglon renglon(long id, String lote, Integer cantidad, LocalDateTime guardadoEn, Usuario usuario) {
@@ -72,9 +72,9 @@ class ServicioConteoInicialGuardadoParcialTest {
         when(renglones.findById(2L)).thenReturn(Optional.of(contado));
         when(renglones.findByIdAndArea(1L, ServicioConteoInicial.FARMACIA)).thenReturn(Optional.of(yaGuardado));
         when(lotesFarmacia.findByMedicamentoClaveAndNumeroLoteIgnoreCase(anyString(), anyString())).thenReturn(Optional.empty());
-        when(farmacia.usuario("farmacia")).thenReturn(usuario);
+        when(farmacia.usuario("fabian")).thenReturn(usuario);
 
-        ServicioConteoInicial.Estado estado = servicio().guardarContado(ServicioConteoInicial.FARMACIA, "farmacia");
+        ServicioConteoInicial.Estado estado = servicio().guardarContado(ServicioConteoInicial.FARMACIA, "fabian");
 
         ArgumentCaptor<AltaInicialRequest> alta = ArgumentCaptor.forClass(AltaInicialRequest.class);
         verify(farmacia).altaInicial(alta.capture(), any());
@@ -89,5 +89,9 @@ class ServicioConteoInicialGuardadoParcialTest {
         assertThat(estado.sinCantidad()).isEqualTo(1);
         assertThatThrownBy(() -> servicio().capturarCantidad(ServicioConteoInicial.FARMACIA, 1, 3, "farmacia"))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("ya se guardó en Existencias");
+        // Escanear y contar, todos; corregir, quitar y guardar, solo los responsables.
+        assertThatThrownBy(() -> servicio().quitar(ServicioConteoInicial.FARMACIA, 3, "farmacia"))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Solo los responsables");
+        assertThat(servicio().puedeEditar("RUBI")).isTrue();
     }
 }
