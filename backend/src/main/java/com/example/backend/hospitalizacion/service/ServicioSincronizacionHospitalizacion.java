@@ -417,6 +417,23 @@ public class ServicioSincronizacionHospitalizacion {
                 }
             }
         }
+        // Intelisis también suspende poniendo Activo = 0 sin SuspendeFecha (pasa con las indicaciones que se repiten cada día):
+        // esas ya no salen en la consulta y aquí se quedaban activas para siempre. Se suspenden las que dejaron de venir.
+        List<Object[]> desaparecidos = new ArrayList<>();
+        haero.query("SELECT id, id_ingreso, clave, medicamento FROM hosp_medicamento WHERE activo = 1", rs -> {
+            if (!nuevos.containsKey(rs.getInt(1)) && camaDelIngreso.containsKey(rs.getInt(2))) {
+                desaparecidos.add(new Object[]{rs.getInt(1), rs.getInt(2), rs.getString(3), rs.getString(4)});
+            }
+        });
+        for (Object[] d : desaparecidos) {
+            haero.update("UPDATE hosp_medicamento SET activo = 0, suspendido_en = ?, actualizado_en = ? WHERE id = ?",
+                    Timestamp.valueOf(ahora), Timestamp.valueOf(ahora), d[0]);
+            int idIngreso = (Integer) d[1];
+            if (!primeraVez && internadosAntes.contains(idIngreso)) {
+                eventos += evento(ahora, MEDICAMENTO_SUSPENDIDO, idIngreso, camaDelIngreso.get(idIngreso), central,
+                        "Se suspendió " + (d[3] != null ? d[3] : d[2]), null, (String) d[2]);
+            }
+        }
         return eventos;
     }
 
