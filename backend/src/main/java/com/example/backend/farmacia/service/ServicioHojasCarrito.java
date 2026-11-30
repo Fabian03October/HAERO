@@ -97,9 +97,10 @@ public class ServicioHojasCarrito {
     /**
      * Una hoja por paciente del área; con "ingresos" solo los elegidos. Solo lleva las indicaciones
      * de medicamento del día (lo que entra al carrito de hoy: lo nuevo y lo pendiente de ayer), y
-     * nunca sale un paciente sin ellas.
+     * nunca sale un paciente sin ellas. {@code desdeIngreso}: todas las indicaciones de la estancia (activas y
+     * suspendidas, de la más nueva a la más vieja) de los pacientes elegidos, tengan o no algo del día.
      */
-    public List<HojaIndicacionesResponse> indicaciones(String central, Collection<Integer> ingresos, LocalDate dia) {
+    public List<HojaIndicacionesResponse> indicaciones(String central, Collection<Integer> ingresos, LocalDate dia, boolean desdeIngreso) {
         // Un día anterior (de los 7 del historial de la cama) para volver a imprimir su indicación.
         LocalDate hoy = dia != null ? dia : LocalDate.now();
         if (hoy.isAfter(LocalDate.now()) || hoy.isBefore(LocalDate.now().minusDays(ServicioCarrito.DIAS_HISTORIAL - 1))) {
@@ -107,14 +108,14 @@ public class ServicioHojasCarrito {
         }
         List<ServicioCarrito.Internado> internados = carrito.internados(central).stream()
                 .filter(i -> ingresos == null || ingresos.isEmpty() || ingresos.contains(i.idIngreso()))
-                .filter(i -> carrito.lineas(i.idIngreso(), hoy).stream().anyMatch(l -> !"SUSPENDIDO".equals(l.getEstado())))
+                .filter(i -> desdeIngreso || carrito.lineas(i.idIngreso(), hoy).stream().anyMatch(l -> !"SUSPENDIDO".equals(l.getEstado())))
                 .toList();
         if (internados.isEmpty()) {
             return List.of();
         }
         // Hoy: todos los medicamentos activos, como la hoja de Intelisis (el filtro de arriba solo decide qué pacientes salen).
         // Un día anterior: solo lo que entró al carrito ese día (lo activo de hoy ya no es lo de entonces).
-        boolean soloDelDia = hoy.isBefore(LocalDate.now());
+        boolean soloDelDia = !desdeIngreso && hoy.isBefore(LocalDate.now());
         DeIntelisis intelisis = leerDeIntelisis(internados);
         LocalDateTime ahora = LocalDateTime.now();
         List<HojaIndicacionesResponse> hojas = new ArrayList<>();
@@ -129,8 +130,8 @@ public class ServicioHojasCarrito {
             Set<String> yaEnHoja = new HashSet<>();
             haero.query("""
                     SELECT clave, medicamento, dosis, unidad, via, cada, cada_unidad, dosis_24h, unidosis, inicia, indicado_en, nota,
-                           externo, folio, infusion, numero_horas
-                    FROM hosp_medicamento WHERE id_ingreso = ? AND activo = 1 ORDER BY indicado_en DESC, id DESC
+                           externo, folio, infusion, numero_horas, activo
+                    FROM hosp_medicamento WHERE id_ingreso = ? AND (activo = 1 OR ? = 1) ORDER BY indicado_en DESC, id DESC
                     """, rs -> {
                 String llave = rs.getString(1) != null ? rs.getString(1) : "SIN-CLAVE:" + rs.getString(2);
                 Timestamp indicado = rs.getTimestamp(11);
@@ -138,7 +139,7 @@ public class ServicioHojasCarrito {
                     return;
                 }
                 // Por clave, la indicación más reciente (la que manda; vienen de la más nueva a la más vieja).
-                if (!yaEnHoja.add(llave)) {
+                if (!desdeIngreso && !yaEnHoja.add(llave)) {
                     return;
                 }
                 boolean infusion = rs.getBoolean(15);
@@ -164,12 +165,13 @@ public class ServicioHojasCarrito {
                     if (!rs.wasNull()) texto.append(' ').append(dosis24).append(" Dosis para 24 horas;");
                 }
                 if (inicia != null) texto.append("  Inicia: ").append(inicia.toLocalDateTime().format(INICIA));
+                if (!rs.getBoolean(17)) texto.append("  · SUSPENDIDA");
                 int folio = rs.getInt(14);
                 Integer folioONull = rs.wasNull() ? null : folio;
                 MedicamentoHojaResponse m = new MedicamentoHojaResponse(rs.getString(1), rs.getString(2), texto.toString().strip(),
                         rs.getString(12), rs.getBoolean(13), folioONull);
                 (infusion ? porInfusion : porHorario).add(m);
-            }, internado.idIngreso());
+            }, internado.idIngreso(), desdeIngreso ? 1 : 0);
 
             Map<String, Object> paciente = intelisis.pacientes.getOrDefault(internado.expediente(), Map.of());
             Map<String, Object> nota = intelisis.ultimaIndicacion.getOrDefault(internado.idIngreso(), Map.of());

@@ -66,8 +66,9 @@ public class CarritoController {
     @GetMapping("/indicaciones")
     public ResponseEntity<List<HojaIndicacionesResponse>> indicaciones(@RequestParam String central,
                                                                        @RequestParam(required = false) List<Integer> ingresos,
-                                                                       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dia) {
-        return ResponseEntity.ok(hojas.indicaciones(central, ingresos, dia));
+                                                                       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dia,
+                                                                       @RequestParam(defaultValue = "false") boolean desdeIngreso) {
+        return ResponseEntity.ok(hojas.indicaciones(central, ingresos, dia, desdeIngreso));
     }
 
     // Termina el carrito (del día o de urgencia): regresa la baja por volumen para capturar en Intelisis.

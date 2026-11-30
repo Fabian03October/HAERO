@@ -20,6 +20,8 @@ export class ImprimirIndicaciones {
   readonly elegir: boolean;
   // Reimpresión de un día anterior: solo lo de ese día. Hoy: todo lo activo.
   readonly diaAnterior: boolean;
+  // Todas las indicaciones de la estancia (activas y suspendidas).
+  readonly desdeIngreso: boolean;
   readonly fuera = signal<Set<string>>(new Set());
 
   constructor() {
@@ -29,7 +31,8 @@ export class ImprimirIndicaciones {
     const hoyIso = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
     this.diaAnterior = !!parametros.get('dia') && parametros.get('dia')! < hoyIso;
     const ingresos = (parametros.get('ingresos') ?? '').split(',').filter(Boolean).map(Number);
-    this.api.indicaciones(parametros.get('central') ?? '', ingresos, parametros.get('dia') ?? undefined).subscribe({
+    this.desdeIngreso = parametros.get('desdeIngreso') === '1';
+    this.api.indicaciones(parametros.get('central') ?? '', ingresos, parametros.get('dia') ?? undefined, this.desdeIngreso).subscribe({
       next: (hojas) => {
         this.hojas.set(hojas);
         this.cargando.set(false);

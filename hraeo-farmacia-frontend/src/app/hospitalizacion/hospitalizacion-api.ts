@@ -326,8 +326,9 @@ export class HospitalizacionApi {
     return this.http.get<HojaBaja[]>(`${API_BASE_URL}/farmacia/carrito/bajas-volumen`, { ...this.cabeceras(), params });
   }
 
-  indicaciones(central: string, ingresos?: number[], dia?: string): Observable<HojaIndicaciones[]> {
+  indicaciones(central: string, ingresos?: number[], dia?: string, desdeIngreso = false): Observable<HojaIndicaciones[]> {
     const params: Record<string, string> = { central };
+    if (desdeIngreso) params['desdeIngreso'] = 'true';
     if (ingresos?.length) params['ingresos'] = ingresos.join(',');
     if (dia) params['dia'] = dia;
     return this.http.get<HojaIndicaciones[]>(`${API_BASE_URL}/farmacia/carrito/indicaciones`, { ...this.cabeceras(), params });

@@ -163,7 +163,12 @@
                     }
 
                     <!-- 3) Todo lo que se le ha indicado desde que ingresó, separado por fecha de indicación -->
-                    <h3 class="subtitulo-historial">Todas sus indicaciones desde que ingresó</h3>
+                    <div class="historial-dia-cabecera">
+                      <h3 class="subtitulo-historial">Todas sus indicaciones desde que ingresó</h3>
+                      @if (indicacionesPorDia().length) {
+                        <button class="link" type="button" (click)="imprimirIndicaciones([h.idIngreso], undefined, false, true)">🖨 Imprimir desde que ingresó</button>
+                      }
+                    </div>
                     @for (g of indicacionesPorDia(); track g.dia) {
                       <div class="historial-dia">
                         <div class="historial-dia-cabecera">
