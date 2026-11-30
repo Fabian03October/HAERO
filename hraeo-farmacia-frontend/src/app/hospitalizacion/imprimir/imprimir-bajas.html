@@ -27,7 +27,7 @@
 
     <div class="referencia">
       @if (h.paciente) {
-        <div><b>Referencia:</b> {{ h.paciente }}</div>
+        <div><b>Paciente:</b> {{ h.paciente }}</div>
         <div><b>Concepto:</b> {{ h.cama ? 'Cama ' + h.cama + ' · ' : '' }}{{ nombreArea(h.area) }} · Exp. {{ h.expediente }}</div>
       } @else {
         <div><b>Referencia:</b> {{ nombreArea(h.area) }}</div>

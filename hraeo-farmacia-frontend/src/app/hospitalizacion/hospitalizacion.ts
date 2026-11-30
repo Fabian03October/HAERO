@@ -367,7 +367,7 @@ export class Hospitalizacion {
   }
 
   // Hojas por paciente (ingreso opcional) o bajas por volumen (volumen = true, folio opcional), del día elegido.
-  abrirBajas(opciones: { ingreso?: number | null; volumen?: boolean; folio?: number; dia?: string }): void {
+  abrirBajas(opciones: { ingreso?: number | null; volumen?: boolean; folio?: number; dia?: string; pacientes?: boolean }): void {
     const url = this.router.serializeUrl(this.router.createUrlTree(['/farmacia/hospitalizacion/imprimir/bajas'], {
       queryParams: {
         central: this.area(),
@@ -375,6 +375,7 @@ export class Hospitalizacion {
         ingreso: opciones.ingreso ?? null,
         volumen: opciones.volumen ? 1 : null,
         folio: opciones.folio ?? null,
+        pacientes: opciones.pacientes ? 1 : null,
       },
     }));
     window.open(url, '_blank');
@@ -635,7 +636,7 @@ export class Hospitalizacion {
         this.avisarCarrito(urgencia
           ? `Urgencia sumada a la baja del día ${baja.observaciones}: ahora ${baja.totalPiezas} pzs. Si ya la capturaste en Intelisis, agrega solo lo surtido de urgencia.`
           : `Carrito terminado: baja por volumen ${baja.observaciones} (${baja.totalPiezas} pzs). Captúrala en Intelisis con ese folio en Observaciones.`, 'info');
-        this.abrirBajas({ volumen: true, folio: bajas[0].folio });
+        this.abrirBajas({ volumen: true, folio: bajas[0].folio, pacientes: true });
       },
       error: (error) => {
         this.terminando.set(false);

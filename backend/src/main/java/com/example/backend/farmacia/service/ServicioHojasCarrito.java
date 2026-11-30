@@ -574,7 +574,10 @@ public class ServicioHojasCarrito {
             int folio = ((Number) h.get("folio")).intValue();
             respuesta.add(new HojaBajaResponse(folio, diaHoja, ((Timestamp) h.get("fecha")).toLocalDateTime(), (String) h.get("paciente_nombre"),
                     (String) h.get("paciente_expediente"), (String) h.get("espacio"), (String) h.get("central"),
-                    prefijoFolio + String.format("%06d", folio) + " " + diaHoja.format(OBSERVACIONES), partidas, piezas,
+                    // Observaciones (lo que se escribe en Intelisis): folio, día y el paciente con su expediente.
+                    prefijoFolio + String.format("%06d", folio) + " " + diaHoja.format(OBSERVACIONES)
+                            + (h.get("paciente_nombre") != null ? " · " + h.get("paciente_nombre")
+                            + (h.get("paciente_expediente") != null ? " · Exp. " + h.get("paciente_expediente") : "") : ""), partidas, piezas,
                     precios.isEmpty() ? null : total, (String) h.get("nombre_completo"), !precios.isEmpty(),
                     // La receta del carrito es "HOSP-AAAAMMDD-ingreso".
                     h.get("receta_folio") instanceof String f && f.startsWith(ServicioCarrito.PREFIJO_FOLIO)

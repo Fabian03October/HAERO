@@ -1,5 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
+import { forkJoin, map } from 'rxjs';
 import { mensajeDeError } from '../../almacen/almacen-api';
 import { HojaBaja, HospitalizacionApi } from '../hospitalizacion-api';
 
@@ -27,11 +28,16 @@ export class ImprimirBajas {
     const ingreso = parametros.get('ingreso');
     const folio = parametros.get('folio');
     const entrega = parametros.get('entrega');
+    const volumen = this.api.bajasVolumen(central, dia, folio ? Number(folio) : undefined);
+    const porPaciente = this.api.hojasBaja(central, dia, ingreso ? Number(ingreso) : undefined);
     const hojas = entrega
       ? this.api.hojaBajaEntrega(Number(entrega))
+      : parametros.get('volumen') && parametros.get('pacientes')
+      // Al terminar el carrito: la baja por volumen y, detrás, la hoja de cada paciente con su nombre.
+      ? forkJoin([volumen, porPaciente]).pipe(map(([v, p]) => [...v, ...p]))
       : parametros.get('volumen')
-      ? this.api.bajasVolumen(central, dia, folio ? Number(folio) : undefined)
-      : this.api.hojasBaja(central, dia, ingreso ? Number(ingreso) : undefined);
+      ? volumen
+      : porPaciente;
     hojas.subscribe({
       next: (hojas) => {
         this.hojas.set(hojas);
@@ -49,10 +55,12 @@ export class ImprimirBajas {
     window.print();
   }
 
-  // Quimioterapia y Quirófano usan estas mismas hojas (central = QUIMIO o QUIROFANO).
+  // Quimioterapia y Quirófano usan estas mismas hojas (central = QUIMIO o QUIROFANO); la hoja de un surtido trae el área.
   nombreArea(area: string): string {
-    if (area === 'QUIMIO') return 'Quimioterapia';
+    if (area === 'QUIMIO' || area === 'QUIMIOTERAPIA') return 'Quimioterapia';
     if (area === 'QUIROFANO') return 'Quirófano';
+    if (area === 'VENTANILLA') return 'Ventanilla';
+    if (area === 'HOSPITALIZACION') return 'Hospitalización';
     return `Hospitalización ${area}`;
   }
 
