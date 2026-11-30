@@ -16,6 +16,8 @@ export const FARMACIA_MENU: ItemMenu[] = [
       { etiqueta: 'Entrega con receta', routerLink: '/farmacia/dispensacion/nueva' },
       { etiqueta: 'Recetas parciales', routerLink: '/farmacia/dispensacion/recetas' },
       { etiqueta: 'Devoluciones', routerLink: '/farmacia/dispensacion/devoluciones' },
+      // La misma pantalla que "Baja en Intelisis": lo de ventanilla del día, para imprimir y capturar su baja.
+      { etiqueta: 'Imprimir baja del día', routerLink: '/farmacia/dispensacion/baja-del-dia' },
     ],
   },
   {

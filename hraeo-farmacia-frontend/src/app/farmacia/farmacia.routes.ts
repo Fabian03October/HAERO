@@ -41,6 +41,7 @@ export const FARMACIA_ROUTES: Routes = [
   },
   { path: 'inventario/bajas', component: BajasFarmacia, ...SOLO_FARMACIA },
   { path: 'baja-intelisis', component: BajaIntelisis, ...SOLO_FARMACIA },
+  { path: 'dispensacion/baja-del-dia', component: BajaIntelisis, ...SOLO_FARMACIA },
   { path: 'trazabilidad', component: Trazabilidad, ...SOLO_FARMACIA },
   { path: 'hospitalizacion', component: Hospitalizacion, ...SOLO_FARMACIA },
   { path: 'quirofano/cajas', component: OperacionCaja, ...SOLO_FARMACIA },
