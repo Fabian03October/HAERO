@@ -55,6 +55,7 @@ interface DevolucionRegistrada {
 // Farmacia · Devoluciones (HU34). La entrega se busca por su folio, el de la receta, el
 // expediente o el lote; lo devuelto en buen estado regresa al mismo lote y lo dañado queda
 // como merma (HU35).
+import { abrirHojaBaja } from '../../hojas-baja/abrir-hoja-baja';
 @Component({
   selector: 'app-devoluciones',
   imports: [MarcaSeguridad, FormsModule, Topbar, Sidebar],
@@ -160,7 +161,7 @@ export class Devoluciones {
 
   // Reimprimir la hoja de baja de una entrega de Ventanilla (ya con lo devuelto restado).
   imprimirHojaBaja(entrega: number): void {
-    window.open(`/farmacia/hospitalizacion/imprimir/bajas?entrega=${entrega}`, '_blank');
+    abrirHojaBaja({ id: entrega });
   }
 
   elegirEntrega(entrega: EntregaApi): void {

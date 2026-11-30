@@ -1,0 +1,75 @@
+import { Component, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { ROL_ETIQUETA, Session } from '../../auth/session';
+import { Topbar } from '../../shared/topbar/topbar';
+import { Sidebar } from '../../shared/sidebar/sidebar';
+import { Paginacion, Paginador } from '../../shared/paginador/paginador';
+import { mensajeDeError } from '../../almacen/almacen-api';
+import { FARMACIA_MENU } from '../farmacia-nav';
+import { FarmaciaApi, SurtidoHistorial } from '../farmacia-api';
+import { abrirHojaBaja } from './abrir-hoja-baja';
+
+// Historial de surtidos de todas las áreas: cada uno con su hoja de baja para reimprimir.
+@Component({
+  selector: 'app-hojas-baja',
+  imports: [FormsModule, Topbar, Sidebar, Paginador],
+  templateUrl: './hojas-baja.html',
+  styleUrls: ['../panel-farmacia/panel-farmacia.css', '../farmacia-comun.css'],
+})
+export class HojasBaja {
+  protected readonly session = inject(Session);
+  protected readonly rolEtiqueta = ROL_ETIQUETA;
+  readonly items = FARMACIA_MENU;
+  private readonly api = inject(FarmaciaApi);
+
+  readonly areas = [
+    { valor: '', etiqueta: 'Todas' },
+    { valor: 'VENTANILLA', etiqueta: 'Ventanilla' },
+    { valor: 'HOSPITALIZACION', etiqueta: 'Hospitalización' },
+    { valor: 'QUIMIOTERAPIA', etiqueta: 'Quimioterapia' },
+    { valor: 'QUIROFANO', etiqueta: 'Quirófano' },
+  ];
+  readonly etiquetaArea: Record<string, string> = Object.fromEntries(this.areas.map((a) => [a.valor, a.etiqueta]));
+
+  desde = this.hoy();
+  hasta = this.hoy();
+  area = '';
+  buscar = '';
+  readonly surtidos = signal<SurtidoHistorial[]>([]);
+  readonly cargando = signal(false);
+  readonly error = signal('');
+  readonly pag = new Paginacion(() => this.surtidos());
+
+  constructor() {
+    this.cargar();
+  }
+
+  cargar(): void {
+    if (this.hasta < this.desde) this.hasta = this.desde;
+    this.cargando.set(true);
+    this.error.set('');
+    this.api.historialSurtidos(this.desde, this.hasta, this.area, this.buscar).subscribe({
+      next: (lista) => {
+        this.surtidos.set(lista);
+        this.cargando.set(false);
+      },
+      error: (e) => {
+        this.cargando.set(false);
+        this.error.set(mensajeDeError(e, 'No se pudo cargar el historial.'));
+      },
+    });
+  }
+
+  imprimir(s: SurtidoHistorial): void {
+    abrirHojaBaja(s);
+  }
+
+  fechaHora(valor: string): string {
+    return new Date(valor).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' });
+  }
+
+  private hoy(): string {
+    const ahora = new Date();
+    return `${ahora.getFullYear()}-${String(ahora.getMonth() + 1).padStart(2, '0')}-${String(ahora.getDate()).padStart(2, '0')}`;
+  }
+}

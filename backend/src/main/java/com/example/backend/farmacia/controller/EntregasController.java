@@ -66,7 +66,16 @@ public class EntregasController {
         return ResponseEntity.status(HttpStatus.CREATED).body(servicioEntregas.registrar(request, authentication.getName()));
     }
 
-    /** Hoja de baja de una entrega de Ventanilla (mismo formato que la del carrito), para imprimirla. */
+    /** Historial de surtidos de todas las áreas (por defecto, hoy) para reimprimir hojas de baja. */
+    @GetMapping("/entregas/historial")
+    public ResponseEntity<List<com.example.backend.farmacia.service.ServicioHojasCarrito.SurtidoHistorial>> historial(
+            @RequestParam(required = false) java.time.LocalDate desde, @RequestParam(required = false) java.time.LocalDate hasta,
+            @RequestParam(required = false) String area, @RequestParam(required = false) String buscar) {
+        java.time.LocalDate hoy = java.time.LocalDate.now();
+        return ResponseEntity.ok(hojas.historial(desde != null ? desde : hoy, hasta != null ? hasta : (desde != null ? desde : hoy), area, buscar));
+    }
+
+    /** Hoja de baja de un surtido (mismo formato que la del carrito), para imprimirla. */
     @GetMapping("/entregas/{id}/hoja-baja")
     public ResponseEntity<List<com.example.backend.farmacia.dto.HojaBajaResponse>> hojaBaja(@PathVariable long id) {
         return ResponseEntity.ok(hojas.hojaDeEntrega(id));

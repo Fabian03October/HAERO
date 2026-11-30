@@ -897,7 +897,12 @@
                       </td>
                       <td>{{ q.surtio }}@if (q.verifico) { <small class="sub">verificó {{ q.verifico }}</small> }</td>
                       <td>{{ q.folioEntrega }}</td>
-                      <td><button class="link" type="button" (click)="$event.stopPropagation(); abrirDesdeRecientes(q)">Abrir</button></td>
+                      <td>
+                        <button class="link" type="button" (click)="$event.stopPropagation(); abrirDesdeRecientes(q)">Abrir</button>
+                        @if (q.folioEntrega) {
+                          <button class="link" type="button" (click)="$event.stopPropagation(); imprimirHojaBajaSurtido(q.folioEntrega)">🖨 Hoja de baja</button>
+                        }
+                      </td>
                     </tr>
                   } @empty {
                     <tr><td colspan="6" class="empty">{{ cargandoRecientes() ? 'Buscando…' : 'No hay quimioterapias surtidas con ese filtro.' }}</td></tr>

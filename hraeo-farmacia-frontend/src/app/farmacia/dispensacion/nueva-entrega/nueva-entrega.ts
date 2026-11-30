@@ -65,6 +65,7 @@ const MINIMO_NOMBRE = 3;
 // - Con ?receta=FOLIO se completa una receta parcial (HU29): se cargan sus claves pendientes.
 // La clave de cada caja la elige el despachador entre las de la receta, porque el rol
 // Farmacia no puede consultar los códigos de barras de Almacén.
+import { abrirHojaBaja } from '../../hojas-baja/abrir-hoja-baja';
 @Component({
   selector: 'app-nueva-entrega',
   imports: [CantidadPiezas, MarcaSeguridad, FormsModule, DatePipe, Topbar, Sidebar, EscanerCamara, BuscadorMedicamento],
@@ -598,6 +599,8 @@ export class NuevaEntrega {
           const estado = { SURTIDA: 'surtida', PARCIAL: 'parcial', NO_DISPENSADA: 'no dispensada' }[resultado.receta.estado];
           this.limpiarTodo();
           this.ultimaEntrega.set(resultado.id);
+          // Al terminar la entrega sale su hoja de baja, como en Hospitalización (el botón queda por si el navegador la bloquea).
+          if (resultado.id) abrirHojaBaja({ id: resultado.id });
           this.mostrarMensaje(
             `${resultado.folio ? 'Entrega ' + resultado.folio + ' guardada' : 'Receta guardada'}. Receta ${resultado.receta.folio}: ${estado}.` +
               (lotes ? ` Lotes entregados: ${lotes}.` : ''),
@@ -612,7 +615,7 @@ export class NuevaEntrega {
   }
 
   imprimirHojaBaja(entrega: number): void {
-    window.open(`/farmacia/hospitalizacion/imprimir/bajas?entrega=${entrega}`, '_blank');
+    abrirHojaBaja({ id: entrega });
   }
 
   limpiarTodo(): void {

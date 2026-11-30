@@ -16,8 +16,8 @@ export const FARMACIA_MENU: ItemMenu[] = [
       { etiqueta: 'Entrega con receta', routerLink: '/farmacia/dispensacion/nueva' },
       { etiqueta: 'Recetas parciales', routerLink: '/farmacia/dispensacion/recetas' },
       { etiqueta: 'Devoluciones', routerLink: '/farmacia/dispensacion/devoluciones' },
-      // La misma pantalla que "Baja en Intelisis": lo de ventanilla del día, para imprimir y capturar su baja.
-      { etiqueta: 'Imprimir baja del día', routerLink: '/farmacia/dispensacion/baja-del-dia' },
+      // Historial de surtidos con su hoja de baja (la misma pantalla que en Consultas y cierre).
+      { etiqueta: 'Hojas de baja', routerLink: '/farmacia/dispensacion/hojas-baja' },
     ],
   },
   {
@@ -48,6 +48,7 @@ export const FARMACIA_MENU: ItemMenu[] = [
     etiqueta: 'Consultas y cierre',
     icono: 'consultas',
     hijos: [
+      { etiqueta: 'Hojas de baja', routerLink: '/farmacia/hojas-baja' },
       { etiqueta: 'Baja en Intelisis', routerLink: '/farmacia/baja-intelisis' },
       { etiqueta: 'Trazabilidad', routerLink: '/farmacia/trazabilidad' },
     ],

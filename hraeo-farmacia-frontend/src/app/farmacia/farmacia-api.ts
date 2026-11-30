@@ -254,6 +254,23 @@ export interface PartidaEntregada {
   devuelta: number;
 }
 
+// Un surtido de cualquier área (Ventanilla, Hospitalización, Quimioterapia, Quirófano) para reimprimir su hoja de baja.
+export interface SurtidoHistorial {
+  id: number;
+  folio: string;
+  fecha: string;
+  area: 'VENTANILLA' | 'HOSPITALIZACION' | 'QUIMIOTERAPIA' | 'QUIROFANO';
+  receta: string;
+  paciente: string | null;
+  expediente: string | null;
+  piezas: number;
+  despachador: string;
+  // Hospitalización con carrito terminado: su hoja por paciente (central, día, ingreso).
+  central: string | null;
+  diaHoja: string | null;
+  ingreso: number | null;
+}
+
 export interface EntregaRegistrada {
   id: number | null;
   folio: string | null;
@@ -787,6 +804,14 @@ export class FarmaciaApi {
     const params: Record<string, string> = { expediente, claves: claves.join(',') };
     if (excluirReceta) params['excluirReceta'] = excluirReceta;
     return this.http.get<EntregaPrevia[]>(`${this.base}/entregas/previas`, { ...this.cabeceras(), params });
+  }
+
+  /** Surtidos de todas las áreas entre dos días, para reimprimir su hoja de baja. */
+  historialSurtidos(desde: string, hasta: string, area: string, buscar: string): Observable<SurtidoHistorial[]> {
+    const params: Record<string, string> = { desde, hasta };
+    if (area) params['area'] = area;
+    if (buscar.trim()) params['buscar'] = buscar.trim();
+    return this.http.get<SurtidoHistorial[]>(`${this.base}/entregas/historial`, { ...this.cabeceras(), params });
   }
 
   registrarEntrega(entrega: EntregaRequest): Observable<EntregaRegistrada> {

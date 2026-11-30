@@ -121,6 +121,7 @@ type ClaveElegida = Pick<Medicamento, 'clave' | 'nombreGenerico'>;
 // del catálogo y Farmacia las confirma (o repite las del ciclo anterior del paciente). Se surte cada
 // frasco (escaneado o eligiendo el lote) y se registra a nombre de quien surte.
 // Se descuenta como una entrega normal de Farmacia. Intelisis solo se consulta.
+import { abrirHojaBaja, idDeFolioEntrega } from '../hojas-baja/abrir-hoja-baja';
 @Component({
   selector: 'app-quimioterapia',
   imports: [CantidadPiezas, FormsModule, DatePipe, Topbar, Sidebar, EscanerCamara, MarcaSeguridad, BuscadorMedicamento, Paginador],
@@ -1459,12 +1460,19 @@ export class Quimioterapia {
           this.cargarBajaDia();
           this.cargarSolicitudes();
           this.mostrar(`Quimioterapia registrada: solicitud ${registrada.folio}, sesión ${registrada.sesion}, entrega ${registrada.folioEntrega}.`, 'ok');
+          // Al terminar de surtir sale la hoja de baja de este paciente.
+          this.imprimirHojaBajaSurtido(registrada.folioEntrega);
         },
         error: (e) => {
           this.guardando.set(false);
           this.mostrar(mensajeDeError(e, 'No se pudo registrar la quimioterapia.'), 'error');
         },
       });
+  }
+
+  imprimirHojaBajaSurtido(folioEntrega: string | null | undefined): void {
+    const id = idDeFolioEntrega(folioEntrega);
+    if (id) abrirHojaBaja({ id });
   }
 
   private limpiar(): void {

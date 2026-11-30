@@ -9,6 +9,7 @@ import com.example.backend.farmacia.dto.LineaCarrito;
 import com.example.backend.farmacia.dto.MedicamentoHojaResponse;
 import com.example.backend.farmacia.dto.MedicoHojaResponse;
 import com.example.backend.farmacia.dto.PartidaBajaResponse;
+import com.example.backend.farmacia.entity.Entrega;
 import com.example.backend.farmacia.entity.FarmaciaBajaVolumen;
 import com.example.backend.farmacia.entity.FarmaciaHojaBaja;
 import com.example.backend.farmacia.repository.EntregaRepository;
@@ -422,14 +423,58 @@ public class ServicioHojasCarrito {
         return armar(hojas, "receta", partidasPorReceta, "");
     }
 
+    /** Un surtido (entrega) de cualquier área, para reimprimir su hoja de baja desde el historial. */
+    public record SurtidoHistorial(long id, String folio, LocalDateTime fecha, String area, String receta, String paciente,
+                                   String expediente, int piezas, String despachador, String central, LocalDate diaHoja, Integer ingreso) {
+    }
+
+    static String areaDeReceta(String folioReceta) {
+        if (folioReceta == null) return "VENTANILLA";
+        if (folioReceta.startsWith(ServicioCarrito.PREFIJO_FOLIO)) return "HOSPITALIZACION";
+        if (folioReceta.startsWith(ServicioQuimioterapia.PREFIJO_FOLIO)) return "QUIMIOTERAPIA";
+        if (folioReceta.startsWith(ServicioCajasQuirofano.PREFIJO_FOLIO)) return "QUIROFANO";
+        return "VENTANILLA";
+    }
+
     /**
-     * Hoja de baja de una entrega de Ventanilla: no lleva fila en farmacia_hoja_baja, el folio es el de la
-     * entrega ("E000123"), que se escribe en Observaciones al capturar el "Consumo Farmacia" en Intelisis.
+     * Todos los surtidos entre dos días (de cualquier área o de una), lo más nuevo arriba. {@code buscar}: paciente,
+     * expediente, folio de receta o de entrega. Hospitalización trae su hoja por paciente (central, día e ingreso) si ya se terminó.
+     */
+    public List<SurtidoHistorial> historial(LocalDate desde, LocalDate hasta, String area, String buscar) {
+        List<Object> parametros = new ArrayList<>(List.of(Timestamp.valueOf(desde.atStartOfDay()), Timestamp.valueOf(hasta.plusDays(1).atStartOfDay())));
+        StringBuilder filtro = new StringBuilder();
+        String texto = buscar == null ? "" : buscar.trim();
+        if (!texto.isEmpty()) {
+            String entrega = texto.toUpperCase(Locale.ROOT).replaceFirst("^E-?0*", "");
+            filtro.append(" AND (r.paciente_nombre LIKE ? OR r.paciente_expediente LIKE ? OR r.folio LIKE ?")
+                    .append(entrega.matches("\\d{1,12}") ? " OR e.id = " + Long.parseLong(entrega) : "").append(')');
+            parametros.addAll(List.of("%" + texto + "%", texto + "%", "%" + texto + "%"));
+        }
+        List<SurtidoHistorial> lista = haero.query("""
+                SELECT TOP 500 e.id, e.fecha, r.folio, r.paciente_nombre, r.paciente_expediente, u.nombre_completo,
+                       (SELECT COALESCE(SUM(p.piezas - p.piezas_devueltas), 0) FROM farmacia_entrega_partida p WHERE p.entrega_id = e.id),
+                       h.central, h.dia
+                FROM farmacia_entrega e JOIN farmacia_receta r ON r.id = e.receta_id JOIN usuario u ON u.id = e.usuario_id
+                LEFT JOIN farmacia_hoja_baja h ON h.receta_id = r.id
+                WHERE e.fecha >= ? AND e.fecha < ?""" + filtro + " ORDER BY e.fecha DESC, e.id DESC", (rs, n) -> {
+            String receta = rs.getString(3);
+            String areaReceta = areaDeReceta(receta);
+            Integer ingreso = "HOSPITALIZACION".equals(areaReceta) ? Integer.valueOf(receta.substring(receta.lastIndexOf('-') + 1)) : null;
+            return new SurtidoHistorial(rs.getLong(1), Entrega.folio(rs.getLong(1)), rs.getTimestamp(2).toLocalDateTime(), areaReceta, receta,
+                    rs.getString(4), rs.getString(5), rs.getInt(7), rs.getString(6), rs.getString(8),
+                    rs.getDate(9) == null ? null : rs.getDate(9).toLocalDate(), ingreso);
+        }, parametros.toArray());
+        return area == null || area.isBlank() ? lista : lista.stream().filter(s -> s.area().equals(area)).toList();
+    }
+
+    /**
+     * Hoja de baja de un surtido (entrega) de cualquier área, al terminarlo o desde el historial: no lleva fila en
+     * farmacia_hoja_baja, el folio es el de la entrega ("E-000123"), que se escribe en Observaciones al capturar el "Consumo Farmacia" en Intelisis.
      */
     public List<HojaBajaResponse> hojaDeEntrega(long entregaId) {
         List<Map<String, Object>> hojas = haero.queryForList("""
                 SELECT e.id AS folio, e.id AS entrega, CAST(e.fecha AS date) AS dia, e.fecha, CAST(NULL AS varchar(40)) AS espacio,
-                       'VENTANILLA' AS central, r.folio AS receta_folio, r.paciente_nombre, r.paciente_expediente, u.nombre_completo
+                       CAST(NULL AS varchar(20)) AS central, r.folio AS receta_folio, r.paciente_nombre, r.paciente_expediente, u.nombre_completo
                 FROM farmacia_entrega e JOIN farmacia_receta r ON r.id = e.receta_id JOIN usuario u ON u.id = e.usuario_id
                 WHERE e.id = ?""", entregaId);
         if (hojas.isEmpty()) {
@@ -449,7 +494,8 @@ public class ServicioHojasCarrito {
             partidas.computeIfAbsent(rs.getLong(1), k -> new ArrayList<>())
                     .add(new Object[]{rs.getString(2), rs.getString(3), rs.getDate(4).toLocalDate(), rs.getInt(5)});
         }, entregaId);
-        return armar(hojas, "entrega", partidas, "E");
+        hojas.forEach(h -> h.put("central", areaDeReceta((String) h.get("receta_folio"))));
+        return armar(hojas, "entrega", partidas, "E-");
     }
 
     /**

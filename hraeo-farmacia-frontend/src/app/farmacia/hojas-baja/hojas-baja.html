@@ -1,0 +1,65 @@
+<div class="panel">
+  <app-topbar
+    [nombreCompleto]="session.usuarioActual()?.nombreCompleto ?? ''"
+    [rol]="rolEtiqueta[session.usuarioActual()!.rol]"
+  />
+  <div class="shell">
+    <app-sidebar [items]="items" />
+    <main class="main">
+      <div class="page">
+        <header class="hero">
+          <div>
+            <p class="eyebrow">Hojas de baja</p>
+            <h1>Historial de surtidos</h1>
+            <p class="hero-text">Cada entrega de Ventanilla, carrito de Hospitalización, Quimioterapia y Quirófano, con su hoja de baja para volver a imprimirla.</p>
+          </div>
+        </header>
+
+        @if (error()) {
+          <div class="banner error">{{ error() }}</div>
+        }
+
+        <section class="card">
+          <form class="barra" (ngSubmit)="cargar()">
+            <div class="en-linea">
+              <label class="field">Desde <input type="date" name="desde" [(ngModel)]="desde" (change)="cargar()" /></label>
+              <label class="field">Hasta <input type="date" name="hasta" [(ngModel)]="hasta" (change)="cargar()" /></label>
+              <label class="field">Área
+                <select name="area" [(ngModel)]="area" (change)="cargar()">
+                  @for (a of areas; track a.valor) { <option [value]="a.valor">{{ a.etiqueta }}</option> }
+                </select>
+              </label>
+              <label class="field">Buscar <input type="search" name="buscar" [(ngModel)]="buscar" placeholder="Paciente, expediente, receta o E-000123" /></label>
+            </div>
+            <div class="acciones"><button class="btn" type="submit" [disabled]="cargando()">{{ cargando() ? 'Buscando…' : 'Buscar' }}</button></div>
+          </form>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Fecha</th><th>Folio</th><th>Área</th><th>Paciente</th><th>Receta / solicitud</th><th class="number">Piezas</th><th>Surtió</th><th></th></tr>
+              </thead>
+              <tbody>
+                @for (s of pag.visibles(); track s.id) {
+                  <tr>
+                    <td>{{ fechaHora(s.fecha) }}</td>
+                    <td>{{ s.folio }}</td>
+                    <td>{{ etiquetaArea[s.area] }}</td>
+                    <td><strong>{{ s.paciente || '—' }}</strong><small class="sub">Exp. {{ s.expediente || '—' }}</small></td>
+                    <td>{{ s.receta }}</td>
+                    <td class="number">{{ s.piezas }}</td>
+                    <td>{{ s.despachador }}</td>
+                    <td><button class="btn secondary chico" type="button" (click)="imprimir(s)">🖨 Hoja de baja</button></td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="8" class="empty">{{ cargando() ? 'Buscando…' : 'No hay surtidos con esos filtros.' }}</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <app-paginador [control]="pag" />
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
