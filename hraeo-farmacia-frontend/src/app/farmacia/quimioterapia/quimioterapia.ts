@@ -792,9 +792,10 @@ export class Quimioterapia {
     return agregados.some((r) => r.principal.clave === clave);
   }
 
-  /** Si dos claves comparten laboratorio (según los códigos de barras dados de alta). */
+  /** Si dos claves pueden combinarse: comparten laboratorio, o de alguna no se sabe (casi ningún código lo trae). */
   private mismoLaboratorio(m: MedicamentoEnNota, a: string, b: string): boolean {
     const labs = (clave: string) => m.claves.find((x) => x.clave === clave)?.proveedores ?? [];
+    if (!labs(a).length || !labs(b).length) return true;
     return labs(a).some((p) => labs(b).includes(p));
   }
 
