@@ -11,6 +11,8 @@ import com.example.backend.almacen.service.ServicioRegistrosIntelisis;
 import com.example.backend.almacen.repository.LoteRepository;
 import com.example.backend.farmacia.entity.ConteoInicial;
 import com.example.backend.farmacia.entity.ConteoInicialRenglon;
+import com.example.backend.farmacia.entity.LoteFarmacia;
+import com.example.backend.usuarios.entity.Usuario;
 import com.example.backend.farmacia.repository.ConteoInicialRenglonRepository;
 import com.example.backend.farmacia.repository.ConteoInicialRepository;
 import com.example.backend.farmacia.repository.LoteFarmaciaRepository;
@@ -74,7 +76,7 @@ public class ServicioConteoInicial {
     /** Cantidad: cajas en Almacén, piezas en Farmacia; null mientras no la capturan. */
     public record Renglon(long id, String codigo, String clave, String medicamento, Integer piezasPorCaja, String lote,
                           LocalDate caducidad, String ubicacion, Integer cantidad, String registradoPor, LocalDateTime registradoEn,
-                          String contadoPor, LocalDateTime contadoEn) {
+                          String contadoPor, LocalDateTime contadoEn, LocalDateTime guardadoEn) {
     }
 
     public record Estado(String area, boolean cerrado, LocalDateTime cerradoEn, String cerradoPor, int totalRenglones,
@@ -117,7 +119,7 @@ public class ServicioConteoInicial {
         ConteoInicial cierre = cierres.findByArea(area).orElse(null);
         List<Renglon> lista = renglones.findByAreaOrderByUbicacionAscMedicamentoClaveAscLoteAsc(area).stream()
                 .map(ServicioConteoInicial::renglon).toList();
-        int sinCantidad = (int) lista.stream().filter(r -> r.cantidad() == null).count();
+        int sinCantidad = (int) lista.stream().filter(r -> r.cantidad() == null && r.guardadoEn() == null).count();
         return new Estado(area, cierre != null, cierre == null ? null : cierre.getCerradoEn(),
                 cierre == null ? null : cierre.getCerradoPor().getNombreCompleto(), lista.size(), sinCantidad, lista);
     }
@@ -203,8 +205,7 @@ public class ServicioConteoInicial {
         if (cantidad == null || cantidad < 0) {
             throw malo("Escribe lo que hay en el anaquel (0 si no había)");
         }
-        ConteoInicialRenglon renglon = renglones.findByIdAndArea(id, area)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ese renglón no está en el conteo"));
+        ConteoInicialRenglon renglon = pendiente(area, id);
         renglon.setCantidad(cantidad);
         renglon.setContadoPor(farmacia.usuario(nombreUsuario));
         renglon.setContadoEn(LocalDateTime.now());
@@ -225,8 +226,7 @@ public class ServicioConteoInicial {
         if (destino != null && destino.length() > 40) {
             throw malo("La ubicación puede tener hasta 40 caracteres");
         }
-        ConteoInicialRenglon origen = renglones.findByIdAndArea(id, area)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ese renglón no está en el conteo"));
+        ConteoInicialRenglon origen = pendiente(area, id);
         Long otro = idDe(area, origen.getMedicamento().getClave(), origen.getLote(), destino);
         if (otro == null) {
             origen.setUbicacion(destino);
@@ -277,8 +277,7 @@ public class ServicioConteoInicial {
     @Transactional
     public Renglon corregir(String area, long id, Correccion correccion, String nombreUsuario) {
         exigirAbierto(area);
-        ConteoInicialRenglon renglon = renglones.findByIdAndArea(id, area)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ese renglón no está en el conteo"));
+        ConteoInicialRenglon renglon = pendiente(area, id);
         String claveNueva = ServicioInventarioFarmacia.texto(correccion.clave());
         Medicamento medicamento = claveNueva == null ? renglon.getMedicamento() : farmacia.medicamento(claveNueva);
         String clave = medicamento.getClave();
@@ -345,8 +344,18 @@ public class ServicioConteoInicial {
     @Transactional
     public void quitar(String area, long id) {
         exigirAbierto(area);
-        renglones.delete(renglones.findByIdAndArea(id, area)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ese renglón no está en el conteo")));
+        renglones.delete(pendiente(area, id));
+    }
+
+    /** El renglón a editar; el que ya pasó a Existencias no se toca (se corrige desde Existencias). */
+    private ConteoInicialRenglon pendiente(String area, long id) {
+        ConteoInicialRenglon renglon = renglones.findByIdAndArea(id, area)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ese renglón no está en el conteo"));
+        if (renglon.getGuardadoEn() != null) {
+            throw malo("El lote " + renglon.getLote() + " ya se guardó en Existencias; "
+                    + "si encontraste más cajas, escanéalas de nuevo y salen en otro renglón");
+        }
+        return renglon;
     }
 
     /**
@@ -356,14 +365,51 @@ public class ServicioConteoInicial {
     @Transactional
     public Estado cerrar(String area, String nombreUsuario) {
         exigirAbierto(area);
-        List<Renglon> renglones = estado(area).renglones();
-        if (renglones.isEmpty()) {
+        List<Renglon> todos = estado(area).renglones();
+        if (todos.isEmpty()) {
             throw malo("El conteo no tiene renglones");
         }
-        long sinCantidad = renglones.stream().filter(r -> r.cantidad() == null).count();
+        List<Renglon> pendientes = todos.stream().filter(r -> r.guardadoEn() == null).toList();
+        long sinCantidad = pendientes.stream().filter(r -> r.cantidad() == null).count();
         if (sinCantidad > 0) {
             throw malo("Faltan " + sinCantidad + " renglones sin cantidad; captúralos (0 si no había) antes de guardar");
         }
+        darDeAlta(area, pendientes, nombreUsuario);
+        // Al final: si dos personas guardan a la vez, la segunda choca con la llave del área y no se duplica nada.
+        ConteoInicial cierre = new ConteoInicial();
+        cierre.setArea(area);
+        cierre.setCerradoEn(LocalDateTime.now());
+        cierre.setCerradoPor(farmacia.usuario(nombreUsuario));
+        try {
+            // persist (no merge): debe ser un INSERT nuevo y chocar si otra persona ya guardó.
+            em.persist(cierre);
+            em.flush();
+        } catch (PersistenceException | DataIntegrityViolationException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Otra persona acaba de guardar el inventario inicial de " + nombre(area));
+        }
+        return estado(area);
+    }
+
+    /**
+     * Farmacia: pasa a Existencias lo que ya tiene cantidad y el conteo sigue abierto para lo que falta.
+     * Lo guardado queda fijo; el cierre definitivo sigue siendo cerrar().
+     */
+    @Transactional
+    public Estado guardarContado(String area, String nombreUsuario) {
+        exigirAbierto(area);
+        if (!FARMACIA.equals(area)) {
+            throw malo("Solo Farmacia guarda su inventario inicial por partes");
+        }
+        List<Renglon> contados = estado(area).renglones().stream().filter(r -> r.guardadoEn() == null && r.cantidad() != null).toList();
+        if (contados.isEmpty()) {
+            throw malo("No hay renglones con cantidad por guardar");
+        }
+        darDeAlta(area, contados, nombreUsuario);
+        return estado(area);
+    }
+
+    /** Da de alta los renglones (los de 0 no) y los marca como guardados. */
+    private void darDeAlta(String area, List<Renglon> renglones, String nombreUsuario) {
         List<Renglon> contados = renglones.stream().filter(r -> r.cantidad() > 0).toList();
         if (ALMACEN.equals(area)) {
             // Un lote que está en varios anaqueles es una sola alta con varias ubicaciones.
@@ -398,8 +444,11 @@ public class ServicioConteoInicial {
             }
         } else if (!contados.isEmpty()) {
             // Farmacia tiene un estante por lote: si el mismo lote quedó en dos estantes, se guardan los dos ("A1 / B2").
+            // Guardado por partes: si el lote ya estaba en Existencias se conserva su estante y se agrega el nuevo.
             Map<String, String> estantes = new LinkedHashMap<>();
-            contados.forEach(r -> estantes.merge(r.clave() + "|" + r.lote().toUpperCase(Locale.ROOT), r.ubicacion(),
+            contados.forEach(r -> estantes.computeIfAbsent(r.clave() + "|" + r.lote().toUpperCase(Locale.ROOT),
+                    k -> lotesFarmacia.findByMedicamentoClaveAndNumeroLoteIgnoreCase(r.clave(), r.lote()).map(LoteFarmacia::getUbicacion).orElse(null)));
+            contados.forEach(r -> estantes.merge(r.clave() + "|" + r.lote().toUpperCase(Locale.ROOT), r.ubicacion().toUpperCase(Locale.ROOT),
                     (a, b) -> a.contains(b) ? a : a + " / " + b));
             AltaInicialRequest alta = new AltaInicialRequest();
             alta.setPartidas(contados.stream().map(r -> {
@@ -415,19 +464,13 @@ public class ServicioConteoInicial {
             }).toList());
             farmacia.altaInicial(alta, nombreUsuario);
         }
-        // Al final: si dos personas guardan a la vez, la segunda choca con la llave del área y no se duplica nada.
-        ConteoInicial cierre = new ConteoInicial();
-        cierre.setArea(area);
-        cierre.setCerradoEn(LocalDateTime.now());
-        cierre.setCerradoPor(farmacia.usuario(nombreUsuario));
-        try {
-            // persist (no merge): debe ser un INSERT nuevo y chocar si otra persona ya guardó.
-            em.persist(cierre);
-            em.flush();
-        } catch (PersistenceException | DataIntegrityViolationException e) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Otra persona acaba de guardar el inventario inicial de " + nombre(area));
+        Usuario usuario = farmacia.usuario(nombreUsuario);
+        LocalDateTime ahora = LocalDateTime.now();
+        for (Renglon r : renglones) {
+            ConteoInicialRenglon renglon = this.renglones.findById(r.id()).orElseThrow();
+            renglon.setGuardadoEn(ahora);
+            renglon.setGuardadoPor(usuario);
         }
-        return estado(area);
     }
 
     // El código ya aprendido (HU42) o, si es nuevo, el de otro renglón del conteo.
@@ -457,7 +500,7 @@ public class ServicioConteoInicial {
         return new Renglon(r.getId(), r.getCodigo(), r.getMedicamento().getClave(), r.getMedicamento().getNombreGenerico(),
                 r.getMedicamento().getPiezasPorCaja(), r.getLote(), r.getCaducidad(), r.getUbicacion(), r.getCantidad(),
                 r.getRegistradoPor().getNombreCompleto(), r.getRegistradoEn(),
-                r.getContadoPor() == null ? null : r.getContadoPor().getNombreCompleto(), r.getContadoEn());
+                r.getContadoPor() == null ? null : r.getContadoPor().getNombreCompleto(), r.getContadoEn(), r.getGuardadoEn());
     }
 
     private static String nombre(String area) {

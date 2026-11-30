@@ -59,4 +59,12 @@ public class ConteoInicialRenglon {
 
     @Column(name = "contado_en")
     private LocalDateTime contadoEn;
+
+    /** Ya pasó a Existencias (guardado por partes); desde entonces el renglón no se toca. */
+    @Column(name = "guardado_en")
+    private LocalDateTime guardadoEn;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "guardado_por", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    private Usuario guardadoPor;
 }

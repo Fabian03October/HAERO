@@ -85,6 +85,8 @@ export class AltaInicialFarmacia {
   readonly estado = signal<EstadoConteo | null>(null);
   readonly errorCarga = signal('');
   readonly mensaje = signal('');
+  // El mensaje es un aviso de éxito (guardado por partes), no un error.
+  readonly mensajeOk = signal(false);
 
   // Vista: tablero (null), un estante ('' = sin estante) o revisar y guardar.
   readonly estante = signal<string | null>(null);
@@ -205,12 +207,14 @@ export class AltaInicialFarmacia {
         partes: grupo.map((r) => `${r.ubicacion ?? 'Sin estante'} (${r.cantidad ?? '?'})`).join(' + '),
         total: grupo.reduce((suma, r) => suma + (r.cantidad ?? 0), 0),
       }));
-    const conPiezas = renglones.filter((r) => (r.cantidad ?? 0) > 0);
+    const conPiezas = renglones.filter((r) => (r.cantidad ?? 0) > 0 && !r.guardadoEn);
     return {
       renglones: renglones.length,
       claves: new Set(renglones.map((r) => r.clave)).size,
       piezas: renglones.reduce((suma, r) => suma + (r.cantidad ?? 0), 0),
-      faltan: renglones.filter((r) => r.cantidad === null).length,
+      faltan: renglones.filter((r) => r.cantidad === null && !r.guardadoEn).length,
+      porGuardar: renglones.filter((r) => r.cantidad !== null && !r.guardadoEn).length,
+      guardados: renglones.filter((r) => r.guardadoEn).length,
       enCero: renglones.filter((r) => r.cantidad === 0).length,
       lotesAlta: new Set(conPiezas.map(llave)).size,
       estantesConFaltantes: this.estantes().filter((e) => e.contados < e.total),
@@ -710,6 +714,29 @@ export class AltaInicialFarmacia {
         if (error.status === 409) return this.yaGuardado(error);
         // Todo o nada: no se guardó nada; se corrige y se vuelve a intentar.
         this.mensaje.set(mensajeDeError(error, 'No se pudo guardar el inventario inicial. No se guardó nada.'));
+      },
+    });
+  }
+
+  // Farmacia: lo ya contado pasa a Existencias y se sigue escaneando lo que falta.
+  guardarContado(): void {
+    const n = this.resumen().porGuardar;
+    if (this.guardando() || !n) return;
+    if (!confirm(`¿Pasar a Existencias los ${n} renglones ya contados? Después ya no se pueden corregir aquí; el conteo sigue abierto para lo que falta.`)) return;
+    this.guardando.set(true);
+    this.mensaje.set('');
+    this.mensajeOk.set(false);
+    this.api.guardarContado(this.area).subscribe({
+      next: (estado) => {
+        this.guardando.set(false);
+        this.estado.set(estado);
+        this.mensaje.set(`Listo: ${n} renglones ya están en Existencias. Pueden seguir escaneando.`);
+        this.mensajeOk.set(true);
+      },
+      error: (error: HttpErrorResponse) => {
+        this.guardando.set(false);
+        if (error.status === 409) return this.yaGuardado(error);
+        this.mensaje.set(mensajeDeError(error, 'No se pudo guardar lo contado. No se guardó nada.'));
       },
     });
   }

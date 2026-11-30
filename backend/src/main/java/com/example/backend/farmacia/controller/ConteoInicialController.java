@@ -85,6 +85,12 @@ public class ConteoInicialController {
         return ResponseEntity.noContent().build();
     }
 
+    /** Farmacia: pasa a Existencias lo ya contado y el conteo sigue abierto. */
+    @PostMapping("/guardar-contado")
+    public ResponseEntity<ServicioConteoInicial.Estado> guardarContado(HttpServletRequest request, Authentication authentication) {
+        return ResponseEntity.ok(servicio.guardarContado(area(request), authentication.getName()));
+    }
+
     @PostMapping("/cerrar")
     public ResponseEntity<ServicioConteoInicial.Estado> cerrar(HttpServletRequest request, Authentication authentication) {
         return ResponseEntity.ok(servicio.cerrar(area(request), authentication.getName()));

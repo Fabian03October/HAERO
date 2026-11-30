@@ -23,7 +23,7 @@
           <div>
             <p class="eyebrow">Inventario</p>
             <h1>Inventario inicial de {{ nombreArea }}</h1>
-            <p class="hero-text">Se cuenta estante por estante: primero se escanean las cajas y después se escriben las {{ unidad }} (pueden quedar sin contar mientras tanto). Al final se guarda todo junto, una sola vez.</p>
+            <p class="hero-text">Se cuenta estante por estante: primero se escanean las cajas y después se escriben las {{ unidad }} (pueden quedar sin contar mientras tanto). {{ enAlmacen ? "Al final se guarda todo junto, una sola vez." : "Lo ya contado puede pasar a Existencias para empezar a surtir, y al final se termina el inventario." }}</p>
           </div>
           @if (renglones().length) {
             <button class="btn secondary" type="button" (click)="descargarCedula()">Cédula de conteo (Excel)</button>
@@ -31,7 +31,7 @@
         </header>
 
         @if (mensaje()) {
-          <div class="banner error">{{ mensaje() }}</div>
+          <div class="banner" [class.error]="!mensajeOk()" [class.info]="mensajeOk()">{{ mensaje() }}</div>
         }
 
         @if (!estado()) {
@@ -64,6 +64,9 @@
               <span class="chip" [class.ok]="!resumen().faltan" [class.aviso]="resumen().faltan">
                 Faltan {{ resumen().faltan }}{{ resumen().faltan ? '' : ' ✓' }}
               </span>
+              @if (resumen().guardados) {
+                <span class="chip ok">{{ resumen().guardados }} ya en Existencias</span>
+              }
             </div>
 
             <!-- Verificación: todos los renglones, para corregir lo que se capturó mal antes de guardar. -->
@@ -84,17 +87,23 @@
                       <td>{{ r.lote }}</td>
                       <td>{{ fechaCorta(r.caducidad) }} @if (esVencido(r)) { <span class="pill danger">Vencido</span> }</td>
                       <td class="number">
-                        <input class="cantidad" type="number" min="0" step="1" inputmode="numeric" placeholder="—"
-                               [value]="valor(r)" (input)="escribir(r, $any($event.target).value)"
-                               (keydown.enter)="enterCantidad($event, r)" (blur)="guardarCantidad(r)"
-                               [attr.aria-label]="unidadTitulo + ' de ' + r.medicamento + ' lote ' + r.lote" />
-                        @if (desglose(r, valor(r)); as d) { <small class="sub desglose">{{ d }}</small> }
+                        @if (r.guardadoEn) {
+                          {{ numero(r.cantidad ?? 0) }} <span class="pill success">En Existencias</span>
+                        } @else {
+                          <input class="cantidad" type="number" min="0" step="1" inputmode="numeric" placeholder="—"
+                                 [value]="valor(r)" (input)="escribir(r, $any($event.target).value)"
+                                 (keydown.enter)="enterCantidad($event, r)" (blur)="guardarCantidad(r)"
+                                 [attr.aria-label]="unidadTitulo + ' de ' + r.medicamento + ' lote ' + r.lote" />
+                          @if (desglose(r, valor(r)); as d) { <small class="sub desglose">{{ d }}</small> }
+                        }
                       </td>
                       <td>{{ r.contadoPor ?? '— falta' }}</td>
                       <td class="acciones-renglon">
-                        <button class="btn-quitar" type="button" (click)="abrirCorregir(r)">Corregir</button>
-                        <button class="btn-quitar" type="button" (click)="abrirMover(r)">Mover</button>
-                        <button class="btn-quitar" type="button" (click)="quitar(r)">Quitar</button>
+                        @if (!r.guardadoEn) {
+                          <button class="btn-quitar" type="button" (click)="abrirCorregir(r)">Corregir</button>
+                          <button class="btn-quitar" type="button" (click)="abrirMover(r)">Mover</button>
+                          <button class="btn-quitar" type="button" (click)="quitar(r)">Quitar</button>
+                        }
                       </td>
                     </tr>
                   }
@@ -129,9 +138,17 @@
             }
 
             @if (!confirmando()) {
+              @if (!enAlmacen) {
+                <!-- Farmacia empieza a surtir con lo ya contado; lo que falta se sigue escaneando. -->
+                <div class="centro">
+                  <button class="btn secondary grande" type="button" [disabled]="guardando() || !resumen().porGuardar" (click)="guardarContado()">
+                    {{ guardando() ? 'Guardando…' : 'Guardar lo contado y seguir (' + resumen().porGuardar + ')' }}
+                  </button>
+                </div>
+              }
               <div class="centro">
                 <button class="btn grande" type="button" [disabled]="resumen().faltan > 0 || !resumen().renglones" (click)="confirmando.set(true)">
-                  Guardar inventario inicial
+                  {{ enAlmacen ? 'Guardar inventario inicial' : 'Terminar inventario inicial' }}
                 </button>
               </div>
             } @else {
@@ -383,11 +400,15 @@
                         }
                       </td>
                       <td class="number">
-                        <input class="cantidad" type="number" min="0" step="1" inputmode="numeric" data-cantidad placeholder="—"
-                               [value]="valor(r)" (input)="escribir(r, $any($event.target).value)"
-                               (keydown.enter)="enterCantidad($event, r)" (blur)="guardarCantidad(r)"
-                               [attr.aria-label]="unidadTitulo + ' de ' + r.medicamento + ' lote ' + r.lote" />
-                        @if (desglose(r, valor(r)); as d) { <small class="sub desglose">{{ d }}</small> }
+                        @if (r.guardadoEn) {
+                          {{ numero(r.cantidad ?? 0) }} <span class="pill success">En Existencias</span>
+                        } @else {
+                          <input class="cantidad" type="number" min="0" step="1" inputmode="numeric" data-cantidad placeholder="—"
+                                 [value]="valor(r)" (input)="escribir(r, $any($event.target).value)"
+                                 (keydown.enter)="enterCantidad($event, r)" (blur)="guardarCantidad(r)"
+                                 [attr.aria-label]="unidadTitulo + ' de ' + r.medicamento + ' lote ' + r.lote" />
+                          @if (desglose(r, valor(r)); as d) { <small class="sub desglose">{{ d }}</small> }
+                        }
                       </td>
                       <td>
                         @if (r.contadoPor) {
@@ -397,8 +418,10 @@
                         }
                       </td>
                       <td class="acciones-renglon">
-                        <button class="btn-quitar" type="button" (click)="abrirMover(r)">Mover</button>
-                        <button class="btn-quitar" type="button" (click)="quitar(r)">Quitar</button>
+                        @if (!r.guardadoEn) {
+                          <button class="btn-quitar" type="button" (click)="abrirMover(r)">Mover</button>
+                          <button class="btn-quitar" type="button" (click)="quitar(r)">Quitar</button>
+                        }
                       </td>
                     </tr>
                   } @empty {

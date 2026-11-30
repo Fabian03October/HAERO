@@ -51,6 +51,8 @@ export interface RenglonConteo {
   registradoEn: string;
   contadoPor: string | null;
   contadoEn: string | null;
+  // Ya pasó a Existencias (guardado por partes): no se edita.
+  guardadoEn: string | null;
 }
 
 export interface EstadoConteo {
@@ -722,6 +724,11 @@ export class FarmaciaApi {
 
   quitarDelConteo(id: number, area: AreaConteo = 'farmacia'): Observable<void> {
     return this.http.delete<void>(`${API_BASE_URL}/${area}/conteo-inicial/renglones/${id}`, this.cabeceras());
+  }
+
+  /** Farmacia: pasa a Existencias lo ya contado y el conteo sigue abierto para lo que falta. */
+  guardarContado(area: AreaConteo = 'farmacia'): Observable<EstadoConteo> {
+    return this.http.post<EstadoConteo>(`${API_BASE_URL}/${area}/conteo-inicial/guardar-contado`, {}, this.cabeceras());
   }
 
   /** Da de alta todo el conteo (todo o nada) y cierra el inventario inicial para siempre. */
