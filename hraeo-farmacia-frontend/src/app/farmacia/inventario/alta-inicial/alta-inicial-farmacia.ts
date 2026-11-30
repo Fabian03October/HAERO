@@ -14,6 +14,7 @@ import { FARMACIA_MENU } from '../../farmacia-nav';
 import { BuscadorMedicamento } from '../../buscador-medicamento/buscador-medicamento';
 import { AreaConteo, EstadoConteo, FarmaciaApi, LoteIntelisisConteo, NuevoRenglonConteo, RenglonConteo } from '../../farmacia-api';
 import { InventarioInicialEstado } from './inventario-inicial-estado';
+import { armarCedulaConteo } from './cedula-conteo';
 
 // Cada cuánto se vuelve a pedir el conteo para ver lo que capturan los demás.
 const RECARGA_MS = 10_000;
@@ -68,6 +69,17 @@ export class AltaInicialFarmacia {
     return `= ${cajas} ${cajas === 1 ? 'caja' : 'cajas'} y ${piezas % porCaja} sueltas (la caja trae ${porCaja})`;
   }
   readonly nombreArea = this.enAlmacen ? 'Almacén' : 'Farmacia';
+
+  /** Cédula de conteo en Excel con todo lo escaneado, una hoja por estante. */
+  async descargarCedula(): Promise<void> {
+    const buffer = await armarCedulaConteo(this.renglones(), this.nombreArea.toUpperCase(), new Date().getFullYear());
+    const url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    const enlace = document.createElement('a');
+    enlace.href = url;
+    enlace.download = `Cedula de conteo ${this.nombreArea}.xlsx`;
+    enlace.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
   readonly rutaExistencias = this.enAlmacen ? '/almacen/recepcion/inventario' : '/farmacia/inventario/existencias';
 
   readonly estado = signal<EstadoConteo | null>(null);

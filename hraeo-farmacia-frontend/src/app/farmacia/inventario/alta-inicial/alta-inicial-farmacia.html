@@ -25,6 +25,9 @@
             <h1>Inventario inicial de {{ nombreArea }}</h1>
             <p class="hero-text">Se cuenta estante por estante: primero se escanean las cajas y después se escriben las {{ unidad }} (pueden quedar sin contar mientras tanto). Al final se guarda todo junto, una sola vez.</p>
           </div>
+          @if (renglones().length) {
+            <button class="btn secondary" type="button" (click)="descargarCedula()">Cédula de conteo (Excel)</button>
+          }
         </header>
 
         @if (mensaje()) {
