@@ -151,7 +151,7 @@ public class ServicioSincronizacionHospitalizacion {
                 boolean sinCantidadHora = rs.wasNull();
                 int numeroHoras = rs.getInt(22);
                 boolean sinNumeroHoras = rs.wasNull();
-                medicamentos.put(rs.getInt(1), new Medicamento(rs.getInt(1), rs.getInt(2), rs.getInt(3), texto(rs, 4), limpiarNombre(texto(rs, 5)),
+                medicamentos.put(rs.getInt(1), new Medicamento(rs.getInt(1), rs.getInt(2), rs.getInt(3), claveCatalogo(texto(rs, 4)), limpiarNombre(texto(rs, 5)),
                         texto(rs, 6), sinDosis ? null : dosis, texto(rs, 8), sinCada ? null : cada, texto(rs, 10),
                         indicado == null ? null : indicado.toLocalDateTime(), rs.getBoolean(12),
                         suspendido == null ? null : suspendido.toLocalDateTime(),
@@ -544,6 +544,14 @@ public class ServicioSincronizacionHospitalizacion {
                 .replaceFirst("(?i)\\s*-\\s*disponible:.*$", "")
                 .strip();
         return limpio.isEmpty() ? nombre.strip() : limpio;
+    }
+
+    /**
+     * Intelisis indica la unidosis con una "U" al final (040.000.2106.00U); el catálogo, el inventario y las
+     * entregas usan la clave sin ella, así que se guarda la del catálogo (si no, no se podía surtir).
+     */
+    static String claveCatalogo(String articulo) {
+        return articulo == null ? null : articulo.replaceFirst("(?i)U$", "");
     }
 
     private static String texto(ResultSet rs, int columna) throws SQLException {
