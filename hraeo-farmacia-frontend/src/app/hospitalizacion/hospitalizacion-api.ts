@@ -125,6 +125,20 @@ export interface HistorialCama {
   expediente: string | null;
   // Del más reciente al más antiguo; surtidasDespues = pendientes de ese día que se surtieron otro día.
   dias: { dia: string; lineas: LineaCarrito[]; surtidasDespues: string[] }[];
+  // Todas las indicaciones desde que ingresó (activas y suspendidas), de la más nueva a la más vieja.
+  indicaciones: IndicacionEstancia[];
+}
+
+export interface IndicacionEstancia {
+  indicado: string | null;
+  clave: string | null;
+  medicamento: string;
+  posologia: string | null;
+  activo: boolean;
+  suspendido: string | null;
+  folio: number | null;
+  // Piezas de esa clave surtidas por SICOMED en toda la estancia.
+  piezasSurtidas: number;
 }
 
 export interface CamaCarrito {

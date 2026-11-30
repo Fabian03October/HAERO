@@ -17,11 +17,18 @@ public class HistorialCamaResponse {
     private String expediente;
     // Del más reciente (hoy) al más antiguo; solo los días con algo indicado.
     private List<Dia> dias;
+    // Todas las indicaciones de medicamento desde que ingresó (activas y suspendidas), de la más nueva a la más vieja.
+    private List<Indicacion> indicaciones;
 
     /**
      * Un día: sus renglones como en el carrito de ese día. surtidasDespues = claves que quedaron
      * pendientes ese día pero se surtieron un día posterior (ya no se ofrecen para surtir).
      */
     public record Dia(LocalDate dia, List<LineaCarrito> lineas, Set<String> surtidasDespues) {
+    }
+
+    /** Una indicación de Intelisis: cuándo se indicó, si sigue activa y cuántas piezas de esa clave se han surtido en la estancia. */
+    public record Indicacion(java.time.LocalDateTime indicado, String clave, String medicamento, String posologia, boolean activo,
+                             java.time.LocalDateTime suspendido, Integer folio, int piezasSurtidas) {
     }
 }

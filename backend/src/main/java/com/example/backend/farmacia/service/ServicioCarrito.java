@@ -458,8 +458,41 @@ public class ServicioCarrito {
     public HistorialCamaResponse historial(int idIngreso) {
         Internado internado = internado(idIngreso);
         return new HistorialCamaResponse(internado.idIngreso, internado.espacio, internado.paciente, internado.expediente,
-                diasHistorial(idIngreso, LocalDate.now()));
+                diasHistorial(idIngreso, LocalDate.now()), indicacionesDeLaEstancia(idIngreso));
     }
+
+    /** Todas las indicaciones de medicamento de la estancia (activas y suspendidas), de la más nueva a la más vieja. */
+    private List<HistorialCamaResponse.Indicacion> indicacionesDeLaEstancia(int idIngreso) {
+        // Piezas surtidas en SICOMED por clave en toda la estancia (todas las hojas del carrito de este ingreso).
+        Map<String, Integer> surtidas = new HashMap<>();
+        haero.query("""
+                SELECT rc.medicamento_clave, SUM(p.piezas - p.piezas_devueltas)
+                FROM farmacia_entrega_partida p JOIN farmacia_entrega e ON e.id = p.entrega_id
+                JOIN farmacia_receta r ON r.id = e.receta_id JOIN farmacia_receta_clave rc ON rc.id = p.receta_clave_id
+                WHERE r.folio LIKE ? GROUP BY rc.medicamento_clave
+                """, rs -> {
+            surtidas.put(rs.getString(1), rs.getInt(2));
+        }, PREFIJO_FOLIO + "%-" + idIngreso);
+        return haero.query("""
+                SELECT indicado_en, clave, medicamento, dosis, unidad, via, cada, cada_unidad, activo, suspendido_en, folio
+                FROM hosp_medicamento WHERE id_ingreso = ? ORDER BY indicado_en DESC, id DESC
+                """, (rs, n) -> {
+            float dosis = rs.getFloat(4);
+            Float d = rs.wasNull() ? null : dosis;
+            int cada = rs.getInt(7);
+            Integer c = rs.wasNull() ? null : cada;
+            int folio = rs.getInt(11);
+            Integer f = rs.wasNull() ? null : folio;
+            Timestamp indicado = rs.getTimestamp(1);
+            Timestamp suspendido = rs.getTimestamp(10);
+            String clave = rs.getString(2);
+            return new HistorialCamaResponse.Indicacion(indicado == null ? null : indicado.toLocalDateTime(), clave, rs.getString(3),
+                    ServicioSincronizacionHospitalizacion.posologia(d, rs.getString(5), rs.getString(6), c, rs.getString(8)),
+                    rs.getBoolean(9), suspendido == null ? null : suspendido.toLocalDateTime(), f,
+                    clave == null ? 0 : surtidas.getOrDefault(clave, 0));
+        }, idIngreso);
+    }
+
 
     private List<HistorialCamaResponse.Dia> diasHistorial(int idIngreso, LocalDate hoy) {
         // Claves surtidas cada día (folio del día), para saber qué se surtió después.

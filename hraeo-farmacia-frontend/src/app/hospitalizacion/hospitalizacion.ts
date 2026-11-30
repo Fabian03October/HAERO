@@ -30,6 +30,7 @@ import {
   HospitalizacionApi,
   LineaCarrito,
   TipoEvento,
+  IndicacionEstancia,
 } from './hospitalizacion-api';
 import { coincide } from '../shared/buscar';
 
@@ -127,6 +128,16 @@ export class Hospitalizacion {
   readonly clavesElegidas = computed(() => new Set([...this.seleccionHistorial()].map((llave) => llave.split('|')[1])));
   readonly colaHistorial = signal<LineaCarrito[]>([]);
   // Lo no surtido de días anteriores, una vez por medicamento (desde el día más antiguo en que quedó pendiente).
+  // Todas las indicaciones de la estancia, separadas por el día en que se indicaron (lo más nuevo arriba).
+  readonly indicacionesPorDia = computed(() => {
+    const dias = new Map<string, IndicacionEstancia[]>();
+    for (const i of this.historial()?.indicaciones ?? []) {
+      const dia = i.indicado ? i.indicado.slice(0, 10) : '';
+      dias.set(dia, [...(dias.get(dia) ?? []), i]);
+    }
+    return [...dias].map(([dia, lista]) => ({ dia, lista }));
+  });
+
   readonly pendientesHistorial = computed(() => {
     const porClave = new Map<string, { linea: LineaCarrito; desde: string }>();
     for (const d of this.historial()?.dias ?? []) {

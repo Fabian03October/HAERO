@@ -227,3 +227,6 @@
 
 
 .nota-elegidos { margin: 0 0 10px; color: var(--color-text-muted); font-size: 12px; }
+
+/* Todas las indicaciones de la estancia, debajo del historial de 7 días. */
+.subtitulo-historial { margin: 18px 0 6px; font-size: 1rem; }

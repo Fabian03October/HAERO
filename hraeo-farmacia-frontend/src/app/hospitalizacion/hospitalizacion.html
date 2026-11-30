@@ -106,7 +106,7 @@
                 @if (historial(); as h) {
                   <section class="historial-cama">
                     <div class="historial-titulo">
-                      <strong>Historial 7 días · cama {{ h.espacio }}</strong>
+                      <strong>Historial · cama {{ h.espacio }}</strong>
                       <span>{{ h.paciente ?? 'Paciente' }} · Exp. {{ h.expediente ?? '—' }}</span>
                       @if (puedeSurtir) {
                         <button class="btn" type="button" [disabled]="!clavesElegidas().size" (click)="surtirSeleccionados()">Surtir seleccionados ({{ clavesElegidas().size }}) →</button>
@@ -161,6 +161,28 @@
                     } @empty {
                       <p class="vacio">Sin indicaciones de medicamento en los últimos 7 días.</p>
                     }
+
+                    <!-- 3) Todo lo que se le ha indicado desde que ingresó, separado por fecha de indicación -->
+                    <h3 class="subtitulo-historial">Todas sus indicaciones desde que ingresó</h3>
+                    @for (g of indicacionesPorDia(); track g.dia) {
+                      <div class="historial-dia">
+                        <div class="historial-dia-cabecera">
+                          <strong>{{ g.dia ? 'Indicado el ' + diaLargo(g.dia) : 'Sin fecha' }}</strong>
+                        </div>
+                        <ul>
+                          @for (i of g.lista; track $index) {
+                            <li class="fila-historial">
+                              <span class="linea-nombre">{{ i.medicamento }}
+                                <small class="sub">{{ i.clave ?? 'Sin clave' }}{{ i.posologia ? ' · ' + i.posologia : '' }}{{ i.indicado ? ' · ' + hora(i.indicado) : '' }}{{ i.folio ? ' · folio ' + i.folio : '' }}{{ i.piezasSurtidas ? ' · surtidas en SICOMED: ' + i.piezasSurtidas + ' pzs' : '' }}</small>
+                              </span>
+                              <span class="estado-linea" [class.surtido]="i.activo">{{ i.activo ? 'Activa' : 'Suspendida' }}</span>
+                            </li>
+                          }
+                        </ul>
+                      </div>
+                    } @empty {
+                      <p class="vacio">Intelisis no tiene indicaciones de medicamento de esta estancia.</p>
+                    }
                   </section>
                 }
 
@@ -191,7 +213,7 @@
                           <small>Exp. {{ cama.expediente ?? '—' }} · {{ cama.lineas.length }} {{ cama.lineas.length === 1 ? 'medicamento' : 'medicamentos' }}</small>
                           <button class="link imprimir-cama" type="button" (click)="imprimirIndicaciones([cama.idIngreso])">🖨 Su hoja</button>
                           <button class="link imprimir-cama" type="button" (click)="imprimirIndicaciones([cama.idIngreso], undefined, true)">Elegir qué imprimir</button>
-                          <button class="link" type="button" [disabled]="cargandoHistorial() === cama.idIngreso" (click)="verHistorial(cama)">{{ historial()?.idIngreso === cama.idIngreso ? 'Cerrar historial' : 'Historial 7 días' }}</button>
+                          <button class="link" type="button" [disabled]="cargandoHistorial() === cama.idIngreso" (click)="verHistorial(cama)">{{ historial()?.idIngreso === cama.idIngreso ? 'Cerrar historial' : 'Historial' }}</button>
                         </div>
                       </div>
                     } @empty {
@@ -340,7 +362,7 @@
                           <span>{{ cama.paciente ?? 'Paciente' }}</span>
                           <small>Exp. {{ cama.expediente ?? '—' }}</small>
                           <button class="link imprimir-cama" type="button" [disabled]="cargandoHistorial() === cama.idIngreso" (click)="verHistorial(cama)">
-                            {{ historial()?.idIngreso === cama.idIngreso ? 'Cerrar historial' : cargandoHistorial() === cama.idIngreso ? 'Cargando…' : 'Historial 7 días' }}
+                            {{ historial()?.idIngreso === cama.idIngreso ? 'Cerrar historial' : cargandoHistorial() === cama.idIngreso ? 'Cargando…' : 'Historial' }}
                           </button>
                         </div>
                         <ul>
