@@ -36,11 +36,13 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Lo que se imprime del carrito de Hospitalización:
@@ -109,6 +111,9 @@ public class ServicioHojasCarrito {
         if (internados.isEmpty()) {
             return List.of();
         }
+        // Hoy: todos los medicamentos activos, como la hoja de Intelisis (el filtro de arriba solo decide qué pacientes salen).
+        // Un día anterior: solo lo que entró al carrito ese día (lo activo de hoy ya no es lo de entonces).
+        boolean soloDelDia = hoy.isBefore(LocalDate.now());
         DeIntelisis intelisis = leerDeIntelisis(internados);
         LocalDateTime ahora = LocalDateTime.now();
         List<HojaIndicacionesResponse> hojas = new ArrayList<>();
@@ -120,6 +125,7 @@ public class ServicioHojasCarrito {
                     .forEach(l -> delDia.put(l.getClave() != null ? l.getClave() : "SIN-CLAVE:" + l.getMedicamento(), l.getIndicadoEn()));
             List<MedicamentoHojaResponse> porHorario = new ArrayList<>();
             List<MedicamentoHojaResponse> porInfusion = new ArrayList<>();
+            Set<String> yaEnHoja = new HashSet<>();
             haero.query("""
                     SELECT clave, medicamento, dosis, unidad, via, cada, cada_unidad, dosis_24h, unidosis, inicia, indicado_en, nota,
                            externo, folio, infusion, numero_horas
@@ -127,7 +133,11 @@ public class ServicioHojasCarrito {
                     """, rs -> {
                 String llave = rs.getString(1) != null ? rs.getString(1) : "SIN-CLAVE:" + rs.getString(2);
                 Timestamp indicado = rs.getTimestamp(11);
-                if (!delDia.containsKey(llave) || !Objects.equals(delDia.get(llave), indicado == null ? null : indicado.toLocalDateTime())) {
+                if (soloDelDia && (!delDia.containsKey(llave) || !Objects.equals(delDia.get(llave), indicado == null ? null : indicado.toLocalDateTime()))) {
+                    return;
+                }
+                // Por clave, la indicación más reciente (la que manda; vienen de la más nueva a la más vieja).
+                if (!yaEnHoja.add(llave)) {
                     return;
                 }
                 boolean infusion = rs.getBoolean(15);

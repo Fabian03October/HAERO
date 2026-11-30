@@ -18,11 +18,16 @@ export class ImprimirIndicaciones {
   readonly error = signal('');
   // Elegir qué indicaciones salen en la hoja (las desmarcadas no se imprimen): idIngreso → índices desmarcados.
   readonly elegir: boolean;
+  // Reimpresión de un día anterior: solo lo de ese día. Hoy: todo lo activo.
+  readonly diaAnterior: boolean;
   readonly fuera = signal<Set<string>>(new Set());
 
   constructor() {
     const parametros = inject(ActivatedRoute).snapshot.queryParamMap;
     this.elegir = parametros.get('elegir') === '1';
+    const hoy = new Date();
+    const hoyIso = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
+    this.diaAnterior = !!parametros.get('dia') && parametros.get('dia')! < hoyIso;
     const ingresos = (parametros.get('ingresos') ?? '').split(',').filter(Boolean).map(Number);
     this.api.indicaciones(parametros.get('central') ?? '', ingresos, parametros.get('dia') ?? undefined).subscribe({
       next: (hojas) => {
