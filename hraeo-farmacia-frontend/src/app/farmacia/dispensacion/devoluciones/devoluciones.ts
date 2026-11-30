@@ -158,6 +158,11 @@ export class Devoluciones {
     });
   }
 
+  // Reimprimir la hoja de baja de una entrega de Ventanilla (ya con lo devuelto restado).
+  imprimirHojaBaja(entrega: number): void {
+    window.open(`/farmacia/hospitalizacion/imprimir/bajas?entrega=${entrega}`, '_blank');
+  }
+
   elegirEntrega(entrega: EntregaApi): void {
     this.encontradas.set([]);
     this.aviso.set('');

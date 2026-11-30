@@ -292,6 +292,11 @@ export class HospitalizacionApi {
     });
   }
 
+  /** Hoja de baja de una entrega de Ventanilla (folio "E" + número de entrega). */
+  hojaBajaEntrega(entrega: number): Observable<HojaBaja[]> {
+    return this.http.get<HojaBaja[]>(`${API_BASE_URL}/farmacia/entregas/${entrega}/hoja-baja`, this.cabeceras());
+  }
+
   hojasBaja(central: string, dia?: string, ingreso?: number): Observable<HojaBaja[]> {
     const params: Record<string, string> = { central };
     if (dia) params['dia'] = dia;

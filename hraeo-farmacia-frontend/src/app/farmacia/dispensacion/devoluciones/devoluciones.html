@@ -39,6 +39,7 @@
                   <li class="fila" (click)="elegirEntrega(opcion)">
                     <div class="order-top"><strong>{{ opcion.paciente }}</strong><span>{{ opcion.folio }}</span></div>
                     <small>Exp. {{ opcion.expediente ?? '—' }} · receta {{ opcion.receta }} · {{ opcion.fecha }} · {{ opcion.partidas.length }} {{ opcion.partidas.length === 1 ? 'lote' : 'lotes' }}</small>
+                    <button class="link" type="button" (click)="$event.stopPropagation(); imprimirHojaBaja(opcion.id)">🖨 Hoja de baja</button>
                   </li>
                 }
               </ul>

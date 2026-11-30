@@ -7,6 +7,7 @@ import { HojaBaja, HospitalizacionApi } from '../hospitalizacion-api';
 // pestaña y manda a imprimir sola.
 // ?central=CE-HCLIN&dia=2026-07-29&ingreso=123: hojas por paciente (detalle en SICOMED).
 // ?central=CE-HCLIN&volumen=1&folio=4: baja por volumen del área, la que se captura en Intelisis.
+// ?entrega=123: la hoja de una entrega de Ventanilla.
 // Día, ingreso y folio son opcionales.
 @Component({
   selector: 'app-imprimir-bajas',
@@ -25,7 +26,10 @@ export class ImprimirBajas {
     const dia = parametros.get('dia') ?? undefined;
     const ingreso = parametros.get('ingreso');
     const folio = parametros.get('folio');
-    const hojas = parametros.get('volumen')
+    const entrega = parametros.get('entrega');
+    const hojas = entrega
+      ? this.api.hojaBajaEntrega(Number(entrega))
+      : parametros.get('volumen')
       ? this.api.bajasVolumen(central, dia, folio ? Number(folio) : undefined)
       : this.api.hojasBaja(central, dia, ingreso ? Number(ingreso) : undefined);
     hojas.subscribe({

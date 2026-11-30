@@ -423,6 +423,36 @@ public class ServicioHojasCarrito {
     }
 
     /**
+     * Hoja de baja de una entrega de Ventanilla: no lleva fila en farmacia_hoja_baja, el folio es el de la
+     * entrega ("E000123"), que se escribe en Observaciones al capturar el "Consumo Farmacia" en Intelisis.
+     */
+    public List<HojaBajaResponse> hojaDeEntrega(long entregaId) {
+        List<Map<String, Object>> hojas = haero.queryForList("""
+                SELECT e.id AS folio, e.id AS entrega, CAST(e.fecha AS date) AS dia, e.fecha, CAST(NULL AS varchar(40)) AS espacio,
+                       'VENTANILLA' AS central, r.folio AS receta_folio, r.paciente_nombre, r.paciente_expediente, u.nombre_completo
+                FROM farmacia_entrega e JOIN farmacia_receta r ON r.id = e.receta_id JOIN usuario u ON u.id = e.usuario_id
+                WHERE e.id = ?""", entregaId);
+        if (hojas.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No existe esa entrega");
+        }
+        Map<Long, List<Object[]>> partidas = new HashMap<>();
+        haero.query("""
+                SELECT p.entrega_id, rc.medicamento_clave, fl.numero_lote, fl.caducidad, SUM(p.piezas - p.piezas_devueltas)
+                FROM farmacia_entrega_partida p
+                JOIN farmacia_receta_clave rc ON rc.id = p.receta_clave_id
+                JOIN farmacia_lote fl ON fl.id = p.farmacia_lote_id
+                WHERE p.entrega_id = ?
+                GROUP BY p.entrega_id, rc.medicamento_clave, fl.numero_lote, fl.caducidad
+                HAVING SUM(p.piezas - p.piezas_devueltas) > 0
+                ORDER BY rc.medicamento_clave
+                """, rs -> {
+            partidas.computeIfAbsent(rs.getLong(1), k -> new ArrayList<>())
+                    .add(new Object[]{rs.getString(2), rs.getString(3), rs.getDate(4).toLocalDate(), rs.getInt(5)});
+        }, entregaId);
+        return armar(hojas, "entrega", partidas, "E");
+    }
+
+    /**
      * Piezas surtidas distintas a la dosis del día indicada (dosis_24h): la partida se marca para
      * revisarla después, igual que en el carrito. Agrega a cada partida un quinto dato (revisar).
      */

@@ -29,11 +29,14 @@ public class EntregasController {
     private final ServicioPacientesIntelisis servicioPacientes;
     private final ServicioDevoluciones servicioDevoluciones;
     private final ServicioRecetasIntelisis servicioRecetasIntelisis;
+    private final com.example.backend.farmacia.service.ServicioHojasCarrito hojas;
 
     public EntregasController(ServicioEntregas servicioEntregas,
                               ServicioPacientesIntelisis servicioPacientes,
                               ServicioDevoluciones servicioDevoluciones,
-                              ServicioRecetasIntelisis servicioRecetasIntelisis) {
+                              ServicioRecetasIntelisis servicioRecetasIntelisis,
+                              com.example.backend.farmacia.service.ServicioHojasCarrito hojas) {
+        this.hojas = hojas;
         this.servicioEntregas = servicioEntregas;
         this.servicioPacientes = servicioPacientes;
         this.servicioDevoluciones = servicioDevoluciones;
@@ -61,6 +64,12 @@ public class EntregasController {
     @PostMapping("/entregas")
     public ResponseEntity<EntregaResponse> registrar(@RequestBody RegistrarEntregaRequest request, Authentication authentication) {
         return ResponseEntity.status(HttpStatus.CREATED).body(servicioEntregas.registrar(request, authentication.getName()));
+    }
+
+    /** Hoja de baja de una entrega de Ventanilla (mismo formato que la del carrito), para imprimirla. */
+    @GetMapping("/entregas/{id}/hoja-baja")
+    public ResponseEntity<List<com.example.backend.farmacia.dto.HojaBajaResponse>> hojaBaja(@PathVariable long id) {
+        return ResponseEntity.ok(hojas.hojaDeEntrega(id));
     }
 
     public record ResurtirRequest(String motivo) {

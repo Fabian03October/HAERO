@@ -42,7 +42,11 @@
           </section>
         }
         @if (mensaje()) {
-          <div class="banner" [class.error]="tipoMensaje() === 'error'" [class.warn]="tipoMensaje() === 'warn'" [class.info]="tipoMensaje() === 'info'">{{ mensaje() }}</div>
+          <div class="banner" [class.error]="tipoMensaje() === 'error'" [class.warn]="tipoMensaje() === 'warn'" [class.info]="tipoMensaje() === 'info'">{{ mensaje() }}
+            @if (ultimaEntrega(); as entrega) {
+              <button class="btn chico" type="button" (click)="imprimirHojaBaja(entrega)">🖨 Imprimir hoja de baja</button>
+            }
+          </div>
         }
 
         <div class="entrega">

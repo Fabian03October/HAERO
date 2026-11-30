@@ -146,6 +146,8 @@ export class NuevaEntrega {
 
   // Lo que el paciente ya recibió en los últimos 30 días: para que no se lleve una dosis dos veces.
   readonly recientes = signal<EntregaReciente[]>([]);
+  // La entrega recién guardada: para imprimir su hoja de baja.
+  readonly ultimaEntrega = signal<number | null>(null);
   private readonly cargarRecientes = effect(() => {
     const expediente = this.paciente()?.expediente;
     if (!expediente) {
@@ -595,6 +597,7 @@ export class NuevaEntrega {
           const lotes = resultado.partidas.map((p) => `${p.lote} (${p.entregada} pzs)`).join(', ');
           const estado = { SURTIDA: 'surtida', PARCIAL: 'parcial', NO_DISPENSADA: 'no dispensada' }[resultado.receta.estado];
           this.limpiarTodo();
+          this.ultimaEntrega.set(resultado.id);
           this.mostrarMensaje(
             `${resultado.folio ? 'Entrega ' + resultado.folio + ' guardada' : 'Receta guardada'}. Receta ${resultado.receta.folio}: ${estado}.` +
               (lotes ? ` Lotes entregados: ${lotes}.` : ''),
@@ -608,7 +611,12 @@ export class NuevaEntrega {
       });
   }
 
+  imprimirHojaBaja(entrega: number): void {
+    window.open(`/farmacia/hospitalizacion/imprimir/bajas?entrega=${entrega}`, '_blank');
+  }
+
   limpiarTodo(): void {
+    this.ultimaEntrega.set(null);
     this.recetaExistente.set(null);
     this.recetasIntelisis.set([]);
     this.fefo.set({});
