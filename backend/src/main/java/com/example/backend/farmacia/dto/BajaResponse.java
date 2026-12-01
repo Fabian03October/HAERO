@@ -22,4 +22,6 @@ public class BajaResponse {
     private boolean deDevolucion;
     // Estante donde estaba en Farmacia (para retirarlo y entregarlo).
     private String ubicacion;
+    // Cuándo se capturó (puede ser después de "fecha", si la baja se registró tarde).
+    private LocalDateTime registradoEn;
 }

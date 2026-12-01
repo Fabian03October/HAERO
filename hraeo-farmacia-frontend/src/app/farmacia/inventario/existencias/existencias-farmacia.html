@@ -138,6 +138,10 @@
                               <label [for]="'baja-detalle-' + lote.id">Qué pasó</label>
                               <input [id]="'baja-detalle-' + lote.id" [ngModel]="bajaDetalle()" (ngModelChange)="bajaDetalle.set($event)" maxlength="300" placeholder="Ej. frasco roto, caja mojada" />
                             </div>
+                            <div class="field">
+                              <label [for]="'baja-fecha-' + lote.id">Fecha de la baja</label>
+                              <input [id]="'baja-fecha-' + lote.id" type="date" [max]="hoyIso" [ngModel]="bajaFecha()" (ngModelChange)="bajaFecha.set($event || hoyIso)" />
+                            </div>
                           </div>
                           <div class="baja-pie">
                             <small>{{ faltaParaBaja(lote) || 'Lista para registrar. Queda con tu usuario, la fecha y el motivo.' }}</small>

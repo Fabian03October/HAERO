@@ -144,7 +144,7 @@
                     <td>{{ baja.ubicacion ?? '—' }}</td>
                     <td class="number">{{ baja.piezas }}</td>
                     <td>{{ motivoTexto[baja.motivo] }}@if (baja.detalle) {<small class="sub">{{ baja.detalle }}</small>}</td>
-                    <td>{{ baja.usuario }}</td>
+                    <td>{{ baja.usuario }}@if (baja.registradoEn && baja.registradoEn.slice(0, 10) !== baja.fecha.slice(0, 10)) {<small class="sub">Lo capturó el {{ fecha(baja.registradoEn) }}</small>}</td>
                   </tr>
                 } @empty {
                   <tr><td colspan="8" class="empty">{{ cargando() ? 'Cargando…' : 'No hay bajas de este tipo en el periodo.' }}</td></tr>

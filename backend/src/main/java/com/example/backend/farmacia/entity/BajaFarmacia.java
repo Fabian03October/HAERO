@@ -43,6 +43,10 @@ public class BajaFarmacia {
     @Column(nullable = false)
     private LocalDateTime fecha = LocalDateTime.now();
 
+    // Cuándo se capturó en SICOMED; "fecha" es cuándo pasó (puede ser un día anterior).
+    @Column(name = "registrado_en")
+    private LocalDateTime registradoEn = LocalDateTime.now();
+
     @ManyToOne
     @JoinColumn(name = "usuario_id", nullable = false)
     private Usuario usuario;

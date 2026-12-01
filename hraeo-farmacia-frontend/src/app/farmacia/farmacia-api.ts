@@ -338,6 +338,8 @@ export interface Baja {
   deDevolucion: boolean;
   // Estante donde estaba (para retirarlo y entregarlo).
   ubicacion?: string | null;
+  // Cuándo se capturó en SICOMED (si la baja se registró después del día en que pasó).
+  registradoEn?: string | null;
 }
 
 // HU31 y HU32
@@ -880,8 +882,9 @@ export class FarmaciaApi {
     return this.http.post<ActaCaducos>(`${this.base}/actas-caducos`, { bajaIds, observaciones }, this.cabeceras());
   }
 
-  registrarBaja(loteId: number, piezas: number, motivo: MotivoBaja, detalle: string): Observable<Baja> {
-    return this.http.post<Baja>(`${this.base}/bajas`, { loteId, piezas, motivo, detalle }, this.cabeceras());
+  // fecha: día en que pasó (AAAA-MM-DD); si se captura tarde puede ser de días anteriores.
+  registrarBaja(loteId: number, piezas: number, motivo: MotivoBaja, detalle: string, fecha?: string): Observable<Baja> {
+    return this.http.post<Baja>(`${this.base}/bajas`, { loteId, piezas, motivo, detalle, fecha }, this.cabeceras());
   }
 
   // ---------- Baja en Intelisis (HU31, HU32) ----------

@@ -115,6 +115,9 @@ export class ExistenciasFarmacia {
   readonly bajaPiezas = signal<number | null>(null);
   readonly bajaMotivo = signal<'DANO' | 'EXTRAVIO'>('DANO');
   readonly bajaDetalle = signal('');
+  // Día en que pasó; de inicio hoy, se puede poner un día anterior si se captura tarde.
+  readonly hoyIso = new Date().toLocaleDateString('en-CA');
+  readonly bajaFecha = signal(this.hoyIso);
   readonly guardandoBaja = signal(false);
 
   empezarBaja(lote: LoteFarmacia): void {
@@ -122,6 +125,7 @@ export class ExistenciasFarmacia {
     this.bajaPiezas.set(null);
     this.bajaMotivo.set('DANO');
     this.bajaDetalle.set('');
+    this.bajaFecha.set(this.hoyIso);
   }
 
   faltaParaBaja(lote: LoteFarmacia): string {
@@ -136,7 +140,7 @@ export class ExistenciasFarmacia {
     if (this.faltaParaBaja(lote) || this.guardandoBaja()) return;
     const piezas = Number(this.bajaPiezas());
     this.guardandoBaja.set(true);
-    this.api.registrarBaja(lote.id, piezas, this.bajaMotivo(), this.bajaDetalle().trim()).subscribe({
+    this.api.registrarBaja(lote.id, piezas, this.bajaMotivo(), this.bajaDetalle().trim(), this.bajaFecha()).subscribe({
       next: (baja) => {
         this.guardandoBaja.set(false);
         this.dandoDeBaja.set(null);

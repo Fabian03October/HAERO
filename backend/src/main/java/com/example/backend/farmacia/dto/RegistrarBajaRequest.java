@@ -11,4 +11,6 @@ public class RegistrarBajaRequest {
     // CADUCIDAD, DANO o EXTRAVIO.
     private String motivo;
     private String detalle;
+    // Día en que pasó (vacío = hoy); puede ser de los últimos días si se capturó tarde.
+    private java.time.LocalDate fecha;
 }

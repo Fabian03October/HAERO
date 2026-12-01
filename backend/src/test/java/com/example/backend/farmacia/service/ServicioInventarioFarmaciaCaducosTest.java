@@ -97,4 +97,19 @@ class ServicioInventarioFarmaciaCaducosTest {
                 .hasMessageContaining("ya caducó");
         verify(bajas, never()).save(any());
     }
+
+    @Test
+    void aMano_seGuardaConLaFechaElegidaYCuandoSeCapturo() {
+        when(lotes.findById(1L)).thenReturn(Optional.of(lote(LocalDate.now().plusMonths(6), 10)));
+        when(lotes.save(any())).thenAnswer(i -> i.getArgument(0));
+        RegistrarBajaRequest ayer = baja(BajaFarmacia.DANO);
+        ayer.setFecha(LocalDate.now().minusDays(1));
+        var respuesta = servicio.registrarBaja(ayer, "farmacia1");
+        assertThat(respuesta.getFecha().toLocalDate()).isEqualTo(LocalDate.now().minusDays(1));
+        assertThat(respuesta.getRegistradoEn().toLocalDate()).isEqualTo(LocalDate.now());
+
+        RegistrarBajaRequest manana = baja(BajaFarmacia.DANO);
+        manana.setFecha(LocalDate.now().plusDays(1));
+        assertThatThrownBy(() -> servicio.registrarBaja(manana, "farmacia1")).hasMessageContaining("puede ser de hoy");
+    }
 }

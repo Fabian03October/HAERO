@@ -28,6 +28,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -388,9 +390,17 @@ public class ServicioInventarioFarmacia {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Las piezas deben ser mayores a cero y no más de las " + lote.getPiezas() + " que hay en el lote");
         }
+        LocalDate dia = request.getFecha() == null ? LocalDate.now() : request.getFecha();
+        if (dia.isAfter(LocalDate.now()) || dia.isBefore(LocalDate.now().minusDays(DIAS_BAJA_ATRASADA))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La fecha de la baja puede ser de hoy o de los últimos " + DIAS_BAJA_ATRASADA + " días");
+        }
+        // La hora de captura con el día elegido; quién y cuándo se capturó quedan en usuario y registrado_en.
+        LocalDateTime fecha = dia.atTime(LocalTime.now());
         Usuario usuario = usuario(nombreUsuario);
         BajaFarmacia baja = guardarBaja(lote, request.getPiezas(), motivo, detalle, null, usuario);
-        mover(lote, MovimientoFarmacia.BAJA, -request.getPiezas(), baja.getId(), usuario);
+        baja.setFecha(fecha);
+        mover(lote, MovimientoFarmacia.BAJA, -request.getPiezas(), baja.getId(), usuario).setFecha(fecha);
         return aRespuesta(baja);
     }
 
@@ -398,6 +408,8 @@ public class ServicioInventarioFarmacia {
      * Registra la baja. No descuenta piezas: quien la llama decide (lo dañado de una
      * devolución nunca regresó al inventario, así que no se descuenta).
      */
+    static final int DIAS_BAJA_ATRASADA = 30;
+
     BajaFarmacia guardarBaja(LoteFarmacia lote, int piezas, String motivo, String detalle,
                              PartidaDevolucion partidaDevolucion, Usuario usuario) {
         BajaFarmacia baja = new BajaFarmacia();
@@ -414,7 +426,8 @@ public class ServicioInventarioFarmacia {
         LoteFarmacia lote = baja.getLote();
         return new BajaResponse(baja.getId(), lote.getMedicamento().getClave(), lote.getMedicamento().getNombreGenerico(),
                 lote.getNumeroLote(), lote.getCaducidad(), baja.getPiezas(), baja.getMotivo(), baja.getDetalle(),
-                baja.getFecha(), baja.getUsuario().getNombreCompleto(), baja.getPartidaDevolucion() != null, lote.getUbicacion());
+                baja.getFecha(), baja.getUsuario().getNombreCompleto(), baja.getPartidaDevolucion() != null, lote.getUbicacion(),
+                baja.getRegistradoEn());
     }
 
     // ---------- comunes ----------
