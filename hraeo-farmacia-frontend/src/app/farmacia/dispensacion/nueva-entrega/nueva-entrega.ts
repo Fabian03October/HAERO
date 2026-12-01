@@ -546,6 +546,14 @@ export class NuevaEntrega {
     this.limpiarCodigo();
   }
 
+  // Como en Hospitalización: si la caja no trae código de barras, se agrega la clave a mano y el lote sale por FEFO.
+  entregarSinEscanear(clave: string): void {
+    this.cajas.update((lista) => [
+      ...lista,
+      { id: this.siguienteId++, codigo: '', gtin: 'Sin escanear', lote: '', caducidad: '', clave, piezas: this.piezasDeCaja(clave) },
+    ]);
+  }
+
   codigoDesdeCamara(codigo: string): void {
     this.camaraAbierta.set(false);
     this.codigoEscaneado = codigo;

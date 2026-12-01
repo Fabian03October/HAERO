@@ -298,6 +298,9 @@
                         <input type="checkbox" [checked]="item.noDispensada" (change)="marcarNoDispensada(item.clave, $any($event.target).checked)" />
                         No dispensada
                       </label>
+                      @if (item.pendiente > 0 && !item.noDispensada) {
+                        <button class="link" type="button" title="Solo si la caja no trae código de barras: el lote se toma por caducidad (FEFO)" (click)="entregarSinEscanear(item.clave)">Entregar sin escanear</button>
+                      }
                       @if (item.noDispensada) {
                         <input class="celda motivo" [ngModel]="item.motivo" (ngModelChange)="cambiarMotivo(item.clave, $event)" placeholder="Motivo" />
                       } @else if (item.estado === 'PARCIAL') {
