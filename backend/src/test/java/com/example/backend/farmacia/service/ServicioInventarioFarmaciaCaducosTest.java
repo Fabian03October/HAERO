@@ -112,4 +112,13 @@ class ServicioInventarioFarmaciaCaducosTest {
         manana.setFecha(LocalDate.now().plusDays(1));
         assertThatThrownBy(() -> servicio.registrarBaja(manana, "farmacia1")).hasMessageContaining("puede ser de hoy");
     }
+
+    @Test
+    void bajaDeVarias_unLoteUnaSolaVezYSeGuardanTodas() {
+        when(lotes.findById(1L)).thenReturn(Optional.of(lote(LocalDate.now().plusMonths(6), 10)));
+        when(lotes.save(any())).thenAnswer(i -> i.getArgument(0));
+        assertThatThrownBy(() -> servicio.registrarBajas(List.of(baja(BajaFarmacia.DANO), baja(BajaFarmacia.DANO)), "farmacia1"))
+                .hasMessageContaining("dos veces");
+        assertThat(servicio.registrarBajas(List.of(baja(BajaFarmacia.DANO)), "farmacia1")).hasSize(1);
+    }
 }

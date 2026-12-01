@@ -109,4 +109,29 @@ public class InventarioFarmaciaController {
     public ResponseEntity<BajaResponse> registrarBaja(@RequestBody RegistrarBajaRequest request, Authentication authentication) {
         return ResponseEntity.status(HttpStatus.CREATED).body(servicio.registrarBaja(request, authentication.getName()));
     }
+
+    /** Lote y piezas de la baja de varias claves. */
+    public record PartidaBaja(Long loteId, Integer piezas) {
+    }
+
+    /** Baja de varias claves a la vez: mismo motivo, el porqué del químico y la fecha; todo o nada. */
+    public record BajasVarias(java.util.List<PartidaBaja> partidas, String motivo, String detalle, java.time.LocalDate fecha) {
+    }
+
+    @PostMapping("/bajas/varias")
+    public ResponseEntity<java.util.List<BajaResponse>> registrarBajas(@RequestBody BajasVarias request, Authentication authentication) {
+        if (request.partidas() == null || request.partidas().isEmpty()) {
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST, "Elige al menos un lote para dar de baja");
+        }
+        java.util.List<RegistrarBajaRequest> bajas = request.partidas().stream().map(p -> {
+            RegistrarBajaRequest r = new RegistrarBajaRequest();
+            r.setLoteId(p.loteId());
+            r.setPiezas(p.piezas());
+            r.setMotivo(request.motivo());
+            r.setDetalle(request.detalle());
+            r.setFecha(request.fecha());
+            return r;
+        }).toList();
+        return ResponseEntity.status(HttpStatus.CREATED).body(servicio.registrarBajas(bajas, authentication.getName()));
+    }
 }

@@ -410,6 +410,15 @@ public class ServicioInventarioFarmacia {
      */
     static final int DIAS_BAJA_ATRASADA = 30;
 
+    /** Varias bajas en una sola transacción (si una no procede, no se guarda ninguna); un lote una sola vez. */
+    @Transactional
+    public List<BajaResponse> registrarBajas(List<RegistrarBajaRequest> bajas, String nombreUsuario) {
+        if (bajas.stream().map(RegistrarBajaRequest::getLoteId).distinct().count() < bajas.size()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Un mismo lote viene dos veces: junta sus piezas en un renglón");
+        }
+        return bajas.stream().map(b -> registrarBaja(b, nombreUsuario)).toList();
+    }
+
     BajaFarmacia guardarBaja(LoteFarmacia lote, int piezas, String motivo, String detalle,
                              PartidaDevolucion partidaDevolucion, Usuario usuario) {
         BajaFarmacia baja = new BajaFarmacia();

@@ -25,3 +25,8 @@ td.codigos code { display: inline-block; margin: 1px 4px 1px 0; padding: 2px 6px
 /* Para que la tabla quepa: la marca de seguridad va debajo de la clave y "Por caducar" debajo de la fecha. */
 td.apilado > app-marca-seguridad, td.apilado > .pill { display: block; width: fit-content; margin: 3px 0 0; }
 .baja-titulo span { margin-left: 6px; }
+
+/* Baja de varias claves. */
+.baja-varias { border: 1px solid var(--color-borde, #ddd); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; background: var(--color-card); }
+.baja-varias h3 { margin: 0 0 8px; font-size: 1rem; }
+.baja-varias table { width: 100%; margin-bottom: 10px; }

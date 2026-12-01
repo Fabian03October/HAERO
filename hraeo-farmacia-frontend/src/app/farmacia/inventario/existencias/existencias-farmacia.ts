@@ -6,7 +6,7 @@ import { Sidebar } from '../../../shared/sidebar/sidebar';
 import { leerGs1 } from '../../../shared/gs1';
 import { mensajeDeError } from '../../../almacen/almacen-api';
 import { FARMACIA_MENU } from '../../farmacia-nav';
-import { FarmaciaApi, LoteFarmacia } from '../../farmacia-api';
+import { Baja, FarmaciaApi, LoteFarmacia } from '../../farmacia-api';
 import { MarcaSeguridad } from '../../../shared/marca-seguridad/marca-seguridad';
 import { descargarCsv, hoyIso } from '../../../shared/csv';
 import { CajasQuirofano, PiezasEnCaja } from '../../cajas-quirofano/cajas-quirofano';
@@ -108,6 +108,58 @@ export class ExistenciasFarmacia {
         this.cargando.set(false);
       },
     });
+  }
+
+  // ---------- Baja de varias claves: elegir lotes → piezas, motivo y porqué → verificar → finalizar → acta ----------
+  readonly varias = signal<{ lote: LoteFarmacia; piezas: number | null }[]>([]);
+  readonly variasPaso = signal<'CAPTURA' | 'VERIFICAR' | 'LISTA'>('CAPTURA');
+  readonly variasMotivo = signal<'DANO' | 'EXTRAVIO'>('DANO');
+  readonly variasDetalle = signal('');
+  readonly variasFecha = signal(new Date().toLocaleDateString('en-CA'));
+  readonly variasHechas = signal<Baja[]>([]);
+  enVarias(lote: LoteFarmacia): boolean {
+    return this.varias().some((v) => v.lote.id === lote.id);
+  }
+  alternarVarias(lote: LoteFarmacia): void {
+    this.variasPaso.set('CAPTURA');
+    this.varias.update((l) => (l.some((v) => v.lote.id === lote.id) ? l.filter((v) => v.lote.id !== lote.id) : [...l, { lote, piezas: null }]));
+  }
+  piezasVarias(id: number, piezas: number | null): void {
+    this.varias.update((l) => l.map((v) => (v.lote.id === id ? { ...v, piezas } : v)));
+  }
+  readonly faltaVarias = computed(() => {
+    const mal = this.varias().find((v) => !Number.isInteger(Number(v.piezas)) || Number(v.piezas) <= 0 || Number(v.piezas) > v.lote.piezas);
+    if (mal) return `Revisa las piezas de ${mal.lote.clave} lote ${mal.lote.lote} (de 1 a ${mal.lote.piezas}).`;
+    if (!this.variasDetalle().trim()) return 'Escribe por qué se dan de baja.';
+    return '';
+  });
+  finalizarVarias(): void {
+    if (this.faltaVarias() || this.guardandoBaja()) return;
+    this.guardandoBaja.set(true);
+    this.api
+      .registrarBajas(this.varias().map((v) => ({ loteId: v.lote.id, piezas: Number(v.piezas) })), this.variasMotivo(), this.variasDetalle().trim(), this.variasFecha())
+      .subscribe({
+        next: (bajas) => {
+          this.guardandoBaja.set(false);
+          this.variasHechas.set(bajas);
+          this.variasPaso.set('LISTA');
+          this.varias.set([]);
+          this.variasDetalle.set('');
+          this.cargarExistencias();
+        },
+        error: (error) => {
+          this.guardandoBaja.set(false);
+          this.avisoCodigo.set({ tipo: 'error', texto: mensajeDeError(error, 'No se dio de baja nada.') });
+        },
+      });
+  }
+  async imprimirActaVarias(): Promise<void> {
+    const { armarReporteBajas } = await import('../bajas/reporte-bajas');
+    const { cargarLogo } = await import('../../../almacen/despacho/salidas-registradas/comprobante-salidas');
+    const bajas = this.variasHechas();
+    const dia = bajas[0]?.fecha.slice(0, 10).split('-').reverse().join('/') ?? '';
+    armarReporteBajas(bajas, 'Acta de baja', dia, this.session.usuarioActual()?.nombreCompleto ?? '', await cargarLogo())
+      .save(`acta-de-baja-${bajas[0]?.fecha.slice(0, 10) ?? ''}.pdf`);
   }
 
   // ---------- Baja por daño o extravío (lo caducado se da de baja solo, a las 00:00) ----------

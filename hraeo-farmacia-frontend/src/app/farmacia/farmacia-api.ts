@@ -884,6 +884,11 @@ export class FarmaciaApi {
     return this.http.post<ActaCaducos>(`${this.base}/actas-caducos`, { bajaIds, observaciones }, this.cabeceras());
   }
 
+  /** Baja de varios lotes a la vez (todo o nada), con el mismo motivo, el porqué y la fecha. */
+  registrarBajas(partidas: { loteId: number; piezas: number }[], motivo: MotivoBaja, detalle: string, fecha: string): Observable<Baja[]> {
+    return this.http.post<Baja[]>(`${this.base}/bajas/varias`, { partidas, motivo, detalle, fecha }, this.cabeceras());
+  }
+
   // fecha: día en que pasó (AAAA-MM-DD); si se captura tarde puede ser de días anteriores.
   registrarBaja(loteId: number, piezas: number, motivo: MotivoBaja, detalle: string, fecha?: string): Observable<Baja> {
     return this.http.post<Baja>(`${this.base}/bajas`, { loteId, piezas, motivo, detalle, fecha }, this.cabeceras());

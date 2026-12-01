@@ -45,6 +45,67 @@
             <p class="hint aviso">{{ avisoBusqueda() }}</p>
           }
 
+          <!-- Baja de varias claves -->
+          @if (varias().length || variasPaso() === 'LISTA') {
+            <section class="baja-varias">
+              @if (variasPaso() === 'LISTA') {
+                <p><strong>Listo: se dieron de baja {{ variasHechas().length }} lotes.</strong> Aparecen en Caducados y mermas.</p>
+                <div class="acciones">
+                  <button class="btn" type="button" (click)="imprimirActaVarias()">🖨 Imprimir acta</button>
+                  <button class="link" type="button" (click)="variasPaso.set('CAPTURA'); variasHechas.set([])">Cerrar</button>
+                </div>
+              } @else {
+                <h3>Baja de varias claves · {{ varias().length }} {{ varias().length === 1 ? 'lote' : 'lotes' }}</h3>
+                <table>
+                  <thead><tr><th>Clave</th><th>Lote</th><th class="number">Hay</th><th class="number">Piezas a dar de baja</th><th></th></tr></thead>
+                  <tbody>
+                    @for (v of varias(); track v.lote.id) {
+                      <tr>
+                        <td><strong>{{ v.lote.clave }}</strong><small class="sub">{{ v.lote.medicamento }}</small></td>
+                        <td>{{ v.lote.lote }}</td>
+                        <td class="number">{{ v.lote.piezas }}</td>
+                        <td class="number">
+                          @if (variasPaso() === 'CAPTURA') {
+                            <input class="celda corta" type="number" min="1" [max]="v.lote.piezas" [ngModel]="v.piezas" (ngModelChange)="piezasVarias(v.lote.id, $event)" [attr.aria-label]="'Piezas de ' + v.lote.clave" />
+                          } @else { {{ v.piezas }} }
+                        </td>
+                        <td>@if (variasPaso() === 'CAPTURA') { <button class="link" type="button" (click)="alternarVarias(v.lote)">Quitar</button> }</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+                <div class="baja-campos">
+                  <div class="field">
+                    <label for="varias-motivo">Motivo</label>
+                    <select id="varias-motivo" [disabled]="variasPaso() !== 'CAPTURA'" [ngModel]="variasMotivo()" (ngModelChange)="variasMotivo.set($event)">
+                      <option value="DANO">Daño</option>
+                      <option value="EXTRAVIO">Extravío</option>
+                    </select>
+                  </div>
+                  <div class="field detalle">
+                    <label for="varias-detalle">¿Por qué se dan de baja? (químico)</label>
+                    <input id="varias-detalle" maxlength="300" [readonly]="variasPaso() !== 'CAPTURA'" [ngModel]="variasDetalle()" (ngModelChange)="variasDetalle.set($event)" placeholder="Ej. se rompieron al caer la charola" />
+                  </div>
+                  <div class="field">
+                    <label for="varias-fecha">Fecha de la baja</label>
+                    <input id="varias-fecha" type="date" [max]="hoyIso" [readonly]="variasPaso() !== 'CAPTURA'" [ngModel]="variasFecha()" (ngModelChange)="variasFecha.set($event || hoyIso)" />
+                  </div>
+                </div>
+                <div class="baja-pie">
+                  @if (variasPaso() === 'CAPTURA') {
+                    <small>{{ faltaVarias() || 'Revisa y da "Verificar".' }}</small>
+                    <button class="link" type="button" (click)="varias.set([])">Cancelar</button>
+                    <button class="btn" type="button" [disabled]="!!faltaVarias()" (click)="variasPaso.set('VERIFICAR')">Verificar →</button>
+                  } @else {
+                    <small><strong>Verifica:</strong> se darán de baja {{ varias().length }} lotes por {{ variasMotivo() === 'DANO' ? 'daño' : 'extravío' }}. No se puede deshacer.</small>
+                    <button class="link" type="button" (click)="variasPaso.set('CAPTURA')">← Corregir</button>
+                    <button class="btn danger" type="button" [disabled]="guardandoBaja()" (click)="finalizarVarias()">{{ guardandoBaja() ? 'Guardando…' : 'Finalizar' }}</button>
+                  }
+                </div>
+              }
+            </section>
+          }
+
           <div class="table-wrap">
             <table>
               <thead>
@@ -113,6 +174,9 @@
                       <td>
                         @if (lote.estado !== 'VENCIDO') {
                           <button class="link" type="button" (click)="empezarBaja(lote)">Dar de baja</button>
+                          <label class="check" title="Agregar a la baja de varias claves">
+                            <input type="checkbox" [checked]="enVarias(lote)" (change)="alternarVarias(lote)" /> Varias
+                          </label>
                         }
                       </td>
                     }
