@@ -1,3 +1,4 @@
+import { ActivatedRoute } from '@angular/router';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ROL_ETIQUETA, Session } from '../../../auth/session';
@@ -87,6 +88,12 @@ export class Devoluciones {
 
   constructor() {
     this.cargarDelDia();
+    // Desde Hospitalización o el historial de hojas de baja: llega con la receta o el folio de la entrega ya buscado.
+    const buscar = inject(ActivatedRoute).snapshot.queryParamMap.get('buscar');
+    if (buscar) {
+      this.busqueda.set(buscar);
+      this.buscar();
+    }
   }
 
   private cargarDelDia(): void {

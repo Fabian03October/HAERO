@@ -1,6 +1,5 @@
 import { Component, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { forkJoin, map } from 'rxjs';
 import { mensajeDeError } from '../../almacen/almacen-api';
 import { HojaBaja, HospitalizacionApi } from '../hospitalizacion-api';
 
@@ -32,9 +31,6 @@ export class ImprimirBajas {
     const porPaciente = this.api.hojasBaja(central, dia, ingreso ? Number(ingreso) : undefined);
     const hojas = entrega
       ? this.api.hojaBajaEntrega(Number(entrega))
-      : parametros.get('volumen') && parametros.get('pacientes')
-      // Al terminar el carrito: la baja por volumen y, detrás, la hoja de cada paciente con su nombre.
-      ? forkJoin([volumen, porPaciente]).pipe(map(([v, p]) => [...v, ...p]))
       : parametros.get('volumen')
       ? volumen
       : porPaciente;

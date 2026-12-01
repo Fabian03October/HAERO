@@ -49,7 +49,10 @@
                     <td>{{ s.receta }}</td>
                     <td class="number">{{ s.piezas }}</td>
                     <td>{{ s.despachador }}</td>
-                    <td><button class="btn secondary chico" type="button" (click)="imprimir(s)">🖨 Hoja de baja</button></td>
+                    <td>
+                      <button class="btn secondary chico" type="button" (click)="imprimir(s)">🖨 Hoja de baja</button>
+                      <a class="link danger" [routerLink]="'/farmacia/dispensacion/devoluciones'" [queryParams]="{ buscar: s.folio }" title="Regresa el medicamento al inventario de Farmacia">↩ Devolver</a>
+                    </td>
                   </tr>
                 } @empty {
                   <tr><td colspan="8" class="empty">{{ cargando() ? 'Buscando…' : 'No hay surtidos con esos filtros.' }}</td></tr>

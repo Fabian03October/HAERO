@@ -347,7 +347,7 @@
                         <app-cantidad-piezas idCampo="piezas-carrito" [clave]="porSurtir()?.clave" [(piezas)]="piezas" (enter)="confirmarSurtido()"
                                              [placeholder]="candidato()?.sugeridas ? '' : 'Anota'" />
                         <small class="sub">{{ candidato()?.sugeridas ? 'Sugerido según la indicación; cámbialo si entregas otra cantidad.' : 'La indicación no permite calcularlo: anota lo que entregas.' }}</small>
-                        <button class="btn" type="button" [disabled]="!candidato() || !piezas() || surtiendo()" (click)="confirmarSurtido()">{{ surtiendo() ? 'Guardando…' : 'Meter al carrito · cama ' + (candidato()?.espacio ?? '') }}</button>
+                        <button class="btn" type="button" [disabled]="!candidato() || !piezas() || surtiendo()" (click)="confirmarSurtido()">{{ surtiendo() ? 'Guardando…' : (candidato() ? 'Meter al carrito · cama ' + candidato()!.espacio : 'Elige a qué paciente va') }}</button>
                       </div>
                     </div>
                   }
@@ -481,7 +481,12 @@
                             }
                           </td>
                           <td class="number">{{ h.totalPiezas }}</td>
-                          <td><button class="link" type="button" (click)="abrirBajas({ ingreso: h.idIngreso, dia: diaSurtidos() })">🖨 Reimprimir</button></td>
+                          <td>
+                            <button class="link" type="button" (click)="abrirBajas({ ingreso: h.idIngreso, dia: diaSurtidos() })">🖨 Reimprimir</button>
+                            @if (h.idIngreso) {
+                              <button class="link danger" type="button" title="El paciente se fue o no se aplicó: regresa el medicamento al inventario de Farmacia" (click)="devolver(h.idIngreso)">↩ Devolver medicamento</button>
+                            }
+                          </td>
                         </tr>
                       } @empty {
                         <tr><td colspan="6" class="empty">{{ filtroSurtidos().trim() ? 'Ningún paciente coincide.' : 'No hay surtidos terminados ese día.' }}</td></tr>

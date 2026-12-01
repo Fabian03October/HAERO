@@ -367,7 +367,7 @@ export class Hospitalizacion {
   }
 
   // Hojas por paciente (ingreso opcional) o bajas por volumen (volumen = true, folio opcional), del día elegido.
-  abrirBajas(opciones: { ingreso?: number | null; volumen?: boolean; folio?: number; dia?: string; pacientes?: boolean }): void {
+  abrirBajas(opciones: { ingreso?: number | null; volumen?: boolean; folio?: number; dia?: string }): void {
     const url = this.router.serializeUrl(this.router.createUrlTree(['/farmacia/hospitalizacion/imprimir/bajas'], {
       queryParams: {
         central: this.area(),
@@ -375,7 +375,6 @@ export class Hospitalizacion {
         ingreso: opciones.ingreso ?? null,
         volumen: opciones.volumen ? 1 : null,
         folio: opciones.folio ?? null,
-        pacientes: opciones.pacientes ? 1 : null,
       },
     }));
     window.open(url, '_blank');
@@ -542,7 +541,13 @@ export class Hospitalizacion {
     }
     this.surtidoDesdeHistorial.set(desdeHistorial);
     this.porSurtir.set(escaneo);
-    this.elegirCandidato(candidato);
+    // Si varios pacientes lo tienen pendiente, no se marca ninguno: el despachador toca la cama (evita surtir al que no es).
+    if (escaneo.candidatos.length > 1) {
+      this.candidato.set(null);
+      this.piezas.set(null);
+    } else {
+      this.elegirCandidato(candidato);
+    }
     this.mensajeCarrito.set('');
   }
 
@@ -604,6 +609,13 @@ export class Hospitalizacion {
     });
   }
 
+  // Lo surtido que regresa (el paciente se fue, no se aplicó): se registra en Devoluciones con su receta del día.
+  devolver(idIngreso: number): void {
+    this.router.navigate(['/farmacia/dispensacion/devoluciones'], {
+      queryParams: { buscar: `HOSP-${this.diaSurtidos().replaceAll('-', '')}-${idIngreso}` },
+    });
+  }
+
   // Saca del carrito lo que se metió (por ejemplo, porque el médico lo canceló): regresa al inventario.
   sacarDelCarrito(cama: CamaCarrito, linea: LineaCarrito): void {
     if (!linea.clave) return;
@@ -636,7 +648,8 @@ export class Hospitalizacion {
         this.avisarCarrito(urgencia
           ? `Urgencia sumada a la baja del día ${baja.observaciones}: ahora ${baja.totalPiezas} pzs. Si ya la capturaste en Intelisis, agrega solo lo surtido de urgencia.`
           : `Carrito terminado: baja por volumen ${baja.observaciones} (${baja.totalPiezas} pzs). Captúrala en Intelisis con ese folio en Observaciones.`, 'info');
-        this.abrirBajas({ volumen: true, folio: bajas[0].folio, pacientes: true });
+        // Sale la hoja de cada paciente; la baja por volumen se reimprime en "Surtidos del día".
+        this.abrirBajas({});
       },
       error: (error) => {
         this.terminando.set(false);

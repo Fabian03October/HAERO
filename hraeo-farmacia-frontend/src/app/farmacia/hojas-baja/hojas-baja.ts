@@ -1,5 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { ROL_ETIQUETA, Session } from '../../auth/session';
 import { Topbar } from '../../shared/topbar/topbar';
 import { Sidebar } from '../../shared/sidebar/sidebar';
@@ -12,7 +13,7 @@ import { abrirHojaBaja } from './abrir-hoja-baja';
 // Historial de surtidos de todas las áreas: cada uno con su hoja de baja para reimprimir.
 @Component({
   selector: 'app-hojas-baja',
-  imports: [FormsModule, Topbar, Sidebar, Paginador],
+  imports: [FormsModule, RouterLink, Topbar, Sidebar, Paginador],
   templateUrl: './hojas-baja.html',
   styleUrls: ['../panel-farmacia/panel-farmacia.css', '../farmacia-comun.css'],
 })
