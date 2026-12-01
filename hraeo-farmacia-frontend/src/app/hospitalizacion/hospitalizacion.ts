@@ -117,7 +117,8 @@ export class Hospitalizacion {
   readonly surtiendo = signal(false);
   readonly mensajeCarrito = signal('');
   readonly tipoMensajeCarrito = signal<'info' | 'error' | 'warn'>('info');
-  readonly soloPendientes = signal(false);
+  // Lo ya surtido hoy no vuelve a aparecer (se ve quitando la palomita "Solo pendientes").
+  readonly soloPendientes = signal(true);
   // Historial de una cama del carrito (7 días); lo que se surta desde ahí entra al carrito de hoy.
   readonly historial = signal<HistorialCama | null>(null);
   readonly cargandoHistorial = signal<number | null>(null);
@@ -542,7 +543,8 @@ export class Hospitalizacion {
     this.surtidoDesdeHistorial.set(desdeHistorial);
     this.porSurtir.set(escaneo);
     // Si varios pacientes lo tienen pendiente, no se marca ninguno: el despachador toca la cama (evita surtir al que no es).
-    if (escaneo.candidatos.length > 1) {
+    // Tampoco si al único ya se le surtió hoy: darle más es a propósito.
+    if (escaneo.candidatos.length > 1 || escaneo.candidatos[0]?.entregadas > 0) {
       this.candidato.set(null);
       this.piezas.set(null);
     } else {
