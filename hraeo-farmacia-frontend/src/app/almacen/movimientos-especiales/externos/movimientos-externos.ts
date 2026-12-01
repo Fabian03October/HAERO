@@ -46,6 +46,7 @@ const CUMPLE_ESTATUS: Record<Exclude<FiltroEstatus, ''>, (estatus: EstatusExpedi
 // - Préstamo: oficio de solicitud al crearlo, devoluciones parciales o totales, y
 //   documento de cierre cuando ya se devolvió todo. Se vence si pasa la fecha límite.
 // - Transferencia (esqueleto): documento de envío al crearla y de recepción para confirmarla.
+import { resolverClave } from '../../../shared/buscar';
 @Component({
   selector: 'app-movimientos-externos',
   imports: [Paginador, FormsModule, DatePipe],
@@ -86,7 +87,9 @@ export class MovimientosExternos {
   readonly guardando = signal(false);
   readonly mensaje = signal('');
 
-  readonly existenciasDeClave = computed(() => this.existenciasDe(this.clave()));
+  // "1937" o "193700" bastan si solo una clave coincide.
+  readonly claveResuelta = computed(() => resolverClave(this.clave(), this.solicitudes.clavesConocidas()) ?? this.clave().trim());
+  readonly existenciasDeClave = computed(() => this.existenciasDe(this.claveResuelta()));
 
   cambiarClave(valor: string): void {
     this.clave.set(valor);
@@ -100,7 +103,7 @@ export class MovimientosExternos {
   }
 
   async registrar(): Promise<void> {
-    const clave = this.clave().trim();
+    const clave = this.claveResuelta();
     if (clave && !this.solicitudes.clavesConocidas().includes(clave)) {
       this.mensaje.set('La clave no existe en el catálogo.');
       return;

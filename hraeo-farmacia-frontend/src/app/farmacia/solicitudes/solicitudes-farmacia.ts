@@ -16,6 +16,7 @@ import { Notificaciones } from '../../shared/notificaciones/notificaciones';
 // quién hizo cada una, para que en cambio de turno se vea lo pendiente y no se pida
 // dos veces lo mismo.
 // La clave se elige del catálogo de medicamentos; el backend la vuelve a validar al guardar.
+import { resolverClave } from '../../shared/buscar';
 @Component({
   selector: 'app-solicitudes-farmacia',
   imports: [Paginador, FormsModule, DatePipe, Topbar, Sidebar],
@@ -79,7 +80,9 @@ export class SolicitudesFarmacia {
 
   readonly catalogo = signal<Medicamento[]>([]);
   readonly clave = signal('');
-  readonly medicamento = computed(() => this.catalogo().find((item) => item.clave === this.clave().trim()));
+  // "1937" o "193700" bastan si solo una clave coincide.
+  readonly claveResuelta = computed(() => resolverClave(this.clave(), this.catalogo().map((m) => m.clave)) ?? this.clave().trim());
+  readonly medicamento = computed(() => this.catalogo().find((item) => item.clave === this.claveResuelta()));
   readonly solicitante = computed(() => this.session.usuarioActual()?.nombreCompleto ?? '');
   cantidad = 0;
   // Se pide por caja (normal) o por paquete; con paquete, Almacén anota cuántas cajas trae cada uno.
@@ -139,7 +142,7 @@ export class SolicitudesFarmacia {
 
   /** Agrega la clave al pedido; si ya estaba, suma la cantidad. */
   async agregar(): Promise<void> {
-    const clave = this.clave().trim();
+    const clave = this.claveResuelta();
     if (!clave) {
       this.mostrarMensaje('Escribe la clave del medicamento.', 'error');
       return;

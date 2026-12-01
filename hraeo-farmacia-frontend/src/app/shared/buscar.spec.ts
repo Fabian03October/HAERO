@@ -10,3 +10,16 @@ describe('coincide', () => {
     expect(coincide('CAMA 12 FABIAN JIMENEZ CASTILLEJOS', 'cama 12')).toBe(true);
   });
 });
+
+import { coincideClave, resolverClave } from './buscar';
+
+describe('coincideClave', () => {
+  it('encuentra la clave con unos números, con o sin puntos', () => {
+    expect(coincideClave('010.000.1937.00', '1937')).toBe(true);
+    expect(coincideClave('010.000.1937.00', '193700')).toBe(true);
+    expect(coincideClave('010.000.5721.01', '5721.01')).toBe(true);
+    expect(coincideClave('010.000.0104.00', '1937')).toBe(false);
+    expect(resolverClave('1937', ['010.000.1937.00', '010.000.0104.00'])).toBe('010.000.1937.00');
+    expect(resolverClave('5721', ['010.000.5721.00', '010.000.5721.01'])).toBeNull();
+  });
+});

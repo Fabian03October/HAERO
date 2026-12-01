@@ -20,6 +20,7 @@ type Filtro = '' | 'FEFO' | 'POR_CADUCAR' | 'VENCIDO';
 
 // Farmacia · Existencias (HU27). El inventario de Farmacia se llena con el alta inicial (HU25)
 // y la recepción (HU26); el backend calcula el lote que sale primero, los por caducar y los vencidos.
+import { coincideClave } from '../../../shared/buscar';
 @Component({
   selector: 'app-existencias-farmacia',
   imports: [MarcaSeguridad, FormsModule, Topbar, Sidebar, Paginador],
@@ -235,7 +236,8 @@ export class ExistenciasFarmacia {
       if (this.filtro() === 'POR_CADUCAR' && !lote.porCaducar) return false;
       if (this.filtro() === 'VENCIDO' && lote.estado !== 'VENCIDO') return false;
       if (!texto) return true;
-      return `${lote.clave} ${lote.medicamento} ${lote.lote} ${lote.ubicacion ?? ''} ${(lote.codigos ?? []).join(' ')}`.toLowerCase().includes(texto);
+      return `${lote.clave} ${lote.medicamento} ${lote.lote} ${lote.ubicacion ?? ''} ${(lote.codigos ?? []).join(' ')}`.toLowerCase().includes(texto)
+        || coincideClave(lote.clave, texto);
     });
   });
 

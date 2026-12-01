@@ -50,6 +50,7 @@ const MOTIVOS: { valor: MotivoAjuste; texto: string }[] = [
 
 // Despacho · Existencias por ubicación (HU12). Cada lote muestra su desglose
 // por ubicación física y se marca con FEFO el que debe salir primero (HU15).
+import { coincideClave } from '../../shared/buscar';
 @Component({
   selector: 'app-existencias',
   imports: [MarcaSeguridad, FormsModule, RouterLink, DatePipe, Paginador],
@@ -131,7 +132,7 @@ export class Existencias {
     return [...grupos.values()].filter(
       (grupo) =>
         grupo.ubicaciones.length &&
-        (!clave || grupo.clave.toLowerCase().includes(clave) || grupo.medicamento.toLowerCase().includes(clave)) &&
+        (!clave || grupo.clave.toLowerCase().includes(clave) || grupo.medicamento.toLowerCase().includes(clave) || coincideClave(grupo.clave, clave)) &&
         (!numeroLote || grupo.lote.toLowerCase().includes(numeroLote)),
     );
   });
@@ -151,7 +152,7 @@ export class Existencias {
       .caducados()
       .filter(
         (c) =>
-          (!clave || c.clave.toLowerCase().includes(clave) || c.nombreGenerico.toLowerCase().includes(clave)) &&
+          (!clave || c.clave.toLowerCase().includes(clave) || c.nombreGenerico.toLowerCase().includes(clave) || coincideClave(c.clave, clave)) &&
           (!numeroLote || c.numeroLote.toLowerCase().includes(numeroLote)),
       );
   });

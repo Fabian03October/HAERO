@@ -7,6 +7,7 @@ import { MarcaSeguridad } from '../../shared/marca-seguridad/marca-seguridad';
 const RESULTADOS = 8;
 
 // Sin acentos y en minúsculas, para que "acido" encuentre "ÁCIDO".
+import { coincideClave } from '../../shared/buscar';
 const normalizar = (texto: string) => texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 // Buscador de claves del catálogo para Farmacia. Por omisión solo muestra las claves dadas de alta
@@ -36,7 +37,7 @@ export class BuscadorMedicamento {
     if (!texto) return [];
     const fuera = new Set(this.excluir());
     return this.catalogo()
-      .filter((item) => !fuera.has(item.clave) && normalizar(`${item.clave} ${item.nombreGenerico}`).includes(texto))
+      .filter((item) => !fuera.has(item.clave) && (normalizar(`${item.clave} ${item.nombreGenerico}`).includes(texto) || coincideClave(item.clave, texto)))
       .slice(0, RESULTADOS);
   });
 
