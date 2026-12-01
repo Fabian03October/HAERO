@@ -356,16 +356,9 @@ public class ServicioCarrito {
         final Medicamento elegido = medicamento;
         LocalDate hoy = LocalDate.now();
         List<CandidatoCarrito> candidatos = new ArrayList<>();
-        // Ya surtidos hoy: solo se proponen si nadie más lo tiene pendiente (se le puede dar más a propósito).
-        List<CandidatoCarrito> yaSurtidos = new ArrayList<>();
         List<String> cancelados = new ArrayList<>();
         for (Internado internado : internados(request.getCentral())) {
             List<LineaCarrito> lineas = lineas(internado.idIngreso, hoy);
-            lineas.stream()
-                    .filter(l -> elegido.getClave().equals(l.getClave()) && "SURTIDO".equals(l.getEstado()))
-                    .findFirst()
-                    .ifPresent(l -> yaSurtidos.add(new CandidatoCarrito(internado.idIngreso, internado.espacio, internado.paciente,
-                            l.getPiezasDia() != null ? l.getPiezasDia() : l.getDosis24h() == null ? 0 : l.getDosis24h(), l.getEntregadas())));
             lineas.stream()
                     .filter(l -> elegido.getClave().equals(l.getClave()) && "PENDIENTE".equals(l.getEstado()))
                     .findFirst()
@@ -378,9 +371,6 @@ public class ServicioCarrito {
                             + (cancelacion.get("por") != null ? " por " + cancelacion.get("por") : "") + ")");
                 }
             }
-        }
-        if (candidatos.isEmpty()) {
-            candidatos.addAll(yaSurtidos);
         }
         if (candidatos.isEmpty()) {
             if (!cancelados.isEmpty()) {

@@ -338,7 +338,6 @@
                           <button type="button" class="candidato" [class.elegido]="candidato()?.idIngreso === cand.idIngreso" (click)="elegirCandidato(cand)">
                             <strong>{{ cand.espacio }}</strong>
                             <span>{{ cand.paciente ?? 'Paciente' }}</span>
-                            @if (cand.entregadas) { <small class="pill-revisar">Ya se le surtieron {{ cand.entregadas }} pzs hoy</small> }
                             @if (cand.sugeridas) { <small>Referencia: {{ cand.sugeridas }} {{ cand.sugeridas === 1 ? "pieza" : "piezas" }} en el día</small> }
                           </button>
                         }
