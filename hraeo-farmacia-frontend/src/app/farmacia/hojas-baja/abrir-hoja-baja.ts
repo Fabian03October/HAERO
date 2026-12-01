@@ -1,10 +1,22 @@
 // Abre en otra pestaña la hoja de baja de un surtido (se manda a imprimir sola). Hospitalización con carrito
 // terminado usa su hoja por paciente; lo demás, la hoja de la entrega.
-export function abrirHojaBaja(surtido: { id: number; central?: string | null; diaHoja?: string | null; ingreso?: number | null }): void {
+export function abrirHojaBaja(surtido: { id: number; central?: string | null; diaHoja?: string | null; ingreso?: number | null },
+                              pestana?: Window | null): void {
   const params = surtido.central && surtido.diaHoja && surtido.ingreso
     ? new URLSearchParams({ central: surtido.central, dia: surtido.diaHoja, ingreso: String(surtido.ingreso) })
     : new URLSearchParams({ entrega: String(surtido.id) });
-  window.open(`/farmacia/hospitalizacion/imprimir/bajas?${params}`, '_blank');
+  abrirEn(`/farmacia/hospitalizacion/imprimir/bajas?${params}`, pestana);
+}
+
+// Chrome bloquea las pestañas que se abren después de esperar al servidor: se abre vacía al dar clic
+// (pestanaParaImprimir) y aquí se le pone la hoja; sin pestaña, se abre una nueva.
+export function pestanaParaImprimir(): Window | null {
+  return window.open('', '_blank');
+}
+
+export function abrirEn(url: string, pestana?: Window | null): void {
+  if (pestana && !pestana.closed) pestana.location.href = url;
+  else window.open(url, '_blank');
 }
 
 // "E-000123" → 123 (el folio de entrega que regresan Quimioterapia y Ventanilla).

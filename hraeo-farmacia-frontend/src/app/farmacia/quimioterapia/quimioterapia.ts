@@ -121,7 +121,7 @@ type ClaveElegida = Pick<Medicamento, 'clave' | 'nombreGenerico'>;
 // del catálogo y Farmacia las confirma (o repite las del ciclo anterior del paciente). Se surte cada
 // frasco (escaneado o eligiendo el lote) y se registra a nombre de quien surte.
 // Se descuenta como una entrega normal de Farmacia. Intelisis solo se consulta.
-import { abrirHojaBaja, idDeFolioEntrega } from '../hojas-baja/abrir-hoja-baja';
+import { abrirHojaBaja, idDeFolioEntrega, pestanaParaImprimir } from '../hojas-baja/abrir-hoja-baja';
 @Component({
   selector: 'app-quimioterapia',
   imports: [CantidadPiezas, FormsModule, DatePipe, Topbar, Sidebar, EscanerCamara, MarcaSeguridad, BuscadorMedicamento, Paginador],
@@ -1420,6 +1420,7 @@ export class Quimioterapia {
     const paciente = this.paciente();
     if (!paciente || this.faltanParaEntregar().length || this.guardando()) return;
     this.guardando.set(true);
+    const pestana = pestanaParaImprimir();
     this.api
       .registrarQuimio({
         folio: this.folio().trim(),
@@ -1461,18 +1462,20 @@ export class Quimioterapia {
           this.cargarSolicitudes();
           this.mostrar(`Quimioterapia registrada: solicitud ${registrada.folio}, sesión ${registrada.sesion}, entrega ${registrada.folioEntrega}.`, 'ok');
           // Al terminar de surtir sale la hoja de baja de este paciente.
-          this.imprimirHojaBajaSurtido(registrada.folioEntrega);
+          this.imprimirHojaBajaSurtido(registrada.folioEntrega, pestana);
         },
         error: (e) => {
           this.guardando.set(false);
+          pestana?.close();
           this.mostrar(mensajeDeError(e, 'No se pudo registrar la quimioterapia.'), 'error');
         },
       });
   }
 
-  imprimirHojaBajaSurtido(folioEntrega: string | null | undefined): void {
+  imprimirHojaBajaSurtido(folioEntrega: string | null | undefined, pestana?: Window | null): void {
     const id = idDeFolioEntrega(folioEntrega);
-    if (id) abrirHojaBaja({ id });
+    if (id) abrirHojaBaja({ id }, pestana);
+    else pestana?.close();
   }
 
   private limpiar(): void {

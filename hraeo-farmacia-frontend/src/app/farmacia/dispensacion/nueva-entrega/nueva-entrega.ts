@@ -65,7 +65,7 @@ const MINIMO_NOMBRE = 3;
 // - Con ?receta=FOLIO se completa una receta parcial (HU29): se cargan sus claves pendientes.
 // La clave de cada caja la elige el despachador entre las de la receta, porque el rol
 // Farmacia no puede consultar los códigos de barras de Almacén.
-import { abrirHojaBaja } from '../../hojas-baja/abrir-hoja-baja';
+import { abrirHojaBaja, pestanaParaImprimir } from '../../hojas-baja/abrir-hoja-baja';
 @Component({
   selector: 'app-nueva-entrega',
   imports: [CantidadPiezas, MarcaSeguridad, FormsModule, DatePipe, Topbar, Sidebar, EscanerCamara, BuscadorMedicamento],
@@ -583,6 +583,7 @@ export class NuevaEntrega {
     const paciente = this.paciente();
     if (!paciente || this.faltantes().length || this.guardando()) return;
     this.guardando.set(true);
+    const pestana = pestanaParaImprimir();
     const completando = !!this.recetaExistente();
     this.api
       .registrarEntrega({
@@ -608,7 +609,8 @@ export class NuevaEntrega {
           this.limpiarTodo();
           this.ultimaEntrega.set(resultado.id);
           // Al terminar la entrega sale su hoja de baja, como en Hospitalización (el botón queda por si el navegador la bloquea).
-          if (resultado.id) abrirHojaBaja({ id: resultado.id });
+          if (resultado.id) abrirHojaBaja({ id: resultado.id }, pestana);
+          else pestana?.close();
           this.mostrarMensaje(
             `${resultado.folio ? 'Entrega ' + resultado.folio + ' guardada' : 'Receta guardada'}. Receta ${resultado.receta.folio}: ${estado}.` +
               (lotes ? ` Lotes entregados: ${lotes}.` : ''),
@@ -617,6 +619,7 @@ export class NuevaEntrega {
         },
         error: (error) => {
           this.guardando.set(false);
+          pestana?.close();
           this.mostrarMensaje(mensajeDeError(error, 'No se pudo guardar la entrega.'), 'error');
         },
       });

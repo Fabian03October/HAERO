@@ -46,6 +46,7 @@ type FiltroCamas = '' | 'OCUPADA' | 'LIBRE' | 'NOVEDADES';
 // detecta en Intelisis (ingresos, egresos, cambios de cama, medicamentos nuevos o suspendidos).
 // La usan Farmacia y Supervisión; son datos clínicos bajo las políticas de uso y privacidad, y
 // abrir el detalle de una cama queda registrado.
+import { abrirEn, pestanaParaImprimir } from '../farmacia/hojas-baja/abrir-hoja-baja';
 @Component({
   selector: 'app-hospitalizacion',
   imports: [CantidadPiezas, Paginador, MarcaSeguridad, FormsModule, Topbar, Sidebar, EscanerCamara],
@@ -367,7 +368,8 @@ export class Hospitalizacion {
   }
 
   // Hojas por paciente (ingreso opcional) o bajas por volumen (volumen = true, folio opcional), del día elegido.
-  abrirBajas(opciones: { ingreso?: number | null; volumen?: boolean; folio?: number; dia?: string }): void {
+  abrirBajas(opciones: { ingreso?: number | null; volumen?: boolean; folio?: number; dia?: string; ingresos?: number[] },
+             pestana?: Window | null): void {
     const url = this.router.serializeUrl(this.router.createUrlTree(['/farmacia/hospitalizacion/imprimir/bajas'], {
       queryParams: {
         central: this.area(),
@@ -375,9 +377,10 @@ export class Hospitalizacion {
         ingreso: opciones.ingreso ?? null,
         volumen: opciones.volumen ? 1 : null,
         folio: opciones.folio ?? null,
+        ingresos: opciones.ingresos?.length ? opciones.ingresos.join(',') : null,
       },
     }));
-    window.open(url, '_blank');
+    abrirEn(url, pestana);
   }
 
   private cargarCarrito(): void {
@@ -630,9 +633,11 @@ export class Hospitalizacion {
 
   // Finaliza el despacho (del día o de urgencia): si quedó algo cancelado o de un egresado, pregunta
   // si ya se aplicó; luego imprime la baja por volumen que se captura en Intelisis.
-  terminarCarrito(confirmarCancelados = false): void {
+  terminarCarrito(confirmarCancelados = false, pestana: Window | null = pestanaParaImprimir()): void {
     if (this.terminando()) return;
     this.terminando.set(true);
+    // Las hojas de los pacientes surtidos en ESTE carrito (no las de un carrito anterior del día).
+    const ingresos = (this.carrito()?.camas ?? []).filter((c) => c.lineas.some((l) => l.entregadas > 0)).map((c) => c.idIngreso);
     // Si el carrito del día ya se había terminado, esto es una urgencia: se suma a la misma baja.
     const urgencia = !!this.carrito()?.cerradoEn;
     this.api.terminar(this.area(), confirmarCancelados).subscribe({
@@ -641,6 +646,7 @@ export class Hospitalizacion {
         this.cargarCarrito();
         this.irAPaso(1);
         if (!bajas.length) {
+          pestana?.close();
           this.avisarCarrito('Carrito terminado. No hubo surtidos nuevos, así que no hay nada que sumar a la baja.', 'warn');
           return;
         }
@@ -649,17 +655,19 @@ export class Hospitalizacion {
           ? `Urgencia sumada a la baja del día ${baja.observaciones}: ahora ${baja.totalPiezas} pzs. Si ya la capturaste en Intelisis, agrega solo lo surtido de urgencia.`
           : `Carrito terminado: baja por volumen ${baja.observaciones} (${baja.totalPiezas} pzs). Captúrala en Intelisis con ese folio en Observaciones.`, 'info');
         // Sale la hoja de cada paciente; la baja por volumen se reimprime en "Surtidos del día".
-        this.abrirBajas({});
+        this.abrirBajas({ ingresos }, pestana);
       },
       error: (error) => {
         this.terminando.set(false);
         if (error?.status === 409 && !confirmarCancelados) {
           if (confirm(mensajeDeError(error, 'Hay medicamentos por decidir en el carrito.') +
             '\n\nLo que no saques del carrito cuenta como YA APLICADO y se queda en la baja. ¿Finalizar así?')) {
-            this.terminarCarrito(true);
+            return this.terminarCarrito(true, pestana);
           }
+          pestana?.close();
           return;
         }
+        pestana?.close();
         this.avisarCarrito(mensajeDeError(error, 'No se pudo terminar el carrito.'), 'error');
       },
     });

@@ -34,8 +34,11 @@ export class ImprimirBajas {
       : parametros.get('volumen')
       ? volumen
       : porPaciente;
+    // ?ingresos=1,2: solo los pacientes surtidos en el carrito que se acaba de terminar.
+    const soloIngresos = (parametros.get('ingresos') ?? '').split(',').filter(Boolean).map(Number);
     hojas.subscribe({
-      next: (hojas) => {
+      next: (todas) => {
+        const hojas = soloIngresos.length ? todas.filter((h) => h.idIngreso != null && soloIngresos.includes(h.idIngreso)) : todas;
         this.hojas.set(hojas);
         this.cargando.set(false);
         if (hojas.length) setTimeout(() => window.print(), 300);
