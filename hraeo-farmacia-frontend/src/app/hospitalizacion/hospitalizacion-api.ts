@@ -312,8 +312,8 @@ export class HospitalizacionApi {
   }
 
   /** Hoja de baja de una entrega de Ventanilla (folio "E" + número de entrega). */
-  hojaBajaEntrega(entrega: number): Observable<HojaBaja[]> {
-    return this.http.get<HojaBaja[]>(`${API_BASE_URL}/farmacia/entregas/${entrega}/hoja-baja`, this.cabeceras());
+  hojaBajaEntrega(entregas: string): Observable<HojaBaja[]> {
+    return this.http.get<HojaBaja[]>(`${API_BASE_URL}/farmacia/entregas/hoja-baja`, { ...this.cabeceras(), params: { ids: entregas } });
   }
 
   hojasBaja(central: string, dia?: string, ingreso?: number): Observable<HojaBaja[]> {

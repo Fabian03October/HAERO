@@ -269,6 +269,8 @@ export interface SurtidoHistorial {
   central: string | null;
   diaHoja: string | null;
   ingreso: number | null;
+  // Todas las entregas de esa receta en el día (el carrito guarda una por medicamento).
+  entregas: number[];
 }
 
 export interface EntregaRegistrada {

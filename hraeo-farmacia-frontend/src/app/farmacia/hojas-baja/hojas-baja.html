@@ -43,7 +43,7 @@
                 @for (s of pag.visibles(); track s.id) {
                   <tr>
                     <td>{{ fechaHora(s.fecha) }}</td>
-                    <td>{{ s.folio }}</td>
+                    <td>{{ s.folio }}@if (s.entregas.length > 1) { <small class="sub">{{ s.entregas.length }} medicamentos surtidos</small> }</td>
                     <td>{{ etiquetaArea[s.area] }}</td>
                     <td><strong>{{ s.paciente || '—' }}</strong><small class="sub">Exp. {{ s.expediente || '—' }}</small></td>
                     <td>{{ s.receta }}</td>
@@ -51,7 +51,7 @@
                     <td>{{ s.despachador }}</td>
                     <td>
                       <button class="btn secondary chico" type="button" (click)="imprimir(s)">🖨 Hoja de baja</button>
-                      <a class="link danger" [routerLink]="'/farmacia/dispensacion/devoluciones'" [queryParams]="{ buscar: s.folio }" title="Regresa el medicamento al inventario de Farmacia">↩ Devolver</a>
+                      <a class="link danger" [routerLink]="'/farmacia/dispensacion/devoluciones'" [queryParams]="{ buscar: s.receta }" title="Regresa el medicamento al inventario de Farmacia">↩ Devolver</a>
                     </td>
                   </tr>
                 } @empty {

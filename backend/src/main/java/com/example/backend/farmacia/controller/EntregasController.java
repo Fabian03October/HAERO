@@ -78,7 +78,13 @@ public class EntregasController {
     /** Hoja de baja de un surtido (mismo formato que la del carrito), para imprimirla. */
     @GetMapping("/entregas/{id}/hoja-baja")
     public ResponseEntity<List<com.example.backend.farmacia.dto.HojaBajaResponse>> hojaBaja(@PathVariable long id) {
-        return ResponseEntity.ok(hojas.hojaDeEntrega(id));
+        return ResponseEntity.ok(hojas.hojaDeEntrega(List.of(id)));
+    }
+
+    /** Una sola hoja con varias entregas (las del carrito de un paciente en el día). */
+    @GetMapping("/entregas/hoja-baja")
+    public ResponseEntity<List<com.example.backend.farmacia.dto.HojaBajaResponse>> hojaBajaDeVarias(@RequestParam List<Long> ids) {
+        return ResponseEntity.ok(hojas.hojaDeEntrega(ids));
     }
 
     public record ResurtirRequest(String motivo) {

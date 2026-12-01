@@ -7,12 +7,15 @@ import { Sidebar } from '../../../shared/sidebar/sidebar';
 import { leerGs1 } from '../../../shared/gs1';
 import { mensajeDeError } from '../../../almacen/almacen-api';
 import { FARMACIA_MENU } from '../../farmacia-nav';
-import { Devolucion, EntregaEncontrada as EntregaApi, FarmaciaApi } from '../../farmacia-api';
+import { forkJoin } from 'rxjs';
+import { Devolucion, EntregaEncontrada as EntregaApi, FarmaciaApi, PartidaEntregada as PartidaApi } from '../../farmacia-api';
 import { MarcaSeguridad } from '../../../shared/marca-seguridad/marca-seguridad';
 
 // Partida de una entrega que se puede devolver (HU34).
 interface PartidaEntregada {
   partidaId: number;
+  // Entrega a la que pertenece (el carrito guarda una entrega por medicamento; aquí se ven juntas).
+  entregaId: number;
   clave: string;
   medicamento: string;
   lote: string;
@@ -57,6 +60,21 @@ interface DevolucionRegistrada {
 // expediente o el lote; lo devuelto en buen estado regresa al mismo lote y lo dañado queda
 // como merma (HU35).
 import { abrirHojaBaja } from '../../hojas-baja/abrir-hoja-baja';
+
+type PartidaConEntrega = PartidaApi & { entregaId?: number };
+
+// Junta las entregas de la misma receta y día en una (folios "E-000032, E-000033"); cada partida recuerda su entrega.
+export function juntarPorReceta(lista: EntregaApi[]): EntregaApi[] {
+  const grupos = new Map<string, EntregaApi>();
+  for (const e of lista) {
+    const llave = `${e.receta}|${e.fecha.slice(0, 10)}`;
+    const partidas = e.partidas.map((p) => ({ ...p, entregaId: e.id }));
+    const ya = grupos.get(llave);
+    grupos.set(llave, ya ? { ...ya, folio: `${ya.folio}, ${e.folio}`, partidas: [...ya.partidas, ...partidas] } : { ...e, partidas });
+  }
+  return [...grupos.values()];
+}
+
 @Component({
   selector: 'app-devoluciones',
   imports: [MarcaSeguridad, FormsModule, Topbar, Sidebar],
@@ -135,6 +153,8 @@ export class Devoluciones {
     this.api.buscarEntregas(this.busqueda().trim()).subscribe({
       next: (lista) => {
         this.buscando.set(false);
+        // Las entregas de la misma receta y día (el carrito guarda una por medicamento) se ven como una sola.
+        lista = juntarPorReceta(lista);
         if (lista.length === 1) this.elegirEntrega(lista[0]);
         else if (lista.length > 1) {
           this.encontradas.set(lista);
@@ -166,9 +186,14 @@ export class Devoluciones {
     });
   }
 
-  // Reimprimir la hoja de baja de una entrega de Ventanilla (ya con lo devuelto restado).
-  imprimirHojaBaja(entrega: number): void {
-    abrirHojaBaja({ id: entrega });
+  // Reimprimir la hoja de baja (todas las entregas de esa receta en el día juntas, ya con lo devuelto restado).
+  imprimirHojaBaja(entrega: EntregaApi): void {
+    const ids = [...new Set(entrega.partidas.map((p) => (p as PartidaConEntrega).entregaId ?? entrega.id))];
+    abrirHojaBaja({ id: entrega.id, entregas: ids.length ? ids : [entrega.id] });
+  }
+
+  fechaCorta(valor: string): string {
+    return new Date(valor).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' });
   }
 
   elegirEntrega(entrega: EntregaApi): void {
@@ -183,9 +208,10 @@ export class Devoluciones {
       paciente: entrega.paciente,
       fecha: new Date(entrega.fecha).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' }),
       despachador: entrega.despachador,
-      // Solo lo que todavía se puede devolver de cada lote.
-      partidas: entrega.partidas.map((p) => ({
+      // Solo lo que todavía se puede devolver de cada lote (lo ya devuelto o sacado del carrito no sale).
+      partidas: entrega.partidas.filter((p) => p.entregada - p.devuelta > 0).map((p) => ({
         partidaId: p.partidaId,
+        entregaId: (p as PartidaConEntrega).entregaId ?? entrega.id,
         clave: p.clave,
         medicamento: p.medicamento,
         lote: p.lote,
@@ -229,11 +255,15 @@ export class Devoluciones {
     if (!entrega || this.faltantes().length || this.guardando()) return;
     this.guardando.set(true);
     this.error.set('');
-    const partidas = entrega.partidas
-      .filter((p) => p.devolver > 0)
-      .map((p) => ({ partidaId: p.partidaId, piezas: p.devolver, danado: p.danado, verificacion: p.verificacion! }));
-    this.api.registrarDevolucion(entrega.id, this.motivo().trim(), partidas).subscribe({
-      next: (registradas) => {
+    // Una devolución por entrega (las partidas pueden venir de varias entregas de la misma receta).
+    const porEntrega = new Map<number, { partidaId: number; piezas: number; danado: boolean; verificacion: 'ESCANEO' | 'MANUAL' }[]>();
+    for (const p of entrega.partidas.filter((x) => x.devolver > 0)) {
+      porEntrega.set(p.entregaId, [...(porEntrega.get(p.entregaId) ?? []),
+        { partidaId: p.partidaId, piezas: p.devolver, danado: p.danado, verificacion: p.verificacion! }]);
+    }
+    forkJoin([...porEntrega].map(([id, partidas]) => this.api.registrarDevolucion(id, this.motivo().trim(), partidas))).subscribe({
+      next: (porCada) => {
+        const registradas = porCada.flat();
         this.guardando.set(false);
         const piezas = registradas.reduce((total, d) => total + d.piezas, 0);
         const posterior = registradas.some((d) => d.enResumen === 'DEVOLUCION');
