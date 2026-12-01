@@ -226,9 +226,11 @@ public class ServicioCarrito {
                     d24, indicado == null ? null : indicado.toLocalDateTime(), d, rs.getString(4)));
         }, idIngreso);
 
-        Map<String, Integer> entregadas = entregadas(folio(dia, idIngreso));
-        Map<String, Integer> entregadasAyer = entregadas(folio(dia.minusDays(1), idIngreso));
-        Map<String, String> lotes = lotesEntregados(folio(dia, idIngreso));
+        Map<String, Integer> entregadas = entregadas(folio(dia, idIngreso), false);
+        // Hoy, el carrito abierto empieza vacío: lo que ya va en una baja (carrito terminado) no se vuelve a mostrar.
+        Map<String, Integer> enCarrito = esHoy ? entregadas(folio(dia, idIngreso), true) : entregadas;
+        Map<String, Integer> entregadasAyer = entregadas(folio(dia.minusDays(1), idIngreso), false);
+        Map<String, String> lotes = lotesEntregados(folio(dia, idIngreso), esHoy);
         Set<String> modificados = new java.util.HashSet<>(haero.queryForList(
                 "SELECT DISTINCT clave FROM hosp_evento WHERE id_ingreso = ? AND tipo = 'MEDICAMENTO_MODIFICADO' AND fecha >= ? AND clave IS NOT NULL",
                 String.class, idIngreso, Timestamp.valueOf(inicioDia)));
@@ -238,7 +240,11 @@ public class ServicioCarrito {
 
         List<LineaCarrito> lineas = new ArrayList<>();
         activos.forEach((llave, m) -> {
-            int entregado = entregadas.getOrDefault(llave, 0);
+            int entregado = enCarrito.getOrDefault(llave, 0);
+            // Ya se surtió hoy en un carrito terminado: ni se vuelve a proponer ni aparece en el carrito nuevo.
+            if (esHoy && entregado == 0 && entregadas.getOrDefault(llave, 0) > 0) {
+                return;
+            }
             LocalDateTime indicado = m.indicado();
             boolean deHoy = indicado != null && !indicado.isBefore(inicioDia);
             boolean despues = deHoy && !indicado.isBefore(corte);
@@ -257,7 +263,7 @@ public class ServicioCarrito {
         });
 
         // Lo que se metió hoy al carrito y después se canceló: avisar para sacarlo.
-        entregadas.forEach((clave, piezas) -> {
+        enCarrito.forEach((clave, piezas) -> {
             if (!activos.containsKey(clave) && piezas > 0) {
                 Map<String, Object> cancelacion = cancelacion(idIngreso, clave);
                 String nombre = medicamentoRepository.findById(clave).map(Medicamento::getNombreGenerico).orElse(clave);
@@ -281,7 +287,8 @@ public class ServicioCarrito {
         return filas.isEmpty() ? Map.of() : filas.get(0);
     }
 
-    private Map<String, Integer> entregadas(String folio) {
+    /** Piezas por clave de la receta del día; {@code soloCarritoAbierto}: sin lo que ya va en una baja por volumen. */
+    private Map<String, Integer> entregadas(String folio, boolean soloCarritoAbierto) {
         Map<String, Integer> entregadas = new LinkedHashMap<>();
         haero.query("""
                 SELECT rc.medicamento_clave, SUM(p.piezas - p.piezas_devueltas)
@@ -289,16 +296,16 @@ public class ServicioCarrito {
                 JOIN farmacia_entrega e ON e.id = p.entrega_id
                 JOIN farmacia_receta r ON r.id = e.receta_id
                 JOIN farmacia_receta_clave rc ON rc.id = p.receta_clave_id
-                WHERE r.folio = ?
+                WHERE r.folio = ? AND (? = 0 OR e.baja_volumen_folio IS NULL)
                 GROUP BY rc.medicamento_clave
                 """, rs -> {
             entregadas.put(rs.getString(1), rs.getInt(2));
-        }, folio);
+        }, folio, soloCarritoAbierto ? 1 : 0);
         return entregadas;
     }
 
     /** "A123 (3), B456 (1)" por clave, ya restadas las devoluciones. */
-    private Map<String, String> lotesEntregados(String folio) {
+    private Map<String, String> lotesEntregados(String folio, boolean soloCarritoAbierto) {
         Map<String, List<String>> porClave = new LinkedHashMap<>();
         haero.query("""
                 SELECT rc.medicamento_clave, fl.numero_lote, SUM(p.piezas - p.piezas_devueltas)
@@ -307,12 +314,12 @@ public class ServicioCarrito {
                 JOIN farmacia_receta r ON r.id = e.receta_id
                 JOIN farmacia_receta_clave rc ON rc.id = p.receta_clave_id
                 JOIN farmacia_lote fl ON fl.id = p.farmacia_lote_id
-                WHERE r.folio = ?
+                WHERE r.folio = ? AND (? = 0 OR e.baja_volumen_folio IS NULL)
                 GROUP BY rc.medicamento_clave, fl.numero_lote
                 HAVING SUM(p.piezas - p.piezas_devueltas) > 0
                 """, rs -> {
             porClave.computeIfAbsent(rs.getString(1), k -> new ArrayList<>()).add(rs.getString(2) + " (" + rs.getInt(3) + ")");
-        }, folio);
+        }, folio, soloCarritoAbierto ? 1 : 0);
         Map<String, String> lotes = new HashMap<>();
         porClave.forEach((clave, lista) -> lotes.put(clave, String.join(", ", lista)));
         return lotes;
@@ -500,7 +507,7 @@ public class ServicioCarrito {
         // Claves surtidas cada día (folio del día), para saber qué se surtió después.
         List<Set<String>> surtidasPorDia = new ArrayList<>();
         for (int d = 0; d < DIAS_HISTORIAL; d++) {
-            surtidasPorDia.add(entregadas(folio(hoy.minusDays(d), idIngreso)).entrySet().stream()
+            surtidasPorDia.add(entregadas(folio(hoy.minusDays(d), idIngreso), false).entrySet().stream()
                     .filter(e -> e.getValue() > 0).map(Map.Entry::getKey).collect(Collectors.toSet()));
         }
         List<HistorialCamaResponse.Dia> dias = new ArrayList<>();
@@ -540,6 +547,10 @@ public class ServicioCarrito {
         String motivo = ServicioInventarioFarmacia.texto(request.getMotivo());
         int sacadas = 0;
         for (Entrega entrega : entregaRepository.findByRecetaIdOrderByFechaAsc(receta.getId())) {
+            // Lo de un carrito ya terminado va en su baja: eso se regresa con Devoluciones, no se "saca".
+            if (entrega.getBajaVolumenFolio() != null) {
+                continue;
+            }
             List<PartidaDevueltaRequest> partidas = new ArrayList<>();
             for (PartidaEntrega partida : entrega.getPartidas()) {
                 int pendiente = partida.getPiezas() - partida.getPiezasDevueltas();
