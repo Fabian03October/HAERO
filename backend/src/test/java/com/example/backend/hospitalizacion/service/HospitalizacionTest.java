@@ -31,6 +31,12 @@ class HospitalizacionTest {
     }
 
     @Test
+    void elBuscadorIgnoraAcentosYMayusculas() {
+        org.assertj.core.api.Assertions.assertThat(ServicioHospitalizacion.normalizar(" Adela Rosalía Nicolás ")).isEqualTo("ADELA ROSALIA NICOLAS");
+        org.assertj.core.api.Assertions.assertThat(ServicioHospitalizacion.normalizar(null)).isEmpty();
+    }
+
+    @Test
     void laUnidosisDeIntelisisSeGuardaConLaClaveDelCatalogo() {
         org.assertj.core.api.Assertions.assertThat(ServicioSincronizacionHospitalizacion.claveCatalogo("040.000.2106.00U")).isEqualTo("040.000.2106.00");
         org.assertj.core.api.Assertions.assertThat(ServicioSincronizacionHospitalizacion.claveCatalogo("010.000.5721.00")).isEqualTo("010.000.5721.00");

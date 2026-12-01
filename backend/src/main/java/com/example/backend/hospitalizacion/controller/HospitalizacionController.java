@@ -34,6 +34,12 @@ public class HospitalizacionController {
         return ResponseEntity.ok(servicio.camas(central, authentication.getName()));
     }
 
+    /** Buscador de pacientes en todas las áreas (nombre, expediente o cama). */
+    @GetMapping("/camas")
+    public ResponseEntity<List<CamaHospitalizacion>> buscar(@RequestParam String buscar, Authentication authentication) {
+        return ResponseEntity.ok(servicio.buscar(buscar, authentication.getName()));
+    }
+
     @GetMapping("/camas/{espacio}")
     public ResponseEntity<DetalleCama> detalle(@PathVariable String espacio, Authentication authentication) {
         return ResponseEntity.ok(servicio.detalle(espacio, authentication.getName()));

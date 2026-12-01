@@ -127,6 +127,24 @@ public class ServicioHospitalizacion {
         return foto(usuario).camas().stream().filter(c -> c.getCentral().equals(central)).toList();
     }
 
+    /** Busca en las camas de todas las áreas por paciente, expediente o cama (sin acentos ni mayúsculas). */
+    public List<CamaHospitalizacion> buscar(String texto, String nombreUsuario) {
+        Usuario usuario = autorizado(nombreUsuario);
+        String buscado = normalizar(texto);
+        if (buscado.length() < 3) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Escribe al menos 3 letras del paciente, el expediente o la cama");
+        }
+        return foto(usuario).camas().stream()
+                .filter(c -> normalizar(c.getEspacio()).contains(buscado) || c.getPacientes().stream()
+                        .anyMatch(p -> normalizar(p.getNombre()).contains(buscado) || normalizar(p.getExpediente()).contains(buscado)))
+                .toList();
+    }
+
+    static String normalizar(String valor) {
+        return valor == null ? "" : java.text.Normalizer.normalize(valor, java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "").toUpperCase(java.util.Locale.ROOT).trim();
+    }
+
     // ---------- Detalle de una cama ----------
 
     public DetalleCama detalle(String espacio, String nombreUsuario) {

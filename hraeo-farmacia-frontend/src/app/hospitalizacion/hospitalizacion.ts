@@ -674,6 +674,27 @@ export class Hospitalizacion {
     this.tipoMensajeCarrito.set(tipo);
   }
 
+  // Buscador de pacientes en todas las áreas.
+  readonly buscarTodas = signal('');
+  readonly encontradas = signal<CamaHospitalizacion[] | null>(null);
+  buscarEnTodas(): void {
+    const texto = this.buscarTodas().trim();
+    if (texto.length < 3) return this.encontradas.set(null);
+    this.api.buscarCamas(texto).subscribe({
+      next: (camas) => this.encontradas.set(camas),
+      error: (error) => this.error.set(mensajeDeError(error, 'No se pudo buscar al paciente.')),
+    });
+  }
+  irACama(cama: CamaHospitalizacion): void {
+    this.encontradas.set(null);
+    this.buscarTodas.set('');
+    if (this.area() !== cama.central) this.elegirArea(cama.central);
+    this.elegirCama(cama.espacio);
+  }
+  nombreDeArea(central: string): string {
+    return this.areas().find((a) => a.central === central)?.nombre ?? central;
+  }
+
   elegirArea(central: string): void {
     this.area.set(central);
     this.camaElegida.set(null);

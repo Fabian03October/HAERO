@@ -271,6 +271,11 @@ export class HospitalizacionApi {
     return this.http.get<AreaHospitalizacion[]>(`${this.base}/areas`, this.cabeceras());
   }
 
+  /** Pacientes en todas las áreas por nombre, expediente o cama (mínimo 3 letras). */
+  buscarCamas(buscar: string): Observable<CamaHospitalizacion[]> {
+    return this.http.get<CamaHospitalizacion[]>(`${this.base}/camas`, { ...this.cabeceras(), params: { buscar } });
+  }
+
   camas(central: string): Observable<CamaHospitalizacion[]> {
     return this.http.get<CamaHospitalizacion[]>(`${this.base}/areas/${encodeURIComponent(central)}/camas`, this.cabeceras());
   }

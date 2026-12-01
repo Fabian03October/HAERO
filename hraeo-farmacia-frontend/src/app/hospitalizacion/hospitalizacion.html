@@ -28,6 +28,28 @@
           <div class="banner error">{{ error() }}</div>
         }
 
+        <!-- Buscar a un paciente en todas las áreas -->
+        <form class="buscar-todas" (ngSubmit)="buscarEnTodas()">
+          <input type="search" name="buscarTodas" [ngModel]="buscarTodas()" (ngModelChange)="buscarTodas.set($event)"
+                 placeholder="Buscar paciente en todas las áreas: nombre, expediente o cama" aria-label="Buscar paciente en todas las áreas" />
+          <button class="btn secondary" type="submit" [disabled]="buscarTodas().trim().length < 3">Buscar</button>
+        </form>
+        @if (encontradas(); as lista) {
+          <section class="card resultados-busqueda">
+            @for (c of lista; track c.espacio) {
+              @for (p of c.pacientes; track p.idIngreso) {
+                <button type="button" class="resultado" (click)="irACama(c)">
+                  <strong>{{ c.espacio }}</strong> · {{ nombreDeArea(c.central) }}
+                  <span>{{ p.nombre }} · Exp. {{ p.expediente ?? '—' }}</span>
+                </button>
+              }
+            } @empty {
+              <p class="sub">No está en ninguna cama de las áreas que atiende Farmacia. Si acaba de ingresar, espera la siguiente sincronización (cada 5 min).</p>
+            }
+            <button class="link" type="button" (click)="encontradas.set(null)">Cerrar</button>
+          </section>
+        }
+
         <!-- Áreas -->
         <section class="areas" aria-label="Áreas">
           @for (a of areas(); track a.central) {
