@@ -38,6 +38,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -558,7 +559,7 @@ public class ServicioHojasCarrito {
      * Arma las hojas con descripción, unidad y precio de Intelisis. {@code llave} es la columna de
      * {@code hojas} con que se buscan sus partidas: {clave, lote, caducidad, piezas}.
      */
-    private List<HojaBajaResponse> armar(List<Map<String, Object>> hojas, String llave, Map<Long, List<Object[]>> partidasPorReceta,
+    List<HojaBajaResponse> armar(List<Map<String, Object>> hojas, String llave, Map<Long, List<Object[]>> partidasPorReceta,
                                          String prefijoFolio) {
         // Descripción y unidad como en Intelisis (clave "-1"), del espejo; precio leído en vivo.
         List<String> articulos = partidasPorReceta.values().stream().flatMap(List::stream)

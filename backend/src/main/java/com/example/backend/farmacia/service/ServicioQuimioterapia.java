@@ -56,7 +56,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -649,42 +648,6 @@ public class ServicioQuimioterapia {
         return proveedores;
     }
 
-    /**
-     * Un medicamento de la nota surtido con varias claves (ej. 100 mg = 70 mg + 30 mg): todas deben ser del mismo
-     * laboratorio.
-     */
-    private void exigirMismoLaboratorio(List<RenglonQuimioRequest> renglones) {
-        Map<String, Set<String>> clavesPorMedicamento = new HashMap<>();
-        for (RenglonQuimioRequest r : renglones) {
-            String texto = ServicioInventarioFarmacia.texto(r.grupo());
-            if (texto == null || r.noSurtido()) continue;
-            String surtida = r.usarAlternativa() && r.alternativa() != null ? r.alternativa().strip() : r.clave() == null ? "" : r.clave().strip();
-            clavesPorMedicamento.computeIfAbsent(texto, k -> new java.util.TreeSet<>()).add(surtida);
-        }
-        Map<String, List<String>> proveedores = null;
-        for (Set<String> claves : clavesPorMedicamento.values()) {
-            if (claves.size() < 2) continue;
-            if (proveedores == null) proveedores = proveedoresPorClave();
-            if (sinLaboratorioComun(claves, proveedores)) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Las claves " + String.join(", ", claves)
-                        + " son del mismo medicamento pero no del mismo laboratorio: solo se combinan claves del mismo laboratorio");
-            }
-        }
-    }
-
-    /** true si al menos dos claves tienen laboratorio conocido y no comparten ninguno; las que no lo tienen no cuentan (casi ningún código lo trae). */
-    static boolean sinLaboratorioComun(Collection<String> claves, Map<String, List<String>> proveedores) {
-        Set<String> comunes = null;
-        int conocidas = 0;
-        for (String clave : claves) {
-            Set<String> deEsta = new HashSet<>(proveedores.getOrDefault(clave, List.of()));
-            if (deEsta.isEmpty()) continue;
-            conocidas++;
-            if (comunes == null) comunes = deEsta; else comunes.retainAll(deEsta);
-        }
-        return conocidas >= 2 && comunes.isEmpty();
-    }
-
     private Medicamento medicamento(String clave) {
         return clave == null ? null : em.getReference(Medicamento.class, clave);
     }
@@ -774,7 +737,6 @@ public class ServicioQuimioterapia {
         if (renglones.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Pasa a clave al menos un medicamento de la indicación");
         }
-        exigirMismoLaboratorio(renglones);
         Map<String, Integer> piezasPorClave = new LinkedHashMap<>();
         List<CajaEntregaRequest> cajas = new ArrayList<>();
         List<Object[]> filas = new ArrayList<>();

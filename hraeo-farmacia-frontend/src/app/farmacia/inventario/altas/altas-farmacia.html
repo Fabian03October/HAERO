@@ -1,0 +1,159 @@
+<div class="panel">
+  <app-topbar
+    [nombreCompleto]="session.usuarioActual()?.nombreCompleto ?? ''"
+    [rol]="rolEtiqueta[session.usuarioActual()!.rol]"
+  />
+  <div class="shell">
+    <app-sidebar [items]="items" />
+    <main class="main">
+      <div class="page">
+        <header class="hero">
+          <div>
+            <p class="eyebrow">Abasto e inventario</p>
+            <h1>Devolución de stock (alta)</h1>
+            <p class="hero-text">Lo que regresa a Farmacia de Ventanilla, Quimio u Hospitalización. Búscalo por paciente, expediente, receta y fechas, o agrégalo por clave si no se sabe de qué paciente es. Al finalizar vuelve al inventario y sale la hoja de alta.</p>
+          </div>
+        </header>
+
+        @if (mensaje(); as m) {
+          <div class="banner" [class.error]="m.tipo === 'error'" [class.info]="m.tipo === 'ok'">{{ m.texto }}</div>
+        }
+
+        <!-- 1) Con paciente: lo surtido -->
+        <section class="card">
+          <h2>1. Con paciente: busca lo que se le surtió</h2>
+          <form class="barra" (ngSubmit)="cargarSurtidos()">
+            <div class="en-linea">
+              <label class="field">Desde <input type="date" name="desde" [(ngModel)]="desde" (change)="cargarSurtidos()" /></label>
+              <label class="field">Hasta <input type="date" name="hasta" [(ngModel)]="hasta" (change)="cargarSurtidos()" /></label>
+              <label class="field">Buscar <input type="search" name="buscar" [(ngModel)]="buscar" placeholder="Paciente, expediente, receta o E-000123" /></label>
+            </div>
+            <div class="acciones"><button class="btn secondary" type="submit">Buscar</button></div>
+          </form>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Fecha</th><th>Paciente</th><th>Receta / solicitud</th><th class="number">Piezas</th><th></th></tr></thead>
+              <tbody>
+                @for (s of surtidos(); track s.id) {
+                  <tr>
+                    <td>{{ fechaHora(s.fecha) }}</td>
+                    <td><strong>{{ s.paciente || '—' }}</strong><small class="sub">Exp. {{ s.expediente || '—' }}</small></td>
+                    <td>{{ s.receta }}</td>
+                    <td class="number">{{ s.piezas }}</td>
+                    <td><button class="link" type="button" (click)="abrir(s)">Elegir lo que regresó</button></td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="5" class="empty">No hay surtidos con esos filtros.</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+
+          @if (abierta(); as e) {
+            <div class="baja-varias">
+              <h3>{{ e.paciente }} · Exp. {{ e.expediente ?? '—' }} · {{ e.receta }}</h3>
+              <table>
+                <thead><tr><th>Clave</th><th>Lote</th><th class="number">Se puede regresar</th><th class="number">Regresaron</th></tr></thead>
+                <tbody>
+                  @for (p of e.partidas; track p.partidaId) {
+                    @if (p.entregada - p.devuelta > 0) {
+                      <tr>
+                        <td><strong>{{ p.clave }}</strong><small class="sub">{{ p.medicamento }}</small></td>
+                        <td>{{ p.lote }}</td>
+                        <td class="number">{{ disponible(p) }}</td>
+                        <td class="number"><input class="celda corta" type="number" min="0" [max]="disponible(p)" [ngModel]="piezasDe()[p.partidaId]"
+                                                  (ngModelChange)="ponerPiezas(p.partidaId, $event)" [attr.aria-label]="'Piezas que regresaron de ' + p.clave" /></td>
+                      </tr>
+                    }
+                  }
+                </tbody>
+              </table>
+              <div class="acciones">
+                <button class="link" type="button" (click)="abierta.set(null)">Cancelar</button>
+                <button class="btn" type="button" (click)="agregarDeEntrega()">Agregar a la lista</button>
+              </div>
+            </div>
+          }
+        </section>
+
+        <!-- 2) Sin paciente -->
+        <section class="card">
+          <h2>2. Sin paciente: agrega por clave</h2>
+          <app-buscador-medicamento placeholder="Clave (basta con unos números, ej. 1937) o nombre" (elegido)="elegirMedicamento($event)" />
+          @if (medicamento(); as m) {
+            <div class="en-linea">
+              <span class="field"><strong>{{ m.clave }}</strong> {{ m.nombreGenerico }}</span>
+              <label class="field">Lote de la caja
+                <input name="lote" list="lotes-alta" [(ngModel)]="loteSinPaciente" placeholder="Lote" />
+                <datalist id="lotes-alta">@for (l of lotesDeClave(); track l.id) { <option [value]="l.lote"></option> }</datalist>
+              </label>
+              <label class="field">Piezas <input type="number" min="1" name="piezas" [(ngModel)]="piezasSinPaciente" /></label>
+              <button class="btn secondary" type="button" (click)="agregarSinPaciente()">Agregar a la lista</button>
+            </div>
+          }
+        </section>
+
+        <!-- 3) Lista → verificar → finalizar -->
+        <section class="card">
+          <h2>3. Lo que regresa · {{ lista().length }} {{ lista().length === 1 ? 'renglón' : 'renglones' }} · {{ totalPiezas() }} piezas</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Clave</th><th>Lote</th><th>Paciente</th><th class="number">Piezas</th><th></th></tr></thead>
+              <tbody>
+                @for (r of lista(); track r.llave) {
+                  <tr>
+                    <td><strong>{{ r.clave }}</strong><small class="sub">{{ r.medicamento }}</small></td>
+                    <td>{{ r.lote }}</td>
+                    <td>{{ r.paciente ?? 'Sin paciente' }}</td>
+                    <td class="number">{{ r.piezas }}</td>
+                    <td>@if (paso() === 'CAPTURA') { <button class="link" type="button" (click)="quitar(r.llave)">Quitar</button> }</td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="5" class="empty">Agrega lo que regresó (paso 1 o 2).</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <label class="field">¿Por qué regresa?
+            <input maxlength="300" [readonly]="paso() !== 'CAPTURA'" [ngModel]="motivo()" (ngModelChange)="motivo.set($event)" placeholder="Ej. alta del paciente, cambio de tratamiento, sobró del stock" />
+          </label>
+          <div class="acciones">
+            @if (paso() === 'CAPTURA') {
+              <small>{{ falta() || 'Revisa y da "Verificar".' }}</small>
+              <button class="btn" type="button" [disabled]="!!falta()" (click)="paso.set('VERIFICAR')">Verificar →</button>
+            } @else {
+              <small><strong>Verifica:</strong> regresan {{ totalPiezas() }} piezas al inventario de Farmacia.</small>
+              <button class="link" type="button" (click)="paso.set('CAPTURA')">← Corregir</button>
+              <button class="btn" type="button" [disabled]="guardando()" (click)="finalizar()">{{ guardando() ? 'Guardando…' : 'Finalizar' }}</button>
+            }
+          </div>
+        </section>
+
+        <!-- Altas de hoy -->
+        <section class="card">
+          <h2>Altas de hoy</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Folio</th><th>Hora</th><th>Paciente</th><th>Motivo</th><th class="number">Piezas</th><th>Registró</th><th></th></tr></thead>
+              <tbody>
+                @for (a of altasHoy(); track a.folio) {
+                  <tr>
+                    <td>A-{{ a.folio.toString().padStart(6, '0') }}</td>
+                    <td>{{ fechaHora(a.fecha) }}</td>
+                    <td>{{ a.paciente ?? 'Sin paciente' }}</td>
+                    <td>{{ a.motivo }}</td>
+                    <td class="number">{{ a.piezas }}</td>
+                    <td>{{ a.registro }}</td>
+                    <td><button class="link" type="button" (click)="imprimir(a.folio)">🖨 Hoja de alta</button></td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="7" class="empty">Todavía no hay altas hoy.</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>

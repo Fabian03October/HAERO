@@ -38,6 +38,7 @@ export const FARMACIA_MENU: ItemMenu[] = [
     hijos: [
       { etiqueta: 'Solicitudes a Almacén', routerLink: '/farmacia/solicitudes' },
       { etiqueta: 'Recepción de despachos', routerLink: '/farmacia/inventario/recepcion' },
+      { etiqueta: 'Devolución de stock (alta)', routerLink: '/farmacia/inventario/altas' },
       { etiqueta: 'Existencias', routerLink: '/farmacia/inventario/existencias' },
       { etiqueta: 'Caducados y mermas', routerLink: '/farmacia/inventario/bajas' },
       // Se hace una sola vez: después de guardarlo desaparece del menú.

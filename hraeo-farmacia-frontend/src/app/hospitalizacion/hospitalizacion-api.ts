@@ -311,6 +311,11 @@ export class HospitalizacionApi {
     });
   }
 
+  /** Hoja de alta (devolución de stock), mismo formato que la hoja de baja. */
+  hojaAlta(folio: number): Observable<HojaBaja[]> {
+    return this.http.get<HojaBaja[]>(`${API_BASE_URL}/farmacia/altas/${folio}/hoja`, this.cabeceras());
+  }
+
   /** Hoja de baja de una entrega de Ventanilla (folio "E" + número de entrega). */
   hojaBajaEntrega(entregas: string): Observable<HojaBaja[]> {
     return this.http.get<HojaBaja[]>(`${API_BASE_URL}/farmacia/entregas/hoja-baja`, { ...this.cabeceras(), params: { ids: entregas } });

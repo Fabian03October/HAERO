@@ -10,6 +10,7 @@ import { AltaInicialFarmacia } from './inventario/alta-inicial/alta-inicial-farm
 import { BajasFarmacia } from './inventario/bajas/bajas-farmacia';
 import { BajaIntelisis } from './baja-intelisis/baja-intelisis';
 import { HojasBaja } from './hojas-baja/hojas-baja';
+import { AltasFarmacia } from './inventario/altas/altas-farmacia';
 import { Trazabilidad } from './trazabilidad/trazabilidad';
 import { Hospitalizacion } from '../hospitalizacion/hospitalizacion';
 import { ImprimirIndicaciones } from '../hospitalizacion/imprimir/imprimir-indicaciones';
@@ -43,6 +44,7 @@ export const FARMACIA_ROUTES: Routes = [
   { path: 'inventario/bajas', component: BajasFarmacia, ...SOLO_FARMACIA },
   { path: 'baja-intelisis', component: BajaIntelisis, ...SOLO_FARMACIA },
   { path: 'hojas-baja', component: HojasBaja, ...SOLO_FARMACIA },
+  { path: 'inventario/altas', component: AltasFarmacia, ...SOLO_FARMACIA },
   { path: 'dispensacion/hojas-baja', component: HojasBaja, ...SOLO_FARMACIA },
   { path: 'trazabilidad', component: Trazabilidad, ...SOLO_FARMACIA },
   { path: 'hospitalizacion', component: Hospitalizacion, ...SOLO_FARMACIA },

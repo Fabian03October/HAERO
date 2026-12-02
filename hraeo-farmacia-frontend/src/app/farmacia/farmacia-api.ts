@@ -254,6 +254,30 @@ export interface PartidaEntregada {
   devuelta: number;
 }
 
+// Alta por devolución de stock: con partidaEntregaId se liga a lo entregado al paciente; sin él, clave + lote.
+export interface PartidaAlta {
+  partidaEntregaId?: number | null;
+  loteId?: number | null;
+  clave?: string | null;
+  lote?: string | null;
+  piezas: number;
+}
+export interface NuevaAlta {
+  motivo: string;
+  paciente?: string | null;
+  expediente?: string | null;
+  partidas: PartidaAlta[];
+}
+export interface AltaResumen {
+  folio: number;
+  fecha: string;
+  motivo: string;
+  paciente: string | null;
+  expediente: string | null;
+  registro: string;
+  piezas: number;
+}
+
 // Un surtido de cualquier área (Ventanilla, Hospitalización, Quimioterapia, Quirófano) para reimprimir su hoja de baja.
 export interface SurtidoHistorial {
   id: number;
@@ -808,6 +832,15 @@ export class FarmaciaApi {
     const params: Record<string, string> = { expediente, claves: claves.join(',') };
     if (excluirReceta) params['excluirReceta'] = excluirReceta;
     return this.http.get<EntregaPrevia[]>(`${this.base}/entregas/previas`, { ...this.cabeceras(), params });
+  }
+
+  /** Alta por devolución de stock (con o sin paciente); responde la hoja de alta. */
+  registrarAlta(alta: NuevaAlta): Observable<{ folio: number }[]> {
+    return this.http.post<{ folio: number }[]>(`${this.base}/altas`, alta, this.cabeceras());
+  }
+
+  altasDelDia(dia: string): Observable<AltaResumen[]> {
+    return this.http.get<AltaResumen[]>(`${this.base}/altas`, { ...this.cabeceras(), params: { dia } });
   }
 
   /** Surtidos de todas las áreas entre dos días, para reimprimir su hoja de baja. */

@@ -29,7 +29,10 @@ export class ImprimirBajas {
     const entrega = parametros.get('entrega');
     const volumen = this.api.bajasVolumen(central, dia, folio ? Number(folio) : undefined);
     const porPaciente = this.api.hojasBaja(central, dia, ingreso ? Number(ingreso) : undefined);
-    const hojas = entrega
+    const alta = parametros.get('alta');
+    const hojas = alta
+      ? this.api.hojaAlta(Number(alta))
+      : entrega
       ? this.api.hojaBajaEntrega(entrega)
       : parametros.get('volumen')
       ? volumen
@@ -59,6 +62,7 @@ export class ImprimirBajas {
     if (area === 'QUIMIO' || area === 'QUIMIOTERAPIA') return 'Quimioterapia';
     if (area === 'QUIROFANO') return 'Quirófano';
     if (area === 'VENTANILLA') return 'Ventanilla';
+    if (area === 'ALTA') return 'Devolución de stock a Farmacia';
     if (area === 'HOSPITALIZACION') return 'Hospitalización';
     return `Hospitalización ${area}`;
   }
