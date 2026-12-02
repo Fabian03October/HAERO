@@ -272,3 +272,14 @@ h1 {
   max-width: 40ch;
   line-height: 1.35;
 }
+
+/* Al pasar el mouse (o tocar en tableta) se ve la descripción completa ahí mismo, sin esperar el title. */
+.med:hover,
+.med:focus,
+.med:active {
+  -webkit-line-clamp: unset;
+  line-clamp: unset;
+  overflow: visible;
+  max-width: 60ch;
+  cursor: help;
+}

@@ -25,3 +25,4 @@ td small.nombre { max-width: 360px; overflow: hidden; text-overflow: ellipsis; }
 .detalle-lotes > td { background: var(--color-fondo-suave, #faf7f3); }
 .tabla-lotes { width: 100%; }
 .tabla-lotes th, .tabla-lotes td { padding: 6px 8px; font-size: 12px; }
+td small.nombre:hover { max-width: none; overflow: visible; white-space: normal; cursor: help; }

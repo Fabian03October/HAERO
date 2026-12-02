@@ -108,7 +108,7 @@
           @for (fila of pag.visibles(); track fila.clave) {
             <tr>
               <td>
-                <strong>{{ fila.clave }}</strong><small class="nombre">{{ fila.nombre || 'Sin nombre' }}</small>
+                <strong>{{ fila.clave }}</strong><small class="nombre" [title]="fila.nombre || ''">{{ fila.nombre || 'Sin nombre' }}</small>
                 <button class="link-lotes" type="button" [attr.aria-expanded]="abierta() === fila.clave" (click)="verLotes(fila.clave)">{{ abierta() === fila.clave ? 'Ocultar lotes' : 'Ver por lote' }}</button>
               </td>
               <td><span [class]="'pill ' + fila.estado.toLowerCase()">{{ estadoTexto[fila.estado] }}</span></td>
