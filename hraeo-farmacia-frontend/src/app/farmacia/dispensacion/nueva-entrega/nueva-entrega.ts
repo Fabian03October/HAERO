@@ -276,8 +276,9 @@ export class NuevaEntrega {
               medicamento: clave.medicamento,
               piezasPorCaja: clave.piezasPorCaja,
               indicada: clave.pendiente,
-              noDispensada: clave.noDispensada,
-              motivo: clave.motivo ?? '',
+              // Al volver por lo que faltó, la clave se intenta surtir otra vez: la marca anterior queda en su historial.
+              noDispensada: false,
+              motivo: '',
               historial: clave.historialFaltantes ?? [],
             })),
         );
