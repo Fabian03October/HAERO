@@ -42,4 +42,11 @@ public class FarmaciaHojaBaja {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "usuario_id", nullable = false, foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     private Usuario usuario;
+
+    // Folio consecutivo de Hospitalización en el año (uno por hoja de paciente y día); null en Quimio y Quirófano.
+    @Column(name = "folio_anual")
+    private Integer folioAnual;
+
+    @Column(name = "folio_anio")
+    private Integer folioAnio;
 }

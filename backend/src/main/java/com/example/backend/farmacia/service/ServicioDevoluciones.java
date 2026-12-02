@@ -80,6 +80,10 @@ public class ServicioDevoluciones {
         if (folio.matches()) {
             entregaRepository.findById(Long.parseLong(folio.group(1))).ifPresent(e -> encontradas.put(e.getId(), e));
         }
+        if (busqueda.matches("\\d{1,9}")) {
+            // El folio consecutivo del área en el año (41376, 46015…).
+            entregaRepository.conFolioAnual(java.time.LocalDate.now().getYear(), Integer.parseInt(busqueda)).forEach(e -> encontradas.put(e.getId(), e));
+        }
         recetaRepository.findByFolioIgnoreCase(busqueda)
                 .ifPresent(r -> entregaRepository.findByRecetaIdOrderByFechaAsc(r.getId()).forEach(e -> encontradas.put(e.getId(), e)));
         entregaRepository.findTop20ByRecetaPacienteExpedienteOrderByFechaDesc(busqueda).forEach(e -> encontradas.put(e.getId(), e));

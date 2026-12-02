@@ -72,6 +72,7 @@ public class ServicioEntregas {
     private final ResurtimientoRepository resurtimientos;
     private final RecetaFaltanteRepository faltantes;
     private final ServicioRecetasIntelisis recetasIntelisis;
+    private final FoliosAnuales folios;
     // Días hacia atrás en que se avisa que el paciente ya recibió la misma clave.
     static final int DIAS_ENTREGA_REPETIDA = 7;
 
@@ -83,7 +84,9 @@ public class ServicioEntregas {
                             PartidaEntregaRepository partidaEntregaRepository,
                             ResurtimientoRepository resurtimientos,
                             RecetaFaltanteRepository faltantes,
-                            ServicioRecetasIntelisis recetasIntelisis) {
+                            ServicioRecetasIntelisis recetasIntelisis,
+                            FoliosAnuales folios) {
+        this.folios = folios;
         this.faltantes = faltantes;
         this.recetasIntelisis = recetasIntelisis;
         this.vigenciaDias = vigenciaDias;
@@ -260,6 +263,12 @@ public class ServicioEntregas {
 
         if (!partidas.isEmpty()) {
             entrega.getPartidas().addAll(partidas.values());
+            // Ventanilla y Quimioterapia: cada receta surtida lleva el folio consecutivo del área en el año.
+            String area = ServicioHojasCarrito.areaDeReceta(receta.getFolio());
+            if ("VENTANILLA".equals(area) || "QUIMIOTERAPIA".equals(area)) {
+                entrega.setFolioAnual(folios.siguiente(area));
+                entrega.setFolioAnio(LocalDate.now().getYear());
+            }
             entregaRepository.save(entrega);
             for (PartidaEntrega partida : entrega.getPartidas()) {
                 inventario.mover(partida.getLote(), MovimientoFarmacia.ENTREGA, -partida.getPiezas(), partida.getId(), usuario);

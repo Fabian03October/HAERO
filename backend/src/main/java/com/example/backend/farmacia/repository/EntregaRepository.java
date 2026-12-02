@@ -13,6 +13,13 @@ public interface EntregaRepository extends JpaRepository<Entrega, Long> {
 
     List<Entrega> findByRecetaIdOrderByFechaAsc(Long recetaId);
 
+    /** Por el folio consecutivo del año: el de la entrega (Ventanilla, Quimio) o el de la hoja del paciente (Hospitalización). */
+    @org.springframework.data.jpa.repository.Query("""
+            SELECT e FROM Entrega e WHERE (e.folioAnio = :anio AND e.folioAnual = :folio)
+               OR e.receta.id IN (SELECT h.receta.id FROM FarmaciaHojaBaja h WHERE h.folioAnio = :anio AND h.folioAnual = :folio)
+            """)
+    List<Entrega> conFolioAnual(int anio, int folio);
+
     /**
      * La entrega bloqueada hasta que termine la transacción: dos devoluciones de la misma entrega se
      * registran una después de la otra y la segunda ve lo que ya se devolvió.

@@ -35,6 +35,13 @@ public class Entrega {
     // lectura: la asigna "terminar" con SQL.
     @Column(name = "baja_volumen_folio", insertable = false, updatable = false)
     private Integer bajaVolumenFolio;
+
+    // Folio consecutivo del área en el año (Ventanilla y Quimioterapia); null en las demás.
+    @Column(name = "folio_anual")
+    private Integer folioAnual;
+
+    @Column(name = "folio_anio")
+    private Integer folioAnio;
     // Por qué se volvió a entregar una clave que el paciente ya recibió en los últimos días (Ventanilla).
     @org.hibernate.annotations.Nationalized
     @Column(name = "justificacion_repetida", length = 300)
@@ -44,9 +51,9 @@ public class Entrega {
     @OrderBy("id")
     private List<PartidaEntrega> partidas = new ArrayList<>();
 
-    /** Folio que ve el despachador: E-000123. */
+    /** Folio que ve el despachador: el consecutivo del área (41376) o, si no lleva, E-000123. */
     public String folio() {
-        return folio(id);
+        return folioAnual != null ? String.valueOf(folioAnual) : folio(id);
     }
 
     public static String folio(Long id) {
