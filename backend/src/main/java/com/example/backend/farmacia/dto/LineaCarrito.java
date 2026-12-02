@@ -33,4 +33,6 @@ public class LineaCarrito {
     private String canceladoPor;
     // Piezas del día: dosis ÷ lo que trae cada pieza × dosis en 24 h (null si no se puede saber; entonces vale dosis24h).
     private Integer piezasDia;
+    // Piezas de esta clave ya surtidas hoy en un carrito terminado (otra tanda): solo para avisar, no bloquea.
+    private int surtidasAntes;
 }

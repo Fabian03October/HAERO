@@ -101,6 +101,8 @@ export interface LineaCarrito {
   dosis24h: number | null;
   // Piezas del día (dosis ÷ lo que trae cada pieza × dosis en 24 h); null si no se puede saber.
   piezasDia: number | null;
+  // Ya surtidas hoy en un carrito terminado (otra tanda): solo aviso.
+  surtidasAntes: number;
   entregadas: number;
   estado: EstadoLinea;
   indicadoEn: string | null;

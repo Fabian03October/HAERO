@@ -360,6 +360,7 @@
                           <button type="button" class="candidato" [class.elegido]="candidato()?.idIngreso === cand.idIngreso" (click)="elegirCandidato(cand)">
                             <strong>{{ cand.espacio }}</strong>
                             <span>{{ cand.paciente ?? 'Paciente' }}</span>
+                            @if (cand.entregadas) { <small class="pill-revisar">Ya se le surtieron {{ cand.entregadas }} pzs en este carrito</small> }
                             @if (cand.sugeridas) { <small>Referencia: {{ cand.sugeridas }} {{ cand.sugeridas === 1 ? "pieza" : "piezas" }} en el día</small> }
                           </button>
                         }
@@ -406,6 +407,7 @@
                                   {{ l.enCatalogo ? l.clave : 'No está en el catálogo de Farmacia (el médico lo indicó sin clave): no se surte desde aquí' }}{{ l.posologia ? ' · ' + l.posologia : '' }}{{ l.dosis24h ? ' · ' + l.dosis24h + ' dosis en 24 h' : '' }}{{ l.piezasDia ? ' = ' + l.piezasDia + (l.piezasDia === 1 ? ' pieza' : ' piezas') : '' }}{{ l.indicadoEn ? ' · indicado ' + hora(l.indicadoEn) : '' }}
                                 </small>
                                 @if (l.lotes) { <small class="sub">En carrito: {{ l.entregadas }} pzs · lote {{ l.lotes }}</small> }
+                                @if (l.surtidasAntes > 0) { <small class="pill-revisar">Ya se surtieron {{ l.surtidasAntes }} pzs hoy en otro carrito: revisa que toque otra tanda</small> }
                                 @if (l.estado === 'SUSPENDIDO') { <small class="sub cancelado-texto">Cancelado {{ l.canceladoEn ? hora(l.canceladoEn) : '' }}{{ l.canceladoPor ? ' por ' + l.canceladoPor : '' }}</small> }
                               </span>
                               <span class="linea-cifras">{{ l.entregadas ? l.entregadas + ' pzs' : '' }}</span>
@@ -413,6 +415,10 @@
                                 @if (l.estado === 'PENDIENTE') {
                                   <button class="link" type="button" title="Solo si la caja no trae código de barras: el lote se toma por caducidad (FEFO)" (click)="surtirRenglon(cama, l)">Surtir sin escanear</button>
                                 } @else {
+                                  @if (l.estado === 'SURTIDO') {
+                                    <!-- Segunda tanda en el mismo carrito: se agrega, no se saca lo anterior. -->
+                                    <button class="link" type="button" title="Otra tanda: agrega piezas sin quitar lo ya surtido" (click)="surtirRenglon(cama, l)">Surtir más</button>
+                                  }
                                   <button class="link danger" type="button" (click)="sacarDelCarrito(cama, l)">Sacar</button>
                                 }
                               }

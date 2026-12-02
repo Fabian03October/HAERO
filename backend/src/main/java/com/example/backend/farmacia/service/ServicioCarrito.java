@@ -241,10 +241,8 @@ public class ServicioCarrito {
         List<LineaCarrito> lineas = new ArrayList<>();
         activos.forEach((llave, m) -> {
             int entregado = enCarrito.getOrDefault(llave, 0);
-            // Ya se surtió hoy en un carrito terminado: ni se vuelve a proponer ni aparece en el carrito nuevo.
-            if (esHoy && entregado == 0 && entregadas.getOrDefault(llave, 0) > 0) {
-                return;
-            }
+            // Lo surtido hoy en un carrito ya terminado (otra tanda) no cuenta en este: vuelve a salir pendiente y se avisa.
+            int surtidasAntes = esHoy ? entregadas.getOrDefault(llave, 0) - entregado : 0;
             LocalDateTime indicado = m.indicado();
             boolean deHoy = indicado != null && !indicado.isBefore(inicioDia);
             boolean despues = deHoy && !indicado.isBefore(corte);
@@ -259,7 +257,7 @@ public class ServicioCarrito {
             lineas.add(new LineaCarrito(m.clave(), m.nombre(), conClave && enCatalogo.contains(m.clave()), m.posologia(), m.dosis24h(),
                     entregado, entregado > 0 ? "SURTIDO" : "PENDIENTE", indicado, lotes.get(llave), despues && entregado == 0,
                     deAyer, conClave && modificados.contains(m.clave()), null, null,
-                    piezasDelDia(m.dosis(), m.unidad(), m.dosis24h(), conClave ? catalogo.get(m.clave()) : null)));
+                    piezasDelDia(m.dosis(), m.unidad(), m.dosis24h(), conClave ? catalogo.get(m.clave()) : null), surtidasAntes));
         });
 
         // Lo que se metió hoy al carrito y después se canceló: avisar para sacarlo.
@@ -268,7 +266,7 @@ public class ServicioCarrito {
                 Map<String, Object> cancelacion = cancelacion(idIngreso, clave);
                 String nombre = medicamentoRepository.findById(clave).map(Medicamento::getNombreGenerico).orElse(clave);
                 lineas.add(new LineaCarrito(clave, nombre, true, null, null, piezas, "SUSPENDIDO", null, lotes.get(clave), false, false, false,
-                        cancelacion.get("en") instanceof Timestamp t ? t.toLocalDateTime() : null, (String) cancelacion.get("por"), null));
+                        cancelacion.get("en") instanceof Timestamp t ? t.toLocalDateTime() : null, (String) cancelacion.get("por"), null, 0));
             }
         });
         // Primero lo pendiente de ayer, luego lo de hoy y al final lo de después de la 1:00 p.m.
@@ -363,9 +361,16 @@ public class ServicioCarrito {
         final Medicamento elegido = medicamento;
         LocalDate hoy = LocalDate.now();
         List<CandidatoCarrito> candidatos = new ArrayList<>();
+        // Ya surtidos en este carrito: se proponen solo si nadie lo tiene pendiente (segunda tanda del mismo carrito).
+        List<CandidatoCarrito> yaSurtidos = new ArrayList<>();
         List<String> cancelados = new ArrayList<>();
         for (Internado internado : internados(request.getCentral())) {
             List<LineaCarrito> lineas = lineas(internado.idIngreso, hoy);
+            lineas.stream()
+                    .filter(l -> elegido.getClave().equals(l.getClave()) && "SURTIDO".equals(l.getEstado()))
+                    .findFirst()
+                    .ifPresent(l -> yaSurtidos.add(new CandidatoCarrito(internado.idIngreso, internado.espacio, internado.paciente,
+                            l.getPiezasDia() != null ? l.getPiezasDia() : l.getDosis24h() == null ? 0 : l.getDosis24h(), l.getEntregadas())));
             lineas.stream()
                     .filter(l -> elegido.getClave().equals(l.getClave()) && "PENDIENTE".equals(l.getEstado()))
                     .findFirst()
@@ -378,6 +383,9 @@ public class ServicioCarrito {
                             + (cancelacion.get("por") != null ? " por " + cancelacion.get("por") : "") + ")");
                 }
             }
+        }
+        if (candidatos.isEmpty()) {
+            candidatos.addAll(yaSurtidos);
         }
         if (candidatos.isEmpty()) {
             if (!cancelados.isEmpty()) {

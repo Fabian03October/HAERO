@@ -622,6 +622,9 @@ export class Hospitalizacion {
   // Saca del carrito lo que se metió (por ejemplo, porque el médico lo canceló): regresa al inventario.
   sacarDelCarrito(cama: CamaCarrito, linea: LineaCarrito): void {
     if (!linea.clave) return;
+    // Sacar regresa al inventario lo ya surtido: para una segunda tanda se usa "Surtir más" (caso del 30/11).
+    if (linea.estado !== 'SUSPENDIDO' && !confirm(`¿Sacar ${linea.entregadas} pzs de ${linea.medicamento} (cama ${cama.espacio})? `
+      + 'Regresan al inventario como si no se hubieran entregado. Si es otra tanda, usa "Surtir más".')) return;
     this.api.quitar(cama.idIngreso, linea.clave, linea.estado === 'SUSPENDIDO' ? 'Cancelado por el médico' : 'Se sacó del carrito').subscribe({
       next: (carrito) => {
         this.carrito.set(carrito);
