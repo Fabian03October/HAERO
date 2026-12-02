@@ -88,7 +88,7 @@
                   </div>
                   <div class="field">
                     <label for="varias-fecha">Fecha de la baja</label>
-                    <input id="varias-fecha" type="date" [max]="hoyIso" [readonly]="variasPaso() !== 'CAPTURA'" [ngModel]="variasFecha()" (ngModelChange)="variasFecha.set($event || hoyIso)" />
+                    <input id="varias-fecha" type="date" [min]="inicioAnio" [max]="hoyIso" [readonly]="variasPaso() !== 'CAPTURA'" [ngModel]="variasFecha()" (ngModelChange)="variasFecha.set($event || hoyIso)" />
                   </div>
                 </div>
                 <div class="baja-pie">
@@ -204,7 +204,7 @@
                             </div>
                             <div class="field">
                               <label [for]="'baja-fecha-' + lote.id">Fecha de la baja</label>
-                              <input [id]="'baja-fecha-' + lote.id" type="date" [max]="hoyIso" [ngModel]="bajaFecha()" (ngModelChange)="bajaFecha.set($event || hoyIso)" />
+                              <input [id]="'baja-fecha-' + lote.id" type="date" [min]="inicioAnio" [max]="hoyIso" [ngModel]="bajaFecha()" (ngModelChange)="bajaFecha.set($event || hoyIso)" />
                             </div>
                           </div>
                           <div class="baja-pie">

@@ -170,6 +170,8 @@ export class ExistenciasFarmacia {
   readonly bajaDetalle = signal('');
   // Día en que pasó; de inicio hoy, se puede poner un día anterior si se captura tarde.
   readonly hoyIso = new Date().toLocaleDateString('en-CA');
+  // Las bajas se pueden capturar con fecha desde el 1 de enero del año.
+  readonly inicioAnio = `${new Date().getFullYear()}-01-01`;
   readonly bajaFecha = signal(this.hoyIso);
   readonly guardandoBaja = signal(false);
 
