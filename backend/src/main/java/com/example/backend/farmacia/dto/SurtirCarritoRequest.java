@@ -12,4 +12,6 @@ public class SurtirCarritoRequest {
     private String lote;
     // Desde el historial de la cama: se acepta lo que quedó sin surtir en los últimos 7 días.
     private boolean desdeHistorial;
+    // Clave de la solución indicada para la que se surte esta clave como aditivo (no hace falta que esté indicada).
+    private String aditivoDe;
 }

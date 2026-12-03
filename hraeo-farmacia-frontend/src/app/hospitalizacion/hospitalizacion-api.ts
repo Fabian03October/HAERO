@@ -103,6 +103,8 @@ export interface LineaCarrito {
   piezasDia: number | null;
   // Ya surtidas hoy en un carrito terminado (otra tanda): solo aviso.
   surtidasAntes: number;
+  // Es una solución: admite "Surtir aditivo" (ej. cloruro de potasio).
+  solucion: boolean;
   entregadas: number;
   estado: EstadoLinea;
   indicadoEn: string | null;
@@ -173,6 +175,9 @@ export interface CandidatoCarrito {
   paciente: string | null;
   sugeridas: number;
   entregadas: number;
+  // Propuesto como aditivo de una solución activa: su clave y nombre.
+  aditivoDe?: string | null;
+  aditivoNombre?: string | null;
 }
 
 export interface EscaneoCarrito {
@@ -353,8 +358,9 @@ export class HospitalizacionApi {
   }
 
   /** Entrega al paciente: descuenta el inventario de Farmacia (lote GS1 o FEFO). */
-  surtir(idIngreso: number, clave: string, piezas: number, lote?: string, desdeHistorial = false): Observable<SurtidoCarrito> {
-    return this.http.post<SurtidoCarrito>(`${API_BASE_URL}/farmacia/carrito/surtir`, { idIngreso, clave, piezas, lote, desdeHistorial }, this.cabeceras());
+  // aditivoDe: clave de la solución para la que se surte como aditivo (ej. potasio para la Hartmann).
+  surtir(idIngreso: number, clave: string, piezas: number, lote?: string, desdeHistorial = false, aditivoDe?: string | null): Observable<SurtidoCarrito> {
+    return this.http.post<SurtidoCarrito>(`${API_BASE_URL}/farmacia/carrito/surtir`, { idIngreso, clave, piezas, lote, desdeHistorial, aditivoDe }, this.cabeceras());
   }
 
   /** Historial de la cama (7 días): lo surtido y lo que quedó sin surtir (se puede surtir hoy). */

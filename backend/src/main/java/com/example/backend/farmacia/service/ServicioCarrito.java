@@ -196,7 +196,8 @@ public class ServicioCarrito {
         return piezasDelDia(dosis, unidad, dosis24h, clave == null ? null : medicamentoRepository.findById(clave).orElse(null));
     }
 
-    private record Indicado(String clave, String nombre, String posologia, Integer dosis24h, LocalDateTime indicado, Float dosis, String unidad) {
+    private record Indicado(String clave, String nombre, String posologia, Integer dosis24h, LocalDateTime indicado, Float dosis, String unidad,
+                            boolean solucion) {
     }
 
     /** Lo que se surte hoy al paciente, agrupado por clave (ver reglas arriba). */
@@ -209,7 +210,7 @@ public class ServicioCarrito {
         // Indicaciones activas; por clave, la más reciente (la que manda).
         Map<String, Indicado> activos = new LinkedHashMap<>();
         haero.query("""
-                SELECT clave, medicamento, dosis, unidad, via, cada, cada_unidad, dosis_24h, indicado_en FROM hosp_medicamento
+                SELECT clave, medicamento, dosis, unidad, via, cada, cada_unidad, dosis_24h, indicado_en, infusion FROM hosp_medicamento
                 WHERE id_ingreso = ? AND activo = 1 ORDER BY indicado_en
                 """, rs -> {
             String clave = rs.getString(1);
@@ -223,7 +224,7 @@ public class ServicioCarrito {
             Timestamp indicado = rs.getTimestamp(9);
             activos.put(llave, new Indicado(clave, rs.getString(2),
                     ServicioSincronizacionHospitalizacion.posologia(d, rs.getString(4), rs.getString(5), c, rs.getString(7)),
-                    d24, indicado == null ? null : indicado.toLocalDateTime(), d, rs.getString(4)));
+                    d24, indicado == null ? null : indicado.toLocalDateTime(), d, rs.getString(4), rs.getBoolean(10)));
         }, idIngreso);
 
         Map<String, Integer> entregadas = entregadas(folio(dia, idIngreso), false);
@@ -257,16 +258,32 @@ public class ServicioCarrito {
             lineas.add(new LineaCarrito(m.clave(), m.nombre(), conClave && enCatalogo.contains(m.clave()), m.posologia(), m.dosis24h(),
                     entregado, entregado > 0 ? "SURTIDO" : "PENDIENTE", indicado, lotes.get(llave), despues && entregado == 0,
                     deAyer, conClave && modificados.contains(m.clave()), null, null,
-                    piezasDelDia(m.dosis(), m.unidad(), m.dosis24h(), conClave ? catalogo.get(m.clave()) : null), surtidasAntes));
+                    piezasDelDia(m.dosis(), m.unidad(), m.dosis24h(), conClave ? catalogo.get(m.clave()) : null), surtidasAntes, m.solucion()));
+        });
+
+        // Aditivos de una solución indicada (ej. potasio para la Hartmann): se surtieron a propósito, no son cancelados.
+        Map<String, String> aditivos = new HashMap<>();
+        haero.query("SELECT rc.medicamento_clave, rc.aditivo_de FROM farmacia_receta_clave rc JOIN farmacia_receta r ON r.id = rc.receta_id "
+                + "WHERE r.folio = ? AND rc.aditivo_de IS NOT NULL", rs -> {
+            aditivos.put(rs.getString(1), rs.getString(2));
+        }, folio(dia, idIngreso));
+        enCarrito.forEach((clave, piezas) -> {
+            String solucion = aditivos.get(clave);
+            if (!activos.containsKey(clave) && piezas > 0 && solucion != null && activos.containsKey(solucion)) {
+                String nombre = medicamentoRepository.findById(clave).map(Medicamento::getNombreGenerico).orElse(clave);
+                lineas.add(new LineaCarrito(clave, nombre, true, "Aditivo de " + activos.get(solucion).nombre(), null, piezas, "SURTIDO", null,
+                        lotes.get(clave), false, false, false, null, null, null, 0, false));
+            }
         });
 
         // Lo que se metió hoy al carrito y después se canceló: avisar para sacarlo.
         enCarrito.forEach((clave, piezas) -> {
-            if (!activos.containsKey(clave) && piezas > 0) {
+            String solucion = aditivos.get(clave);
+            if (!activos.containsKey(clave) && piezas > 0 && !(solucion != null && activos.containsKey(solucion))) {
                 Map<String, Object> cancelacion = cancelacion(idIngreso, clave);
                 String nombre = medicamentoRepository.findById(clave).map(Medicamento::getNombreGenerico).orElse(clave);
                 lineas.add(new LineaCarrito(clave, nombre, true, null, null, piezas, "SUSPENDIDO", null, lotes.get(clave), false, false, false,
-                        cancelacion.get("en") instanceof Timestamp t ? t.toLocalDateTime() : null, (String) cancelacion.get("por"), null, 0));
+                        cancelacion.get("en") instanceof Timestamp t ? t.toLocalDateTime() : null, (String) cancelacion.get("por"), null, 0, false));
             }
         });
         // Primero lo pendiente de ayer, luego lo de hoy y al final lo de después de la 1:00 p.m.
@@ -370,12 +387,12 @@ public class ServicioCarrito {
                     .filter(l -> elegido.getClave().equals(l.getClave()) && "SURTIDO".equals(l.getEstado()))
                     .findFirst()
                     .ifPresent(l -> yaSurtidos.add(new CandidatoCarrito(internado.idIngreso, internado.espacio, internado.paciente,
-                            l.getPiezasDia() != null ? l.getPiezasDia() : l.getDosis24h() == null ? 0 : l.getDosis24h(), l.getEntregadas())));
+                            l.getPiezasDia() != null ? l.getPiezasDia() : l.getDosis24h() == null ? 0 : l.getDosis24h(), l.getEntregadas(), null, null)));
             lineas.stream()
                     .filter(l -> elegido.getClave().equals(l.getClave()) && "PENDIENTE".equals(l.getEstado()))
                     .findFirst()
                     .ifPresent(l -> candidatos.add(new CandidatoCarrito(internado.idIngreso, internado.espacio, internado.paciente,
-                            l.getPiezasDia() != null ? l.getPiezasDia() : l.getDosis24h() == null ? 0 : l.getDosis24h(), l.getEntregadas())));
+                            l.getPiezasDia() != null ? l.getPiezasDia() : l.getDosis24h() == null ? 0 : l.getDosis24h(), l.getEntregadas(), null, null)));
             if (candidatos.stream().noneMatch(c -> c.getIdIngreso() == internado.idIngreso)) {
                 Map<String, Object> cancelacion = cancelacion(internado.idIngreso, elegido.getClave());
                 if (cancelacion.get("en") instanceof Timestamp t && !t.toLocalDateTime().isBefore(hoy.atStartOfDay())) {
@@ -386,6 +403,14 @@ public class ServicioCarrito {
         }
         if (candidatos.isEmpty()) {
             candidatos.addAll(yaSurtidos);
+        }
+        // Nadie la tiene indicada tal cual: se propone como aditivo a quien tiene una solución activa (ej. potasio para la Hartmann).
+        if (candidatos.isEmpty()) {
+            for (Internado internado : internados(request.getCentral())) {
+                lineas(internado.idIngreso, hoy).stream().filter(l -> l.isSolucion() && l.getClave() != null && !"SUSPENDIDO".equals(l.getEstado()))
+                        .forEach(l -> candidatos.add(new CandidatoCarrito(internado.idIngreso, internado.espacio, internado.paciente, 0, 0,
+                                l.getClave(), l.getMedicamento())));
+            }
         }
         if (candidatos.isEmpty()) {
             if (!cancelados.isEmpty()) {
@@ -414,9 +439,17 @@ public class ServicioCarrito {
         }
         Internado internado = internado(request.getIdIngreso());
         LocalDate hoy = LocalDate.now();
-        LineaCarrito linea = lineas(internado.idIngreso, hoy).stream()
+        String aditivoDe = ServicioInventarioFarmacia.texto(request.getAditivoDe());
+        List<LineaCarrito> delDia = lineas(internado.idIngreso, hoy);
+        if (aditivoDe != null && delDia.stream().noneMatch(l -> aditivoDe.equals(l.getClave()) && l.isSolucion() && !"SUSPENDIDO".equals(l.getEstado()))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El paciente de la cama " + internado.espacio + " no tiene activa la solución " + aditivoDe);
+        }
+        LineaCarrito linea = delDia.stream()
                 .filter(l -> clave.equals(l.getClave()) && !"SUSPENDIDO".equals(l.getEstado())).findFirst()
                 .or(() -> request.isDesdeHistorial() ? noSurtidoEnHistorial(internado.idIngreso, clave, hoy) : java.util.Optional.empty())
+                // Aditivo de una solución: no hace falta que la clave esté indicada (se da de baja la clave que se surte).
+                .or(() -> aditivoDe != null ? java.util.Optional.of(new LineaCarrito(clave, null, true, "Aditivo de la solución " + aditivoDe, null, 0,
+                        "PENDIENTE", null, null, false, false, false, null, null, null, 0, false)) : java.util.Optional.empty())
                 .orElseThrow(() -> {
                     Map<String, Object> cancelacion = cancelacion(internado.idIngreso, clave);
                     if (cancelacion.get("en") != null) {
@@ -443,6 +476,7 @@ public class ServicioCarrito {
                     nueva.setReceta(receta);
                     nueva.setMedicamento(inventario.medicamento(clave));
                     nueva.setPiezasIndicadas(request.getPiezas());
+                    nueva.setAditivoDe(aditivoDe);
                     receta.getClaves().add(nueva);
                     return nueva;
                 });

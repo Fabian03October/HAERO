@@ -47,9 +47,11 @@ type FiltroCamas = '' | 'OCUPADA' | 'LIBRE' | 'NOVEDADES';
 // La usan Farmacia y Supervisión; son datos clínicos bajo las políticas de uso y privacidad, y
 // abrir el detalle de una cama queda registrado.
 import { abrirEn, pestanaParaImprimir } from '../farmacia/hojas-baja/abrir-hoja-baja';
+import { BuscadorMedicamento } from '../farmacia/buscador-medicamento/buscador-medicamento';
+import { Medicamento } from '../almacen/almacen-api';
 @Component({
   selector: 'app-hospitalizacion',
-  imports: [CantidadPiezas, Paginador, MarcaSeguridad, FormsModule, Topbar, Sidebar, EscanerCamara],
+  imports: [CantidadPiezas, Paginador, MarcaSeguridad, FormsModule, Topbar, Sidebar, EscanerCamara, BuscadorMedicamento],
   templateUrl: './hospitalizacion.html',
   styleUrls: ['../farmacia/panel-farmacia/panel-farmacia.css', '../farmacia/farmacia-comun.css', './hospitalizacion.css'],
 })
@@ -442,6 +444,17 @@ export class Hospitalizacion {
   }
 
   // Sin código de barras: se surte desde el renglón del paciente (lote por FEFO).
+  // Aditivo de una solución sin escanear: se busca la clave (ej. "0524" potasio) y se surte para esa cama y solución.
+  readonly aditivoPara = signal<{ cama: CamaCarrito; linea: LineaCarrito } | null>(null);
+  elegirAditivo(m: Medicamento): void {
+    const a = this.aditivoPara();
+    if (!a) return;
+    this.aditivoPara.set(null);
+    const candidato: CandidatoCarrito = { idIngreso: a.cama.idIngreso, espacio: a.cama.espacio, paciente: a.cama.paciente, sugeridas: 0, entregadas: 0,
+      aditivoDe: a.linea.clave, aditivoNombre: a.linea.medicamento };
+    this.prepararSurtido({ clave: m.clave, medicamento: m.nombreGenerico, lote: null, candidatos: [candidato] }, candidato);
+  }
+
   surtirRenglon(cama: CamaCarrito, linea: LineaCarrito): void {
     if (!linea.clave) return;
     const candidato: CandidatoCarrito = {
@@ -589,7 +602,7 @@ export class Hospitalizacion {
     const piezas = this.piezas();
     if (!escaneo || !candidato || !piezas || piezas <= 0 || this.surtiendo()) return;
     this.surtiendo.set(true);
-    this.api.surtir(candidato.idIngreso, escaneo.clave, piezas, escaneo.lote ?? undefined, this.surtidoDesdeHistorial()).subscribe({
+    this.api.surtir(candidato.idIngreso, escaneo.clave, piezas, escaneo.lote ?? undefined, this.surtidoDesdeHistorial(), candidato.aditivoDe).subscribe({
       next: (surtido) => {
         this.surtiendo.set(false);
         const lotes = surtido.partidas.map((p) => `${p.lote} (${p.entregada})`).join(', ');

@@ -35,4 +35,6 @@ public class LineaCarrito {
     private Integer piezasDia;
     // Piezas de esta clave ya surtidas hoy en un carrito terminado (otra tanda): solo para avisar, no bloquea.
     private int surtidasAntes;
+    // Es una solución (infusión): admite surtir aditivos (ej. cloruro de potasio).
+    private boolean solucion;
 }

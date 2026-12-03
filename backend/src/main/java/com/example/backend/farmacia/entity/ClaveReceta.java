@@ -40,6 +40,10 @@ public class ClaveReceta {
     @Column(name = "piezas_por_surtido")
     private Integer piezasPorSurtido;
 
+    // Hospitalización: clave de la solución de la que esta clave es aditivo (ej. potasio para la Hartmann); null si no.
+    @Column(name = "aditivo_de", length = 30)
+    private String aditivoDe;
+
     public int pendiente() {
         return Math.max(0, piezasIndicadas - piezasEntregadas);
     }

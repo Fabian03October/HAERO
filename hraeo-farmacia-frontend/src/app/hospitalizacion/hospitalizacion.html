@@ -339,6 +339,15 @@
                     </div>
                   }
 
+                  @if (aditivoPara(); as ad) {
+                    <div class="confirmar">
+                      <p class="eyebrow">Surtir aditivo · cama {{ ad.cama.espacio }}</p>
+                      <strong>Para {{ ad.linea.medicamento }}</strong>
+                      <small class="sub">Busca la clave que vas a surtir (basta con unos números, ej. 0524 cloruro de potasio). Se da de baja esa clave; la solución no.</small>
+                      <app-buscador-medicamento placeholder="Clave o nombre del aditivo" (elegido)="elegirAditivo($event)" />
+                      <button class="link" type="button" (click)="aditivoPara.set(null)">Cancelar</button>
+                    </div>
+                  }
                   @if (porSurtir(); as e) {
                     <div class="confirmar">
                       <div class="confirmar-cabecera">
@@ -361,6 +370,7 @@
                             <strong>{{ cand.espacio }}</strong>
                             <span>{{ cand.paciente ?? 'Paciente' }}</span>
                             @if (cand.entregadas) { <small class="pill-revisar">Ya se le surtieron {{ cand.entregadas }} pzs en este carrito</small> }
+                            @if (cand.aditivoNombre) { <small class="pill-nuevo">Aditivo de {{ cand.aditivoNombre }}</small> }
                             @if (cand.sugeridas) { <small>Referencia: {{ cand.sugeridas }} {{ cand.sugeridas === 1 ? "pieza" : "piezas" }} en el día</small> }
                           </button>
                         }
@@ -412,6 +422,9 @@
                               </span>
                               <span class="linea-cifras">{{ l.entregadas ? l.entregadas + ' pzs' : '' }}</span>
                               @if (puedeSurtir && l.enCatalogo) {
+                                @if (l.solucion) {
+                                  <button class="link" type="button" title="Ej. cloruro de potasio para esta solución: se da de baja la clave que se surte" (click)="aditivoPara.set({ cama, linea: l })">Surtir aditivo</button>
+                                }
                                 @if (l.estado === 'PENDIENTE') {
                                   <button class="link" type="button" title="Solo si la caja no trae código de barras: el lote se toma por caducidad (FEFO)" (click)="surtirRenglon(cama, l)">Surtir sin escanear</button>
                                 } @else {
