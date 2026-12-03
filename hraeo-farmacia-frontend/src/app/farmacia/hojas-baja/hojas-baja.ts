@@ -43,6 +43,7 @@ export class HojasBaja {
 
   constructor() {
     this.cargar();
+    this.api.puedoCorregirLotes().subscribe({ next: (si) => this.puedeCorregir.set(si), error: () => this.puedeCorregir.set(false) });
   }
 
   cargar(): void {
@@ -62,6 +63,30 @@ export class HojasBaja {
   }
 
   readonly generandoCenso = signal(false);
+
+  // Cambiar la fecha de un surtido guardado con otra (solo responsables; Ventanilla y Quimio).
+  readonly puedeCorregir = signal(false);
+  readonly cambiandoFecha = signal<number | null>(null);
+  readonly hoyIso = new Date().toLocaleDateString('en-CA');
+  readonly inicioAnio = `${new Date().getFullYear()}-01-01`;
+  nuevaFecha = '';
+  motivoFecha = '';
+  empezarCambioFecha(s: SurtidoHistorial): void {
+    this.cambiandoFecha.set(s.id);
+    this.nuevaFecha = s.fecha.slice(0, 10);
+    this.motivoFecha = '';
+  }
+  guardarFecha(s: SurtidoHistorial): void {
+    if (!this.nuevaFecha || !this.motivoFecha.trim()) return this.error.set('Pon la fecha real y el motivo.');
+    this.api.cambiarFechaSurtido(s.entregas, this.nuevaFecha, this.motivoFecha.trim()).subscribe({
+      next: () => {
+        this.cambiandoFecha.set(null);
+        this.error.set('');
+        this.cargar();
+      },
+      error: (e) => this.error.set(mensajeDeError(e, 'No se pudo cambiar la fecha.')),
+    });
+  }
 
   // Censo de folios internos con los filtros de la pantalla (días y área; "Todas" = una hoja por área).
   descargarCenso(formato: 'xlsx' | 'pdf' = 'xlsx'): void {

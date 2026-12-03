@@ -721,6 +721,11 @@ export class FarmaciaApi {
   }
 
   // ---------- Inventario (HU25, HU27, HU30) ----------
+  /** Fecha real de surtidos de Ventanilla o Quimio guardados con otra (solo responsables). */
+  cambiarFechaSurtido(entregas: number[], fecha: string, motivo: string): Observable<number> {
+    return this.http.put<number>(`${this.base}/surtidos/fecha`, { entregas, fecha, motivo }, this.cabeceras());
+  }
+
   /** Si el usuario puede corregir lotes (los responsables del inventario inicial). */
   puedoCorregirLotes(): Observable<boolean> {
     return this.http.get<boolean>(`${this.base}/existencias/puedo-corregir`, this.cabeceras());

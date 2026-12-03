@@ -55,9 +55,24 @@
                     <td>{{ s.despachador }}</td>
                     <td>
                       <button class="btn secondary chico" type="button" (click)="imprimir(s)">🖨 Hoja de baja</button>
+                      @if (puedeCorregir() && s.area !== 'HOSPITALIZACION') {
+                        <button class="link" type="button" title="Se guardó con otra fecha" (click)="empezarCambioFecha(s)">Cambiar fecha</button>
+                      }
                       <a class="link danger" [routerLink]="'/farmacia/dispensacion/devoluciones'" [queryParams]="{ buscar: s.receta }" title="Regresa el medicamento al inventario de Farmacia">↩ Devolver</a>
                     </td>
                   </tr>
+                  @if (cambiandoFecha() === s.id) {
+                    <tr>
+                      <td colspan="8">
+                        <div class="en-linea">
+                          <label class="field">Fecha real <input type="date" name="nuevaFecha" [min]="inicioAnio" [max]="hoyIso" [(ngModel)]="nuevaFecha" /></label>
+                          <label class="field">¿Por qué? <input name="motivoFecha" maxlength="300" [(ngModel)]="motivoFecha" placeholder="Ej. se surtió ayer y se capturó hoy" /></label>
+                          <button class="link" type="button" (click)="cambiandoFecha.set(null)">Cancelar</button>
+                          <button class="btn" type="button" (click)="guardarFecha(s)">Guardar fecha</button>
+                        </div>
+                      </td>
+                    </tr>
+                  }
                 } @empty {
                   <tr><td colspan="8" class="empty">{{ cargando() ? 'Buscando…' : 'No hay surtidos con esos filtros.' }}</td></tr>
                 }
