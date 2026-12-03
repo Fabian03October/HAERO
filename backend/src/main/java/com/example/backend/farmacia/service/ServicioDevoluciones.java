@@ -52,6 +52,8 @@ public class ServicioDevoluciones {
     private final DevolucionRepository devolucionRepository;
     private final CorteFarmaciaRepository corteRepository;
     private final ServicioInventarioFarmacia inventario;
+    private final FoliosAnuales folios;
+    private final com.example.backend.farmacia.repository.FarmaciaHojaBajaRepository hojasBaja;
 
     public ServicioDevoluciones(EntregaRepository entregaRepository,
                                 RecetaRepository recetaRepository,
@@ -59,7 +61,11 @@ public class ServicioDevoluciones {
                                 LoteFarmaciaRepository loteFarmaciaRepository,
                                 DevolucionRepository devolucionRepository,
                                 CorteFarmaciaRepository corteRepository,
-                                ServicioInventarioFarmacia inventario) {
+                                ServicioInventarioFarmacia inventario,
+                                FoliosAnuales folios,
+                                com.example.backend.farmacia.repository.FarmaciaHojaBajaRepository hojasBaja) {
+        this.folios = folios;
+        this.hojasBaja = hojasBaja;
         this.entregaRepository = entregaRepository;
         this.recetaRepository = recetaRepository;
         this.partidaEntregaRepository = partidaEntregaRepository;
@@ -184,7 +190,32 @@ public class ServicioDevoluciones {
                 inventario.mover(lote, MovimientoFarmacia.DEVOLUCION, partida.getPiezas(), partida.getId(), usuario);
             }
         }
+        liberarFolioSiSeCancelo(entrega);
         return devolucion.getPartidas().stream().map(p -> aRespuesta(devolucion, p)).toList();
+    }
+
+    /**
+     * Un surtido devuelto completo es un cancelado: su folio interno queda libre para el siguiente del área
+     * (la entrega en Ventanilla y Quimio; la hoja del paciente y día en Hospitalización).
+     */
+    private void liberarFolioSiSeCancelo(Entrega entrega) {
+        if (entrega.getFolioAnual() != null && neto(List.of(entrega)) == 0) {
+            folios.liberar(ServicioHojasCarrito.areaDeReceta(entrega.getReceta().getFolio()), entrega.getFolioAnio(), entrega.getFolioAnual());
+            entrega.setFolioAnual(null);
+            entrega.setFolioAnio(null);
+        }
+        Long receta = entrega.getReceta().getId();
+        hojasBaja.findByRecetaId(receta).filter(h -> h.getFolioAnual() != null).ifPresent(hoja -> {
+            if (neto(entregaRepository.findByRecetaIdOrderByFechaAsc(receta)) == 0) {
+                folios.liberar("HOSPITALIZACION", hoja.getFolioAnio(), hoja.getFolioAnual());
+                hoja.setFolioAnual(null);
+                hoja.setFolioAnio(null);
+            }
+        });
+    }
+
+    private static int neto(List<Entrega> entregas) {
+        return entregas.stream().flatMap(e -> e.getPartidas().stream()).mapToInt(p -> p.getPiezas() - p.getPiezasDevueltas()).sum();
     }
 
     /** Devoluciones registradas en el día (resumen de la pantalla). */

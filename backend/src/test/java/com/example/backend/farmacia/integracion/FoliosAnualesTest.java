@@ -22,4 +22,14 @@ class FoliosAnualesTest {
         assertThat(folios.siguiente("PRUEBA")).isEqualTo(1);
         assertThat(folios.siguiente("PRUEBA")).isEqualTo(2);
     }
+
+    @Test
+    void unFolioCanceladoLoTomaElSiguiente() {
+        int anio = java.time.LocalDate.now().getYear();
+        int a = folios.siguiente("PRUEBA2");
+        int b = folios.siguiente("PRUEBA2");
+        folios.liberar("PRUEBA2", anio, a);
+        assertThat(folios.siguiente("PRUEBA2")).isEqualTo(a);
+        assertThat(folios.siguiente("PRUEBA2")).isEqualTo(b + 1);
+    }
 }

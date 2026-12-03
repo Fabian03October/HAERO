@@ -61,7 +61,8 @@ class ServicioDevolucionesTest {
 
     @BeforeEach
     void configurar() {
-        servicio = new ServicioDevoluciones(entregas, recetas, partidas, lotes, devoluciones, cortes, inventario);
+        servicio = new ServicioDevoluciones(entregas, recetas, partidas, lotes, devoluciones, cortes, inventario,
+                org.mockito.Mockito.mock(FoliosAnuales.class), org.mockito.Mockito.mock(com.example.backend.farmacia.repository.FarmaciaHojaBajaRepository.class));
         when(inventario.usuario("juan")).thenReturn(new Usuario());
         entrega = entregaDe("R-100");
         when(entregas.bloquear(1L)).thenReturn(Optional.of(entrega));
