@@ -65,3 +65,45 @@ export async function armarCenso(renglones: RenglonCenso[], desde: string, hasta
   }
   return libro.xlsx.writeBuffer() as Promise<ArrayBuffer>;
 }
+
+/** El mismo censo en PDF (carta vertical): una sección por área que empieza en hoja nueva; el encabezado se repite. */
+export async function armarCensoPdf(renglones: RenglonCenso[], desde: string, hasta: string): Promise<Blob> {
+  const { jsPDF } = await import('jspdf');
+  const autoTable = (await import('jspdf-autotable')).default;
+  const doc = new jsPDF({ unit: 'mm', format: 'letter' });
+  const periodo = desde === hasta ? fechaCenso(desde) : `${fechaCenso(desde)} AL ${fechaCenso(hasta)}`;
+  const porArea = new Map<string, RenglonCenso[]>();
+  for (const r of renglones) porArea.set(r.area, [...(porArea.get(r.area) ?? []), r]);
+  if (!porArea.size) porArea.set('SIN FOLIOS', []);
+  [...porArea].forEach(([area, lista], i) => {
+    if (i) doc.addPage();
+    const titulo = `CENSO ${NOMBRE_AREA[area] ?? area} · ${periodo}`;
+    autoTable(doc, {
+      head: [['APELLIDO PATERNO', 'APELLIDO MATERNO', 'NOMBRE', 'FECHA DE NACIMIENTO', 'DIAGNÓSTICO', 'FOLIO']],
+      body: [...lista].sort((a, b) => a.folio - b.folio)
+        .map((r) => [r.apellidoPaterno ?? '', r.apellidoMaterno ?? '', r.nombre ?? '', dma(r.nacimiento), r.diagnostico ?? '', String(r.folio)]),
+      startY: 26,
+      margin: { top: 26, left: 10, right: 10, bottom: 14 },
+      theme: 'grid',
+      styles: { fontSize: 8, cellPadding: 1.6, valign: 'middle', lineColor: [128, 128, 128], lineWidth: 0.2, textColor: 0 },
+      headStyles: { fillColor: [64, 64, 64], textColor: 255, fontStyle: 'bold', halign: 'center' },
+      columnStyles: { 0: { cellWidth: 30 }, 1: { cellWidth: 30 }, 2: { cellWidth: 38 }, 3: { cellWidth: 22, halign: 'center' },
+        4: { cellWidth: 56 }, 5: { cellWidth: 19.9, halign: 'center', fontStyle: 'bold', fontSize: 10 } },
+      willDrawPage: () => {
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(11);
+        doc.text('HOSPITAL REGIONAL DE ALTA ESPECIALIDAD DE OAXACA', 107.95, 12, { align: 'center' });
+        doc.setFontSize(10);
+        doc.text(titulo, 107.95, 19, { align: 'center' });
+      },
+    });
+  });
+  const total = doc.getNumberOfPages();
+  for (let p = 1; p <= total; p++) {
+    doc.setPage(p);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7);
+    doc.text(`Página ${p} de ${total}`, 205.9, 273, { align: 'right' });
+  }
+  return doc.output('blob');
+}

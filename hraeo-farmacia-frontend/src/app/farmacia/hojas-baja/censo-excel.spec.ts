@@ -1,4 +1,4 @@
-import { armarCenso, fechaCenso } from './censo-excel';
+import { armarCenso, armarCensoPdf, fechaCenso } from './censo-excel';
 
 describe('censo', () => {
   it('una hoja por área, ordenada por folio, con el formato de los químicos', async () => {
@@ -11,5 +11,11 @@ describe('censo', () => {
     expect(libro.worksheets.map((h) => h.name)).toEqual(['HOSPITALIZACIÓN', 'VENTANILLA']);
     const hosp = libro.getWorksheet('HOSPITALIZACIÓN')!;
     expect(hosp.getRow(5).values).toEqual([undefined, 'RIVERA', 'X', 'JAZIVE', '29/10/1997', 'ENFERMEDAD RENAL', 45632]);
+  });
+
+  it('también en PDF', async () => {
+    const pdf = await armarCensoPdf([{ area: 'VENTANILLA', folio: 41380, fecha: '2026-12-02T12:00', expediente: '1', apellidoPaterno: 'A',
+      apellidoMaterno: 'B', nombre: 'C', nacimiento: null, diagnostico: null }], '2026-12-02', '2026-12-02');
+    expect(pdf.size).toBeGreaterThan(1000);
   });
 });

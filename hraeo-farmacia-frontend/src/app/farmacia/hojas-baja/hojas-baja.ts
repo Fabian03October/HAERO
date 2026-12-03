@@ -64,19 +64,19 @@ export class HojasBaja {
   readonly generandoCenso = signal(false);
 
   // Censo de folios internos con los filtros de la pantalla (días y área; "Todas" = una hoja por área).
-  descargarCenso(): void {
+  descargarCenso(formato: 'xlsx' | 'pdf' = 'xlsx'): void {
     if (this.generandoCenso()) return;
     this.generandoCenso.set(true);
     this.api.censo(this.desde, this.hasta, this.area).subscribe({
       next: async (renglones) => {
         try {
-          const { armarCenso } = await import('./censo-excel');
-          const archivo = new Blob([await armarCenso(renglones, this.desde, this.hasta)], {
-            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-          });
+          const { armarCenso, armarCensoPdf } = await import('./censo-excel');
+          const archivo = formato === 'pdf'
+            ? await armarCensoPdf(renglones, this.desde, this.hasta)
+            : new Blob([await armarCenso(renglones, this.desde, this.hasta)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
           const enlace = document.createElement('a');
           enlace.href = URL.createObjectURL(archivo);
-          enlace.download = `censo-${(this.area || 'todas').toLowerCase()}-${this.desde}${this.hasta !== this.desde ? '-al-' + this.hasta : ''}.xlsx`;
+          enlace.download = `censo-${(this.area || 'todas').toLowerCase()}-${this.desde}${this.hasta !== this.desde ? '-al-' + this.hasta : ''}.${formato}`;
           enlace.click();
           URL.revokeObjectURL(enlace.href);
         } finally {
