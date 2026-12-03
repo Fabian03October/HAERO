@@ -445,7 +445,7 @@ public class ServicioHojasCarrito {
     /** {@code entregas}: todas las entregas de esa receta en el día (el carrito guarda una por medicamento). */
     public record SurtidoHistorial(long id, String folio, LocalDateTime fecha, String area, String receta, String paciente,
                                    String expediente, int piezas, String despachador, String central, LocalDate diaHoja, Integer ingreso,
-                                   List<Long> entregas) {
+                                   List<Long> entregas, LocalDateTime cierre) {
     }
 
     static String areaDeReceta(String folioReceta) {
@@ -476,7 +476,7 @@ public class ServicioHojasCarrito {
         List<SurtidoHistorial> lista = haero.query("""
                 SELECT TOP 500 e.id, e.fecha, r.folio, r.paciente_nombre, r.paciente_expediente, u.nombre_completo,
                        (SELECT COALESCE(SUM(p.piezas - p.piezas_devueltas), 0) FROM farmacia_entrega_partida p WHERE p.entrega_id = e.id),
-                       h.central, h.dia, COALESCE(e.folio_anual, h.folio_anual)
+                       h.central, h.dia, COALESCE(e.folio_anual, h.folio_anual), e.cierre_carrito
                 FROM farmacia_entrega e JOIN farmacia_receta r ON r.id = e.receta_id JOIN usuario u ON u.id = e.usuario_id
                 LEFT JOIN farmacia_hoja_baja h ON h.receta_id = r.id
                 WHERE e.fecha >= ? AND e.fecha < ?""" + filtro + " ORDER BY e.fecha DESC, e.id DESC", (rs, n) -> {
@@ -487,17 +487,19 @@ public class ServicioHojasCarrito {
             String folioVisible = rs.wasNull() ? Entrega.folio(rs.getLong(1)) : String.valueOf(anual);
             return new SurtidoHistorial(rs.getLong(1), folioVisible, rs.getTimestamp(2).toLocalDateTime(), areaReceta, receta,
                     rs.getString(4), rs.getString(5), rs.getInt(7), rs.getString(6), rs.getString(8),
-                    rs.getDate(9) == null ? null : rs.getDate(9).toLocalDate(), ingreso, List.of(rs.getLong(1)));
+                    rs.getDate(9) == null ? null : rs.getDate(9).toLocalDate(), ingreso, List.of(rs.getLong(1)),
+                    rs.getTimestamp(11) == null ? null : rs.getTimestamp(11).toLocalDateTime());
         }, parametros.toArray());
-        // Una fila por receta y día: el carrito guarda una entrega por cada medicamento que se mete.
+        // Una fila por receta, día y despacho (cierre de carrito): el carrito guarda una entrega por medicamento, y un
+        // paciente se puede surtir varias veces en el día; cada despacho con su propia hoja.
         Map<String, SurtidoHistorial> porReceta = new LinkedHashMap<>();
         for (SurtidoHistorial s : lista) {
             if (area != null && !area.isBlank() && !s.area().equals(area)) continue;
-            porReceta.merge(s.receta() + "|" + s.fecha().toLocalDate(), s, (a, b) -> {
+            porReceta.merge(s.receta() + "|" + s.fecha().toLocalDate() + "|" + s.cierre(), s, (a, b) -> {
                 List<Long> entregas = new ArrayList<>(a.entregas());
                 entregas.addAll(b.entregas());
                 return new SurtidoHistorial(a.id(), a.folio(), a.fecha(), a.area(), a.receta(), a.paciente(), a.expediente(),
-                        a.piezas() + b.piezas(), a.despachador(), a.central(), a.diaHoja(), a.ingreso(), entregas);
+                        a.piezas() + b.piezas(), a.despachador(), a.central(), a.diaHoja(), a.ingreso(), entregas, a.cierre());
             });
         }
         return new ArrayList<>(porReceta.values());

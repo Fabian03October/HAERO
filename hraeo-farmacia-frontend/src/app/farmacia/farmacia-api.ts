@@ -297,6 +297,8 @@ export interface SurtidoHistorial {
   ingreso: number | null;
   // Todas las entregas de esa receta en el día (el carrito guarda una por medicamento).
   entregas: number[];
+  // Hospitalización: el despacho (cierre de carrito) al que pertenecen; su hoja trae solo eso.
+  cierre: string | null;
 }
 
 export interface EntregaRegistrada {

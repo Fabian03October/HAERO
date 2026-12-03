@@ -1,10 +1,12 @@
 // Abre en otra pestaña la hoja de baja de un surtido (se manda a imprimir sola). Hospitalización con carrito
 // terminado usa su hoja por paciente; lo demás, la hoja de la entrega.
-export function abrirHojaBaja(surtido: { id: number; central?: string | null; diaHoja?: string | null; ingreso?: number | null; entregas?: number[] },
+export function abrirHojaBaja(surtido: { id: number; central?: string | null; diaHoja?: string | null; ingreso?: number | null; entregas?: number[];
+                                         cierre?: string | null },
                               pestana?: Window | null): void {
   // Varias entregas (el carrito guarda una por medicamento) salen juntas en una hoja.
   const params = surtido.central && surtido.diaHoja && surtido.ingreso
-    ? new URLSearchParams({ central: surtido.central, dia: surtido.diaHoja, ingreso: String(surtido.ingreso) })
+    // Hospitalización: la hoja del paciente con su folio; con cierre, solo lo de ese despacho.
+    ? new URLSearchParams({ central: surtido.central, dia: surtido.diaHoja, ingreso: String(surtido.ingreso), ...(surtido.cierre ? { cierre: surtido.cierre } : {}) })
     : new URLSearchParams({ entrega: (surtido.entregas?.length ? surtido.entregas : [surtido.id]).join(',') });
   abrirEn(`/farmacia/hospitalizacion/imprimir/bajas?${params}`, pestana);
 }
