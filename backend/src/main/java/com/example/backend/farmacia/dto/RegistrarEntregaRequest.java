@@ -15,4 +15,6 @@ public class RegistrarEntregaRequest {
     private List<CajaEntregaRequest> cajas;
     // Si al paciente ya se le entregó alguna de estas claves en los últimos días: por qué se entrega otra vez.
     private String justificacionRepetida;
+    // Día en que de verdad se surtió (vacío = hoy); si se captura después, queda registrado como cambio de fecha.
+    private java.time.LocalDate fecha;
 }

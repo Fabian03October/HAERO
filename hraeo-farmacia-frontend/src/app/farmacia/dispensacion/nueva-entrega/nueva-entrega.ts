@@ -147,6 +147,11 @@ export class NuevaEntrega {
 
   // Lo que el paciente ya recibió en los últimos 30 días: para que no se lleve una dosis dos veces.
   readonly recientes = signal<EntregaReciente[]>([]);
+  // Día en que de verdad se surtió: de inicio hoy; si se captura después, se pone el día real (queda registrado).
+  readonly hoySurtido = new Date().toLocaleDateString('en-CA');
+  readonly inicioAnio = `${new Date().getFullYear()}-01-01`;
+  readonly fechaSurtido = signal(this.hoySurtido);
+
   // La entrega recién guardada: para imprimir su hoja de baja.
   readonly ultimaEntrega = signal<number | null>(null);
   private readonly cargarRecientes = effect(() => {
@@ -601,6 +606,7 @@ export class NuevaEntrega {
           })),
         cajas: this.cajas().map((caja) => ({ clave: caja.clave, lote: caja.lote.trim() || undefined, piezas: caja.piezas })),
         justificacionRepetida: this.previasDeLaEntrega().length ? this.justificacionRepetida().trim() : undefined,
+        fecha: this.fechaSurtido(),
       })
       .subscribe({
         next: (resultado) => {
@@ -632,6 +638,7 @@ export class NuevaEntrega {
 
   limpiarTodo(): void {
     this.ultimaEntrega.set(null);
+    this.fechaSurtido.set(this.hoySurtido);
     this.recetaExistente.set(null);
     this.recetasIntelisis.set([]);
     this.fefo.set({});

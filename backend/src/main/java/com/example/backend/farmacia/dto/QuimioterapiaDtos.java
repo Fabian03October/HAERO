@@ -44,7 +44,9 @@ public final class QuimioterapiaDtos {
     public record RegistrarQuimioRequest(String folio, String expedienteSolicitud, String nombreSolicitud,
                                          PacienteQuimio paciente, boolean expedienteCorregido, String justificacionPaciente,
                                          String notaMedico, List<RenglonQuimioRequest> renglones,
-                                         String justificacionSinIntelisis) {
+                                         String justificacionSinIntelisis,
+                                         // Día en que de verdad se surtió (vacío = hoy).
+                                         java.time.LocalDate fecha) {
     }
 
     /** nombreIndicada y nombreAlternativa sirven para repetir lo de un ciclo anterior. */

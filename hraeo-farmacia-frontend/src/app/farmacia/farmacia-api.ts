@@ -176,6 +176,8 @@ export interface EntregaRequest {
   cajas: { clave: string; lote?: string; piezas: number }[];
   // Si al paciente ya se le entregó alguna de estas claves en los últimos 7 días.
   justificacionRepetida?: string;
+  // Día real del surtido (AAAA-MM-DD); vacío = hoy.
+  fecha?: string;
 }
 
 /** Lo que ya se le entregó al paciente de una clave en los últimos 7 días (cualquier área). */
@@ -668,6 +670,7 @@ export interface RegistrarQuimio {
   renglones: RenglonQuimioRequest[];
   // Si Intelisis no responde: cómo se confirmó al paciente (expediente físico).
   justificacionSinIntelisis: string | null;
+  fecha?: string | null;
 }
 
 export interface QuimioRegistrada {

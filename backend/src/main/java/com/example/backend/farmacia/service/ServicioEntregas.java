@@ -73,6 +73,7 @@ public class ServicioEntregas {
     private final RecetaFaltanteRepository faltantes;
     private final ServicioRecetasIntelisis recetasIntelisis;
     private final FoliosAnuales folios;
+    private final ServicioCambioFecha cambiosFecha;
     // Días hacia atrás en que se avisa que el paciente ya recibió la misma clave.
     static final int DIAS_ENTREGA_REPETIDA = 7;
 
@@ -85,7 +86,9 @@ public class ServicioEntregas {
                             ResurtimientoRepository resurtimientos,
                             RecetaFaltanteRepository faltantes,
                             ServicioRecetasIntelisis recetasIntelisis,
-                            FoliosAnuales folios) {
+                            FoliosAnuales folios,
+                            ServicioCambioFecha cambiosFecha) {
+        this.cambiosFecha = cambiosFecha;
         this.folios = folios;
         this.faltantes = faltantes;
         this.recetasIntelisis = recetasIntelisis;
@@ -280,6 +283,12 @@ public class ServicioEntregas {
             // Si en la visita salieron cajas de otras claves, el faltante queda ligado a esa entrega.
             faltantesDeLaVisita.forEach(f -> f.setEntrega(entrega.getId() == null ? null : entrega));
             faltantes.saveAll(faltantesDeLaVisita);
+        }
+        // Surtido de otro día capturado hoy: se le pone su fecha (misma regla y bitácora que "Cambiar fecha").
+        if (request.getFecha() != null && !request.getFecha().equals(LocalDate.now()) && entrega.getId() != null) {
+            entregaRepository.flush();
+            cambiosFecha.cambiar(List.of(entrega.getId()), request.getFecha(), "Capturado después: se surtió el " + request.getFecha(), nombreUsuario);
+            entrega.setFecha(request.getFecha().atTime(entrega.getFecha().toLocalTime()));
         }
         return new EntregaResponse(entrega.getId(), entrega.folio(), entrega.getFecha(),
                 entrega.getPartidas().stream().map(ServicioEntregas::aRespuesta).toList(), aRespuesta(receta));

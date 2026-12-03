@@ -879,6 +879,7 @@ public class ServicioQuimioterapia {
 
         RegistrarEntregaRequest entrega = new RegistrarEntregaRequest();
         entrega.setFolioReceta(PREFIJO_FOLIO + folio + "-S" + sesion);
+        entrega.setFecha(request.fecha());
         PacienteRequest datosPaciente = new PacienteRequest();
         datosPaciente.setNombre(paciente.getNombre());
         datosPaciente.setExpediente(paciente.getExpediente());

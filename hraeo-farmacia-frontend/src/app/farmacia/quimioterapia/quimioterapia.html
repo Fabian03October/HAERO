@@ -847,6 +847,9 @@
               </ul>
               <p class="sub">Se descuenta del inventario de Farmacia y entra a la baja del día de Quimioterapia.</p>
               <div class="acciones">
+                <label class="field fecha-surtido">Fecha del surtido
+                  <input type="date" name="fechaSurtido" [min]="inicioAnio" [max]="hoySurtido" [ngModel]="fechaSurtido()" (ngModelChange)="fechaSurtido.set($event || hoySurtido)" />
+                </label>
                 <button class="btn secondary" type="button" (click)="confirmando.set(false)">Revisar</button>
                 <button class="btn" type="button" [disabled]="guardando()" (click)="registrar()">Sí, registrar</button>
               </div>

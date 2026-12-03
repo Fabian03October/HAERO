@@ -346,6 +346,9 @@
               }
             </span>
             <div class="acciones">
+              <label class="field fecha-surtido">Fecha del surtido
+                <input type="date" name="fechaSurtido" [min]="inicioAnio" [max]="hoySurtido" [ngModel]="fechaSurtido()" (ngModelChange)="fechaSurtido.set($event || hoySurtido)" />
+              </label>
               <button class="btn secondary" type="button" (click)="limpiarTodo()">Limpiar</button>
               <button class="btn" type="button" [disabled]="faltantes().length > 0 || guardando()" (click)="confirmar()">{{ guardando() ? 'Guardando…' : 'Confirmar entrega' }}</button>
             </div>

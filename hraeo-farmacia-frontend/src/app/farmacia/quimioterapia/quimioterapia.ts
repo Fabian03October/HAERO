@@ -1401,6 +1401,11 @@ export class Quimioterapia {
     this.confirmando.set(true);
   }
 
+  // Día en que de verdad se surtió: de inicio hoy; si se captura después, se pone el día real (queda registrado).
+  readonly hoySurtido = new Date().toLocaleDateString('en-CA');
+  readonly inicioAnio = `${new Date().getFullYear()}-01-01`;
+  readonly fechaSurtido = signal(this.hoySurtido);
+
   registrar(): void {
     this.confirmando.set(false);
     const paciente = this.paciente();
@@ -1436,6 +1441,7 @@ export class Quimioterapia {
           destinoSobrante: (this.sobrante(r) ?? 0) > 0 ? r.destinoSobrante : null,
         })),
         justificacionSinIntelisis: this.sinIntelisis() ? this.justificacionSinIntelisis().trim() : null,
+        fecha: this.fechaSurtido(),
       })
       .subscribe({
         next: (registrada) => {
