@@ -853,6 +853,13 @@ export class FarmaciaApi {
     return this.http.get<AltaResumen[]>(`${this.base}/altas`, { ...this.cabeceras(), params: { dia } });
   }
 
+  /** Censo de folios internos (área vacía = todas). */
+  censo(desde: string, hasta: string, area: string): Observable<import('./hojas-baja/censo-excel').RenglonCenso[]> {
+    const params: Record<string, string> = { desde, hasta };
+    if (area) params['area'] = area;
+    return this.http.get<import('./hojas-baja/censo-excel').RenglonCenso[]>(`${this.base}/censo`, { ...this.cabeceras(), params });
+  }
+
   /** Surtidos de todas las áreas entre dos días, para reimprimir su hoja de baja. */
   historialSurtidos(desde: string, hasta: string, area: string, buscar: string): Observable<SurtidoHistorial[]> {
     const params: Record<string, string> = { desde, hasta };

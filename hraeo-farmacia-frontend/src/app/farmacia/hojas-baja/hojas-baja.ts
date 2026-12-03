@@ -61,6 +61,35 @@ export class HojasBaja {
     });
   }
 
+  readonly generandoCenso = signal(false);
+
+  // Censo de folios internos con los filtros de la pantalla (días y área; "Todas" = una hoja por área).
+  descargarCenso(): void {
+    if (this.generandoCenso()) return;
+    this.generandoCenso.set(true);
+    this.api.censo(this.desde, this.hasta, this.area).subscribe({
+      next: async (renglones) => {
+        try {
+          const { armarCenso } = await import('./censo-excel');
+          const archivo = new Blob([await armarCenso(renglones, this.desde, this.hasta)], {
+            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          });
+          const enlace = document.createElement('a');
+          enlace.href = URL.createObjectURL(archivo);
+          enlace.download = `censo-${(this.area || 'todas').toLowerCase()}-${this.desde}${this.hasta !== this.desde ? '-al-' + this.hasta : ''}.xlsx`;
+          enlace.click();
+          URL.revokeObjectURL(enlace.href);
+        } finally {
+          this.generandoCenso.set(false);
+        }
+      },
+      error: (e) => {
+        this.generandoCenso.set(false);
+        this.error.set(mensajeDeError(e, 'No se pudo armar el censo.'));
+      },
+    });
+  }
+
   imprimir(s: SurtidoHistorial): void {
     abrirHojaBaja(s);
   }

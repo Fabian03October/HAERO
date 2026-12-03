@@ -1,0 +1,67 @@
+// Censo de folios internos de Farmacia (formato de los químicos): una hoja por área, con la fecha arriba y
+// apellido paterno, apellido materno, nombre, fecha de nacimiento, diagnóstico y folio.
+export interface RenglonCenso {
+  area: string;
+  folio: number;
+  fecha: string;
+  expediente: string | null;
+  apellidoPaterno: string | null;
+  apellidoMaterno: string | null;
+  nombre: string | null;
+  nacimiento: string | null;
+  diagnostico: string | null;
+}
+
+const NOMBRE_AREA: Record<string, string> = { VENTANILLA: 'VENTANILLA', HOSPITALIZACION: 'HOSPITALIZACIÓN', QUIMIOTERAPIA: 'QUIMIOTERAPIA' };
+const MESES = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
+
+// "2026-11-30" → "30 DE NOVIEMBRE DEL 2026"
+export function fechaCenso(iso: string): string {
+  const [a, m, d] = iso.slice(0, 10).split('-');
+  return `${Number(d)} DE ${MESES[Number(m) - 1]} DEL ${a}`;
+}
+
+const dma = (iso: string | null) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '');
+
+export async function armarCenso(renglones: RenglonCenso[], desde: string, hasta: string): Promise<ArrayBuffer> {
+  const ExcelJS = (await import('exceljs')).default;
+  const libro = new ExcelJS.Workbook();
+  const borde = { style: 'thin' as const, color: { argb: 'FF808080' } };
+  const bordes = { top: borde, left: borde, bottom: borde, right: borde };
+  const periodo = desde === hasta ? fechaCenso(desde) : `${fechaCenso(desde)} AL ${fechaCenso(hasta)}`;
+  const porArea = new Map<string, RenglonCenso[]>();
+  for (const r of renglones) porArea.set(r.area, [...(porArea.get(r.area) ?? []), r]);
+  if (!porArea.size) porArea.set('SIN FOLIOS', []);
+  for (const [area, lista] of porArea) {
+    const hoja = libro.addWorksheet(NOMBRE_AREA[area] ?? area, {
+      views: [{ showGridLines: false }],
+      pageSetup: { orientation: 'portrait', paperSize: 1 as never, fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '4:4' },
+    });
+    hoja.columns = [18, 18, 24, 14, 46, 10].map((width) => ({ width }));
+    [['HOSPITAL REGIONAL DE ALTA ESPECIALIDAD DE OAXACA', 1], [`CENSO ${NOMBRE_AREA[area] ?? area} · ${periodo}`, 2]].forEach(([texto, fila]) => {
+      hoja.mergeCells(fila as number, 1, fila as number, 6);
+      const c = hoja.getCell(fila as number, 1);
+      c.value = texto as string;
+      c.font = { bold: true, size: 12 };
+      c.alignment = { horizontal: 'center' };
+    });
+    const enc = hoja.getRow(4);
+    enc.values = ['APELLIDO PATERNO', 'APELLIDO MATERNO', 'NOMBRE', 'FECHA DE NACIMIENTO', 'DIAGNÓSTICO', 'FOLIO'];
+    enc.height = 30;
+    enc.eachCell((c) => {
+      c.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF404040' } };
+      c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+      c.border = bordes;
+    });
+    for (const r of [...lista].sort((a, b) => a.folio - b.folio)) {
+      const fila = hoja.addRow([r.apellidoPaterno ?? '', r.apellidoMaterno ?? '', r.nombre ?? '', dma(r.nacimiento), r.diagnostico ?? '', r.folio]);
+      fila.eachCell({ includeEmpty: true }, (c, col) => {
+        c.alignment = { vertical: 'middle', wrapText: true, horizontal: col === 4 || col === 6 ? 'center' : 'left' };
+        c.border = bordes;
+        if (col === 6) c.font = { bold: true, size: 12 };
+      });
+    }
+  }
+  return libro.xlsx.writeBuffer() as Promise<ArrayBuffer>;
+}

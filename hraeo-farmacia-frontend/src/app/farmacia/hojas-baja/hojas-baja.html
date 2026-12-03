@@ -31,7 +31,10 @@
               </label>
               <label class="field">Buscar <input type="search" name="buscar" [(ngModel)]="buscar" placeholder="Paciente, expediente, receta o E-000123" /></label>
             </div>
-            <div class="acciones"><button class="btn" type="submit" [disabled]="cargando()">{{ cargando() ? 'Buscando…' : 'Buscar' }}</button></div>
+            <div class="acciones">
+              <button class="btn" type="submit" [disabled]="cargando()">{{ cargando() ? 'Buscando…' : 'Buscar' }}</button>
+              <button class="btn secondary" type="button" [disabled]="generandoCenso()" (click)="descargarCenso()">{{ generandoCenso() ? 'Armando…' : '⬇ Censo (Excel)' }}</button>
+            </div>
           </form>
 
           <div class="table-wrap">
