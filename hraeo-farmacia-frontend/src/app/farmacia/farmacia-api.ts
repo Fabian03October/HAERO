@@ -721,6 +721,16 @@ export class FarmaciaApi {
   }
 
   // ---------- Inventario (HU25, HU27, HU30) ----------
+  /** Si el usuario puede corregir lotes (los responsables del inventario inicial). */
+  puedoCorregirLotes(): Observable<boolean> {
+    return this.http.get<boolean>(`${this.base}/existencias/puedo-corregir`, this.cabeceras());
+  }
+
+  /** Corrige número de lote, caducidad y piezas (solo responsables; con motivo). */
+  corregirLote(loteId: number, correccion: { lote: string; caducidad: string; piezas: number; motivo: string }): Observable<LoteFarmacia> {
+    return this.http.put<LoteFarmacia>(`${this.base}/existencias/${loteId}/correccion`, correccion, this.cabeceras());
+  }
+
   existencias(): Observable<LoteFarmacia[]> {
     return this.http.get<LoteFarmacia[]>(`${this.base}/existencias`, this.cabeceras());
   }

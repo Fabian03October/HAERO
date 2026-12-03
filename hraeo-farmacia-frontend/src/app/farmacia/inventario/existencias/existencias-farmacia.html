@@ -178,9 +178,35 @@
                             <input type="checkbox" [checked]="enVarias(lote)" (change)="alternarVarias(lote)" /> Varias
                           </label>
                         }
+                        @if (puedeCorregir()) {
+                          <button class="link" type="button" title="Corregir lote, caducidad o piezas (error de captura)" (click)="empezarCorreccion(lote)">Corregir</button>
+                        }
                       </td>
                     }
                   </tr>
+                  @if (corrigiendo() === lote.id) {
+                    <tr class="fila-baja">
+                      <td colspan="10">
+                        <div class="baja-form">
+                          <p class="baja-titulo"><strong>Corregir {{ lote.clave }} · lote {{ lote.lote }}</strong> <span>Solo para errores de captura. Queda el antes y el después, quién, cuándo y por qué.</span></p>
+                          <div class="baja-campos">
+                            <div class="field"><label [for]="'corr-lote-' + lote.id">Lote</label>
+                              <input [id]="'corr-lote-' + lote.id" maxlength="50" [(ngModel)]="corrLote" /></div>
+                            <div class="field"><label [for]="'corr-cad-' + lote.id">Caducidad</label>
+                              <input [id]="'corr-cad-' + lote.id" type="date" [(ngModel)]="corrCaducidad" /></div>
+                            <div class="field"><label [for]="'corr-pz-' + lote.id">Piezas (hay {{ lote.piezas }})</label>
+                              <input [id]="'corr-pz-' + lote.id" type="number" min="0" [(ngModel)]="corrPiezas" /></div>
+                            <div class="field detalle"><label [for]="'corr-motivo-' + lote.id">¿Por qué se corrige?</label>
+                              <input [id]="'corr-motivo-' + lote.id" maxlength="300" [(ngModel)]="corrMotivo" placeholder="Ej. el lote se capturó mal en el conteo" /></div>
+                          </div>
+                          <div class="baja-pie">
+                            <button class="link" type="button" (click)="corrigiendo.set(null)">Cancelar</button>
+                            <button class="btn" type="button" (click)="guardarCorreccion(lote)">Guardar corrección</button>
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  }
                   @if (dandoDeBaja() === lote.id) {
                     <tr class="fila-baja">
                       <td colspan="10">

@@ -21,6 +21,8 @@ public class MovimientoFarmacia {
     public static final String BAJA = "BAJA";
     // Stock que regresa a Farmacia sin paciente (hoja de alta).
     public static final String ALTA_DEVOLUCION = "ALTA_DEVOLUCION";
+    // Corrección de piezas de un lote por los responsables (motivo en farmacia_correccion_lote).
+    public static final String AJUSTE = "AJUSTE";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

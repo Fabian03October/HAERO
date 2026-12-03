@@ -25,8 +25,12 @@ public class InventarioFarmaciaController {
 
     private final com.example.backend.farmacia.service.ServicioStockMinimoFarmacia stockMinimo;
 
+    private final com.example.backend.farmacia.service.ServicioCorreccionLotes correcciones;
+
     public InventarioFarmaciaController(ServicioInventarioFarmacia servicio, ServicioConteoInicial conteoInicial,
-                                        com.example.backend.farmacia.service.ServicioStockMinimoFarmacia stockMinimo) {
+                                        com.example.backend.farmacia.service.ServicioStockMinimoFarmacia stockMinimo,
+                                        com.example.backend.farmacia.service.ServicioCorreccionLotes correcciones) {
+        this.correcciones = correcciones;
         this.servicio = servicio;
         this.conteoInicial = conteoInicial;
         this.stockMinimo = stockMinimo;
@@ -45,6 +49,23 @@ public class InventarioFarmaciaController {
     public ResponseEntity<LoteFarmaciaResponse> cambiarUbicacion(@PathVariable Long id, @RequestBody UbicacionRequest request,
                                                                  Authentication authentication) {
         return ResponseEntity.ok(servicio.cambiarUbicacion(id, request.ubicacion(), authentication.getName()));
+    }
+
+    /** Si el usuario puede corregir lotes (los mismos responsables del inventario inicial). */
+    @GetMapping("/existencias/puedo-corregir")
+    public ResponseEntity<Boolean> puedoCorregir(Authentication authentication) {
+        return ResponseEntity.ok(conteoInicial.puedeEditar(authentication.getName()));
+    }
+
+    // Corregir número de lote, caducidad y piezas de un lote (solo responsables; con motivo y bitácora).
+    @PutMapping("/existencias/{id}/correccion")
+    public ResponseEntity<LoteFarmaciaResponse> corregirLote(@PathVariable Long id,
+                                                             @RequestBody com.example.backend.farmacia.service.ServicioCorreccionLotes.Correccion correccion,
+                                                             Authentication authentication) {
+        if (!conteoInicial.puedeEditar(authentication.getName())) {
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.FORBIDDEN, "Solo los responsables pueden corregir lotes");
+        }
+        return ResponseEntity.ok(correcciones.corregir(id, correccion, authentication.getName()));
     }
 
     // Claves por debajo de su mínimo (lo vigente no cubre los días de cobertura).

@@ -93,6 +93,7 @@ export class ExistenciasFarmacia {
   private readonly api = inject(FarmaciaApi);
 
   constructor() {
+    this.api.puedoCorregirLotes().subscribe({ next: (si) => this.puedeCorregir.set(si), error: () => this.puedeCorregir.set(false) });
     inject(CajasQuirofano).enCajas().subscribe({ next: (lista) => this.enCajas.set(lista), error: () => this.enCajas.set([]) });
     this.cargarExistencias();
   }
@@ -108,6 +109,35 @@ export class ExistenciasFarmacia {
         this.cargando.set(false);
       },
     });
+  }
+
+  // ---------- Corregir lote (solo responsables): número, caducidad y piezas, con motivo ----------
+  readonly puedeCorregir = signal(false);
+  readonly corrigiendo = signal<number | null>(null);
+  corrLote = '';
+  corrCaducidad = '';
+  corrPiezas: number | null = null;
+  corrMotivo = '';
+  empezarCorreccion(lote: LoteFarmacia): void {
+    this.corrigiendo.set(lote.id);
+    this.corrLote = lote.lote;
+    this.corrCaducidad = lote.caducidad.slice(0, 10);
+    this.corrPiezas = lote.piezas;
+    this.corrMotivo = '';
+  }
+  guardarCorreccion(lote: LoteFarmacia): void {
+    if (!this.corrMotivo.trim() || !this.corrLote.trim() || !this.corrCaducidad || this.corrPiezas == null || this.corrPiezas < 0) {
+      return this.avisoCodigo.set({ tipo: 'error', texto: 'Completa lote, caducidad, piezas y el motivo de la corrección.' });
+    }
+    this.api.corregirLote(lote.id, { lote: this.corrLote.trim(), caducidad: this.corrCaducidad, piezas: Number(this.corrPiezas), motivo: this.corrMotivo.trim() })
+      .subscribe({
+        next: () => {
+          this.corrigiendo.set(null);
+          this.avisoCodigo.set({ tipo: 'ok', texto: `Se corrigió ${lote.clave} lote ${this.corrLote.trim()}. Queda registrado quién, cuándo y por qué.` });
+          this.cargarExistencias();
+        },
+        error: (error) => this.avisoCodigo.set({ tipo: 'error', texto: mensajeDeError(error, 'No se pudo corregir el lote.') }),
+      });
   }
 
   // ---------- Baja de varias claves: elegir lotes → piezas, motivo y porqué → verificar → finalizar → acta ----------
