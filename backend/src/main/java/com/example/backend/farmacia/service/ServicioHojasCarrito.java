@@ -352,7 +352,7 @@ public class ServicioHojasCarrito {
         baja.setUsuario(usuario);
         bajasVolumen.saveAndFlush(baja);
         int folio = baja.getFolio();
-        entregas.asignarBajaVolumenDelDia(folio, hoy, central);
+        entregas.asignarBajaVolumenDelDia(folio, hoy, central, ahora);
         return bajasVolumen(central, hoy, folio);
     }
 
@@ -395,8 +395,11 @@ public class ServicioHojasCarrito {
         return armar(bajas, "folio", partidas, "V");
     }
 
-    /** Las hojas de baja del área en el día (o la de un paciente), con lo que realmente salió. */
-    public List<HojaBajaResponse> hojasBaja(String central, LocalDate dia, Integer idIngreso) {
+    /**
+     * Las hojas de baja del área en el día (o la de un paciente), con lo que realmente salió. {@code cierre}: solo lo que
+     * entró en ese cierre de carrito (lo que se imprime al finalizar; una urgencia no repite lo de la mañana).
+     */
+    public List<HojaBajaResponse> hojasBaja(String central, LocalDate dia, Integer idIngreso, LocalDateTime cierre) {
         List<Object> parametros = new ArrayList<>(List.of(java.sql.Date.valueOf(dia), central));
         String filtro = "";
         if (idIngreso != null) {
@@ -422,13 +425,18 @@ public class ServicioHojasCarrito {
                 JOIN farmacia_receta_clave rc ON rc.id = p.receta_clave_id
                 JOIN farmacia_lote fl ON fl.id = p.farmacia_lote_id
                 WHERE r.id IN (""" + marcadores(recetas.size()) + """
-                ) GROUP BY r.id, rc.medicamento_clave, fl.numero_lote, fl.caducidad
+                ) """ + (cierre != null ? "AND e.cierre_carrito BETWEEN DATEADD(SECOND, -1, ?) AND DATEADD(SECOND, 1, ?) " : "") + """
+                GROUP BY r.id, rc.medicamento_clave, fl.numero_lote, fl.caducidad
                 HAVING SUM(p.piezas - p.piezas_devueltas) > 0
                 ORDER BY rc.medicamento_clave
                 """, rs -> {
             partidasPorReceta.computeIfAbsent(rs.getLong(1), k -> new ArrayList<>())
                     .add(new Object[]{rs.getString(2), rs.getString(3), rs.getDate(4).toLocalDate(), rs.getInt(5)});
-        }, recetas.toArray());
+        }, cierre != null ? java.util.stream.Stream.concat(recetas.stream(), java.util.stream.Stream.of((Object) Timestamp.valueOf(cierre), Timestamp.valueOf(cierre))).toArray() : recetas.toArray());
+        if (cierre != null) {
+            // Solo los pacientes con algo en ese cierre.
+            hojas = hojas.stream().filter(h -> partidasPorReceta.containsKey(((Number) h.get("receta")).longValue())).toList();
+        }
         marcarRevisar(hojas, partidasPorReceta);
         return armar(hojas, "receta", partidasPorReceta, "");
     }

@@ -89,7 +89,8 @@ public class CarritoController {
     @GetMapping("/hojas-baja")
     public ResponseEntity<List<HojaBajaResponse>> hojasBaja(@RequestParam String central,
                                                             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dia,
-                                                            @RequestParam(required = false) Integer ingreso) {
-        return ResponseEntity.ok(hojas.hojasBaja(central, dia == null ? LocalDate.now() : dia, ingreso));
+                                                            @RequestParam(required = false) Integer ingreso,
+                                                            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) java.time.LocalDateTime cierre) {
+        return ResponseEntity.ok(hojas.hojasBaja(central, dia == null ? LocalDate.now() : dia, ingreso, cierre));
     }
 }

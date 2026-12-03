@@ -370,7 +370,7 @@ export class Hospitalizacion {
   }
 
   // Hojas por paciente (ingreso opcional) o bajas por volumen (volumen = true, folio opcional), del día elegido.
-  abrirBajas(opciones: { ingreso?: number | null; volumen?: boolean; folio?: number; dia?: string; ingresos?: number[] },
+  abrirBajas(opciones: { ingreso?: number | null; volumen?: boolean; folio?: number; dia?: string; ingresos?: number[]; cierre?: string },
              pestana?: Window | null): void {
     const url = this.router.serializeUrl(this.router.createUrlTree(['/farmacia/hospitalizacion/imprimir/bajas'], {
       queryParams: {
@@ -380,6 +380,7 @@ export class Hospitalizacion {
         volumen: opciones.volumen ? 1 : null,
         folio: opciones.folio ?? null,
         ingresos: opciones.ingresos?.length ? opciones.ingresos.join(',') : null,
+        cierre: opciones.cierre ?? null,
       },
     }));
     abrirEn(url, pestana);
@@ -671,7 +672,8 @@ export class Hospitalizacion {
           ? `Urgencia sumada a la baja del día ${baja.observaciones}: ahora ${baja.totalPiezas} pzs. Si ya la capturaste en Intelisis, agrega solo lo surtido de urgencia.`
           : `Carrito terminado: baja por volumen ${baja.observaciones} (${baja.totalPiezas} pzs). Captúrala en Intelisis con ese folio en Observaciones.`, 'info');
         // Sale la hoja de cada paciente; la baja por volumen se reimprime en "Surtidos del día".
-        this.abrirBajas({ ingresos }, pestana);
+        // Solo lo de ESTE carrito (la hoja del paciente junta todo el día; una urgencia no repite lo de la mañana).
+        this.abrirBajas({ ingresos, cierre: baja.fecha }, pestana);
       },
       error: (error) => {
         this.terminando.set(false);

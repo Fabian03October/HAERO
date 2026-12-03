@@ -42,6 +42,10 @@ public class Entrega {
 
     @Column(name = "folio_anio")
     private Integer folioAnio;
+
+    // Hospitalización: el cierre de carrito en que entró (para imprimir al finalizar solo lo de ese carrito).
+    @Column(name = "cierre_carrito")
+    private java.time.LocalDateTime cierreCarrito;
     // Por qué se volvió a entregar una clave que el paciente ya recibió en los últimos días (Ventanilla).
     @org.hibernate.annotations.Nationalized
     @Column(name = "justificacion_repetida", length = 300)

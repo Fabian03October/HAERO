@@ -28,7 +28,7 @@ export class ImprimirBajas {
     const folio = parametros.get('folio');
     const entrega = parametros.get('entrega');
     const volumen = this.api.bajasVolumen(central, dia, folio ? Number(folio) : undefined);
-    const porPaciente = this.api.hojasBaja(central, dia, ingreso ? Number(ingreso) : undefined);
+    const porPaciente = this.api.hojasBaja(central, dia, ingreso ? Number(ingreso) : undefined, parametros.get('cierre') ?? undefined);
     const alta = parametros.get('alta');
     const hojas = alta
       ? this.api.hojaAlta(Number(alta))

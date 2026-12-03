@@ -328,8 +328,9 @@ export class HospitalizacionApi {
     return this.http.get<HojaBaja[]>(`${API_BASE_URL}/farmacia/entregas/hoja-baja`, { ...this.cabeceras(), params: { ids: entregas } });
   }
 
-  hojasBaja(central: string, dia?: string, ingreso?: number): Observable<HojaBaja[]> {
+  hojasBaja(central: string, dia?: string, ingreso?: number, cierre?: string): Observable<HojaBaja[]> {
     const params: Record<string, string> = { central };
+    if (cierre) params['cierre'] = cierre;
     if (dia) params['dia'] = dia;
     if (ingreso) params['ingreso'] = String(ingreso);
     return this.http.get<HojaBaja[]>(`${API_BASE_URL}/farmacia/carrito/hojas-baja`, { ...this.cabeceras(), params });
