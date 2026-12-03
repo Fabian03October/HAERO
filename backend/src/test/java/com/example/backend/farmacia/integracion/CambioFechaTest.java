@@ -28,7 +28,7 @@ class CambioFechaTest {
         Long usuarioId = haero.queryForObject("SELECT TOP 1 id FROM usuario ORDER BY id", Long.class);
         haero.update("INSERT INTO farmacia_receta (folio, paciente_nombre, estado, fecha, usuario_id) VALUES ('PRUEBA-FECHA', 'PACIENTE PRUEBA', 'SURTIDA', SYSDATETIME(), ?)", usuarioId);
         Long receta = haero.queryForObject("SELECT id FROM farmacia_receta WHERE folio = 'PRUEBA-FECHA'", Long.class);
-        haero.update("INSERT INTO farmacia_entrega (receta_id, fecha, usuario_id) VALUES (?, '2026-12-03T10:15:00', ?)", receta, usuarioId);
+        haero.update("INSERT INTO farmacia_entrega (receta_id, fecha, usuario_id, folio_anual, folio_anio) VALUES (?, '2026-12-03T10:15:00', ?, 999999, YEAR(GETDATE()))", receta, usuarioId);
         Long entrega = haero.queryForObject("SELECT MAX(id) FROM farmacia_entrega WHERE receta_id = ?", Long.class, receta);
         LocalDate ayer = LocalDate.now().minusDays(1);
 
@@ -36,6 +36,9 @@ class CambioFechaTest {
         assertThat(haero.queryForObject("SELECT CONVERT(varchar, fecha, 120) FROM farmacia_entrega WHERE id = ?", String.class, entrega))
                 .isEqualTo(ayer + " 10:15:00");
         assertThat(haero.queryForObject("SELECT COUNT(*) FROM farmacia_cambio_fecha WHERE entrega_id = ?", Integer.class, entrega)).isEqualTo(1);
+        // De días anteriores: sin folio automático; el número queda libre para el siguiente del día.
+        assertThat(haero.queryForObject("SELECT folio_anual FROM farmacia_entrega WHERE id = ?", Integer.class, entrega)).isNull();
+        assertThat(haero.queryForObject("SELECT COUNT(*) FROM farmacia_folio_libre WHERE folio = 999999", Integer.class)).isEqualTo(1);
         assertThatThrownBy(() -> cambios.cambiar(List.of(entrega), LocalDate.now().plusDays(1), "x", usuario)).isInstanceOf(ResponseStatusException.class);
     }
 }

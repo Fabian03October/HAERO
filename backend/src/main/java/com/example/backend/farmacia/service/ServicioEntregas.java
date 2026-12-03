@@ -270,7 +270,9 @@ public class ServicioEntregas {
             entrega.getPartidas().addAll(partidas.values());
             // Ventanilla y Quimioterapia: cada receta surtida lleva el folio consecutivo del área en el año.
             String area = ServicioHojasCarrito.areaDeReceta(receta.getFolio());
-            if ("VENTANILLA".equals(area) || "QUIMIOTERAPIA".equals(area)) {
+            // Solo lo despachado del día lleva folio automático; lo de días anteriores lo asigna Farmacia después.
+            boolean delDia = request.getFecha() == null || request.getFecha().equals(LocalDate.now());
+            if (delDia && ("VENTANILLA".equals(area) || "QUIMIOTERAPIA".equals(area))) {
                 entrega.setFolioAnual(folios.siguiente(area));
                 entrega.setFolioAnio(LocalDate.now().getYear());
             }
