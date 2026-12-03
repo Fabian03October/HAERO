@@ -14,8 +14,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Cambiar la fecha de un surtido de Ventanilla o Quimio que se capturó con otra fecha. Se conserva la hora; se mueven
- * también sus movimientos de inventario (ENTREGA). Hospitalización no: su surtido va amarrado al carrito y a la baja del día.
+ * Cambiar la fecha de un surtido que se capturó con otra fecha (Ventanilla, Quimio u Hospitalización). Se conserva la hora;
+ * se mueven también sus movimientos de inventario (ENTREGA) y, en Hospitalización, la hoja del paciente (mismo folio).
+ * shortcut: la baja por volumen del área se queda en el día en que se terminó el carrito; si ya se capturó en Intelisis, se ajusta a mano.
  */
 @Service
 public class ServicioCambioFecha {
@@ -41,9 +42,6 @@ public class ServicioCambioFecha {
         for (Long id : entregas) {
             Map<String, Object> e = haero.queryForList("SELECT e.fecha, r.folio FROM farmacia_entrega e JOIN farmacia_receta r ON r.id = e.receta_id WHERE e.id = ?", id)
                     .stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No existe la entrega " + id));
-            if ("HOSPITALIZACION".equals(ServicioHojasCarrito.areaDeReceta((String) e.get("folio")))) {
-                throw malo("En Hospitalización la fecha va con el carrito del día: esa no se cambia aquí");
-            }
             LocalDateTime antes = ((Timestamp) e.get("fecha")).toLocalDateTime();
             LocalDateTime nueva = dia.atTime(antes.toLocalTime());
             if (nueva.equals(antes)) continue;
@@ -53,6 +51,9 @@ public class ServicioCambioFecha {
             haero.update("UPDATE farmacia_entrega SET fecha = ? WHERE id = ?", Timestamp.valueOf(nueva), id);
             haero.update("UPDATE farmacia_movimiento SET fecha = ? WHERE tipo = 'ENTREGA' AND referencia_id IN (SELECT id FROM farmacia_entrega_partida WHERE entrega_id = ?)",
                     Timestamp.valueOf(nueva), id);
+            // Hospitalización: la hoja del paciente (mismo folio) pasa al día real, para que salga en los surtidos y el censo de ese día.
+            haero.update("UPDATE farmacia_hoja_baja SET dia = ? WHERE receta_id = (SELECT receta_id FROM farmacia_entrega WHERE id = ?)",
+                    java.sql.Date.valueOf(dia), id);
             cambiadas++;
         }
         return cambiadas;

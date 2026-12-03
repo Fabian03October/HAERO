@@ -55,7 +55,7 @@
                     <td>{{ s.despachador }}</td>
                     <td>
                       <button class="btn secondary chico" type="button" (click)="imprimir(s)">🖨 Hoja de baja</button>
-                      @if (puedeCorregir() && s.area !== 'HOSPITALIZACION') {
+                      @if (puedeCorregir()) {
                         <button class="link" type="button" title="Se guardó con otra fecha" (click)="empezarCambioFecha(s)">Cambiar fecha</button>
                       }
                       <a class="link danger" [routerLink]="'/farmacia/dispensacion/devoluciones'" [queryParams]="{ buscar: s.receta }" title="Regresa el medicamento al inventario de Farmacia">↩ Devolver</a>
