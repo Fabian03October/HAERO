@@ -86,6 +86,16 @@ public class CarritoController {
         return ResponseEntity.ok(hojas.bajasVolumen(central, dia == null ? LocalDate.now() : dia, folio));
     }
 
+    public record ClaveElegida(String claveIntelisis, String medicamento, String claveCatalogo) {
+    }
+
+    /** Clave del catálogo para un medicamento que Intelisis manda sin ella (se recuerda para los demás pacientes). */
+    @PostMapping("/claves-equivalentes")
+    public ResponseEntity<Void> elegirClave(@RequestBody ClaveElegida c, Authentication authentication) {
+        servicio.elegirClave(c.claveIntelisis(), c.medicamento(), c.claveCatalogo(), authentication.getName());
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/hojas-baja")
     public ResponseEntity<List<HojaBajaResponse>> hojasBaja(@RequestParam String central,
                                                             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dia,

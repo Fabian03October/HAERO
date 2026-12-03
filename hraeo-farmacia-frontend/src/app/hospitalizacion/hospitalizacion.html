@@ -339,6 +339,15 @@
                     </div>
                   }
 
+                  @if (clavePara(); as cl) {
+                    <div class="confirmar">
+                      <p class="eyebrow">Elegir clave</p>
+                      <strong>{{ cl.medicamento }}</strong>
+                      <small class="sub">Llegó de Intelisis sin clave del catálogo{{ cl.clave ? ' (' + cl.clave + ')' : '' }}. Busca la clave correcta (basta con unos números); se recuerda para los demás pacientes.</small>
+                      <app-buscador-medicamento placeholder="Clave o nombre" (elegido)="elegirClaveCatalogo($event)" />
+                      <button class="link" type="button" (click)="clavePara.set(null)">Cancelar</button>
+                    </div>
+                  }
                   @if (aditivoPara(); as ad) {
                     <div class="confirmar">
                       <p class="eyebrow">Surtir aditivo · cama {{ ad.cama.espacio }}</p>
@@ -414,13 +423,16 @@
                                 @if (l.modificado) { <span class="pill-nuevo">Cambió la dosis</span> }
                                 @if (revisar(l)) { <span class="pill-revisar" title="Las piezas no coinciden con la dosis del día">⚠ Revisar piezas</span> }
                                 <small class="sub">
-                                  {{ l.enCatalogo ? l.clave : 'No está en el catálogo de Farmacia (el médico lo indicó sin clave): no se surte desde aquí' }}{{ l.posologia ? ' · ' + l.posologia : '' }}{{ l.dosis24h ? ' · ' + l.dosis24h + ' dosis en 24 h' : '' }}{{ l.piezasDia ? ' = ' + l.piezasDia + (l.piezasDia === 1 ? ' pieza' : ' piezas') : '' }}{{ l.indicadoEn ? ' · indicado ' + hora(l.indicadoEn) : '' }}
+                                  {{ l.enCatalogo ? l.clave : (l.clave ? l.clave + ' · ' : '') + 'Sin clave del catálogo: elige la clave correcta para surtirlo' }}{{ l.posologia ? ' · ' + l.posologia : '' }}{{ l.dosis24h ? ' · ' + l.dosis24h + ' dosis en 24 h' : '' }}{{ l.piezasDia ? ' = ' + l.piezasDia + (l.piezasDia === 1 ? ' pieza' : ' piezas') : '' }}{{ l.indicadoEn ? ' · indicado ' + hora(l.indicadoEn) : '' }}
                                 </small>
                                 @if (l.lotes) { <small class="sub">En carrito: {{ l.entregadas }} pzs · lote {{ l.lotes }}</small> }
                                 @if (l.surtidasAntes > 0) { <small class="pill-revisar">Ya se surtieron {{ l.surtidasAntes }} pzs hoy en otro carrito: revisa que toque otra tanda</small> }
                                 @if (l.estado === 'SUSPENDIDO') { <small class="sub cancelado-texto">Cancelado {{ l.canceladoEn ? hora(l.canceladoEn) : '' }}{{ l.canceladoPor ? ' por ' + l.canceladoPor : '' }}</small> }
                               </span>
                               <span class="linea-cifras">{{ l.entregadas ? l.entregadas + ' pzs' : '' }}</span>
+                              @if (puedeSurtir && !l.enCatalogo && l.estado !== 'SUSPENDIDO') {
+                                <button class="link" type="button" title="Se recuerda para los demás pacientes" (click)="clavePara.set(l)">Elegir clave</button>
+                              }
                               @if (puedeSurtir && l.enCatalogo) {
                                 @if (l.solucion) {
                                   <button class="link" type="button" title="Ej. cloruro de potasio para esta solución: se da de baja la clave que se surte" (click)="aditivoPara.set({ cama, linea: l })">Surtir aditivo</button>

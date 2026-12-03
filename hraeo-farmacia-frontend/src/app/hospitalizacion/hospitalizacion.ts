@@ -445,6 +445,21 @@ export class Hospitalizacion {
   }
 
   // Sin código de barras: se surte desde el renglón del paciente (lote por FEFO).
+  // Medicamento sin clave del catálogo (FCB-18, o solo el nombre): se elige su clave una vez y queda surtible para todos.
+  readonly clavePara = signal<LineaCarrito | null>(null);
+  elegirClaveCatalogo(m: Medicamento): void {
+    const linea = this.clavePara();
+    if (!linea) return;
+    this.clavePara.set(null);
+    this.api.elegirClave(linea.clave, linea.medicamento ?? '', m.clave).subscribe({
+      next: () => {
+        this.avisarCarrito(`${linea.medicamento}: desde ahora se surte con ${m.clave} (${m.nombreGenerico}).`, 'info');
+        this.cargarCarrito();
+      },
+      error: (e) => this.avisarCarrito(mensajeDeError(e, 'No se pudo guardar la clave.'), 'error'),
+    });
+  }
+
   // Aditivo de una solución sin escanear: se busca la clave (ej. "0524" potasio) y se surte para esa cama y solución.
   readonly aditivoPara = signal<{ cama: CamaCarrito; linea: LineaCarrito } | null>(null);
   elegirAditivo(m: Medicamento): void {

@@ -364,6 +364,11 @@ export class HospitalizacionApi {
     return this.http.post<SurtidoCarrito>(`${API_BASE_URL}/farmacia/carrito/surtir`, { idIngreso, clave, piezas, lote, desdeHistorial, aditivoDe }, this.cabeceras());
   }
 
+  /** Clave del catálogo para un medicamento que llega sin ella (FCB-18 o solo el nombre); se recuerda para todos. */
+  elegirClave(claveIntelisis: string | null, medicamento: string, claveCatalogo: string): Observable<void> {
+    return this.http.post<void>(`${API_BASE_URL}/farmacia/carrito/claves-equivalentes`, { claveIntelisis, medicamento, claveCatalogo }, this.cabeceras());
+  }
+
   /** Historial de la cama (7 días): lo surtido y lo que quedó sin surtir (se puede surtir hoy). */
   historial(idIngreso: number): Observable<HistorialCama> {
     return this.http.get<HistorialCama>(`${API_BASE_URL}/farmacia/carrito/historial`, { ...this.cabeceras(), params: { idIngreso } });

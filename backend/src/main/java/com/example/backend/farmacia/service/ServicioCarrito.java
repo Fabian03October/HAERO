@@ -200,6 +200,30 @@ public class ServicioCarrito {
                             boolean solucion) {
     }
 
+    /** Llave con que se recuerda la clave elegida: la clave de Intelisis (FCB-18) o, si no trae, el nombre escrito. */
+    static String origenSinClave(String clave, String medicamento) {
+        String origen = clave != null ? clave.trim() : medicamento == null ? "" : medicamento.trim().replaceAll("\\s+", " ").toUpperCase(java.util.Locale.ROOT);
+        return origen.length() > 300 ? origen.substring(0, 300) : origen;
+    }
+
+    /** Farmacia elige la clave del catálogo para un medicamento que llega sin ella; desde entonces el carrito la usa. */
+    @Transactional
+    public void elegirClave(String claveIntelisis, String medicamento, String claveCatalogo, String nombreUsuario) {
+        String clave = ServicioInventarioFarmacia.texto(claveCatalogo);
+        if (clave == null || medicamentoRepository.findById(clave).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Elige una clave del catálogo");
+        }
+        String origen = origenSinClave(ServicioInventarioFarmacia.texto(claveIntelisis), medicamento);
+        if (origen.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Falta el medicamento");
+        }
+        long usuario = inventario.usuario(nombreUsuario).getId();
+        int cambiados = haero.update("UPDATE hosp_clave_equivalente SET clave_catalogo = ?, usuario_id = ?, fecha = SYSDATETIME() WHERE origen = ?", clave, usuario, origen);
+        if (cambiados == 0) {
+            haero.update("INSERT INTO hosp_clave_equivalente (origen, clave_catalogo, usuario_id, fecha) VALUES (?, ?, ?, SYSDATETIME())", origen, clave, usuario);
+        }
+    }
+
     /** Lo que se surte hoy al paciente, agrupado por clave (ver reglas arriba). */
     List<LineaCarrito> lineas(int idIngreso, LocalDate dia) {
         LocalDateTime inicioDia = dia.atStartOfDay();
@@ -207,13 +231,18 @@ public class ServicioCarrito {
         LocalDateTime inicioAyer = inicioDia.minusDays(1);
         boolean esHoy = dia.equals(LocalDate.now());
 
+        // Claves elegidas por Farmacia para lo que Intelisis manda sin clave del catálogo (FCB-18, o solo el nombre).
+        Map<String, String> equivalentes = new HashMap<>();
+        haero.query("SELECT origen, clave_catalogo FROM hosp_clave_equivalente", rs -> {
+            equivalentes.put(rs.getString(1), rs.getString(2));
+        });
         // Indicaciones activas; por clave, la más reciente (la que manda).
         Map<String, Indicado> activos = new LinkedHashMap<>();
         haero.query("""
                 SELECT clave, medicamento, dosis, unidad, via, cada, cada_unidad, dosis_24h, indicado_en, infusion FROM hosp_medicamento
                 WHERE id_ingreso = ? AND activo = 1 ORDER BY indicado_en
                 """, rs -> {
-            String clave = rs.getString(1);
+            String clave = equivalentes.getOrDefault(origenSinClave(rs.getString(1), rs.getString(2)), rs.getString(1));
             String llave = clave != null ? clave : "SIN-CLAVE:" + rs.getString(2);
             float dosis = rs.getFloat(3);
             Float d = rs.wasNull() ? null : dosis;
