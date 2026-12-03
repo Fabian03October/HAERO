@@ -203,7 +203,27 @@
                                 <small class="sub">{{ i.clave ?? 'Sin clave' }}{{ i.posologia ? ' · ' + i.posologia : '' }}{{ i.indicado ? ' · ' + hora(i.indicado) : '' }}{{ i.folio ? ' · folio ' + i.folio : '' }}{{ i.piezasSurtidas ? ' · surtidas en SICOMED: ' + i.piezasSurtidas + ' pzs' : '' }}</small>
                               </span>
                               <span class="estado-linea" [class.surtido]="i.activo">{{ i.activo ? 'Activa' : 'Suspendida' }}</span>
+                              @if (i.clave && rangoDiaAnterior(i).min <= rangoDiaAnterior(i).max) {
+                                <button class="link" type="button" (click)="abrirDiaAnterior(i)" title="Se dio un día anterior y no se capturó">Registrar surtido de otro día</button>
+                              }
                             </li>
+                            @if (diaAnterior()?.indicacion === i) {
+                              <li class="fila-historial">
+                                <label>Día en que se dio
+                                  <input type="date" [min]="rangoDiaAnterior(i).min" [max]="rangoDiaAnterior(i).max" [ngModel]="diaAnterior()!.dia"
+                                         (ngModelChange)="diaAnterior.set({ indicacion: i, dia: $event, piezas: diaAnterior()!.piezas })" />
+                                </label>
+                                <label>Piezas
+                                  <input type="number" min="1" [ngModel]="diaAnterior()!.piezas"
+                                         (ngModelChange)="diaAnterior.set({ indicacion: i, dia: diaAnterior()!.dia, piezas: $event })" />
+                                </label>
+                                <span class="acciones">
+                                  <button class="btn" type="button" [disabled]="guardandoDiaAnterior() || !diaAnterior()!.piezas" (click)="guardarDiaAnterior()">
+                                    {{ guardandoDiaAnterior() ? 'Guardando…' : 'Guardar e imprimir hoja' }}</button>
+                                  <button class="btn secondary" type="button" (click)="diaAnterior.set(null)">Cancelar</button>
+                                </span>
+                              </li>
+                            }
                           }
                         </ul>
                       </div>

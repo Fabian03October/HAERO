@@ -369,6 +369,12 @@ export class HospitalizacionApi {
     return this.http.post<void>(`${API_BASE_URL}/farmacia/carrito/claves-equivalentes`, { claveIntelisis, medicamento, claveCatalogo }, this.cabeceras());
   }
 
+  /** Surtido de un día anterior que no se capturó (aunque después se cancelara): queda con esa fecha y su propia hoja. */
+  surtirDiaAnterior(idIngreso: number, dia: string, clave: string, piezas: number): Observable<{ central: string; dia: string; ingreso: number; cierre: string; bajaVolumen: number }> {
+    return this.http.post<{ central: string; dia: string; ingreso: number; cierre: string; bajaVolumen: number }>(
+      `${API_BASE_URL}/farmacia/carrito/surtir-dia-anterior`, { idIngreso, dia, clave, piezas }, this.cabeceras());
+  }
+
   /** Historial de la cama (7 días): lo surtido y lo que quedó sin surtir (se puede surtir hoy). */
   historial(idIngreso: number): Observable<HistorialCama> {
     return this.http.get<HistorialCama>(`${API_BASE_URL}/farmacia/carrito/historial`, { ...this.cabeceras(), params: { idIngreso } });

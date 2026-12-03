@@ -46,7 +46,7 @@ type FiltroCamas = '' | 'OCUPADA' | 'LIBRE' | 'NOVEDADES';
 // detecta en Intelisis (ingresos, egresos, cambios de cama, medicamentos nuevos o suspendidos).
 // La usan Farmacia y Supervisión; son datos clínicos bajo las políticas de uso y privacidad, y
 // abrir el detalle de una cama queda registrado.
-import { abrirEn, pestanaParaImprimir } from '../farmacia/hojas-baja/abrir-hoja-baja';
+import { abrirEn, abrirHojaBaja, pestanaParaImprimir } from '../farmacia/hojas-baja/abrir-hoja-baja';
 import { BuscadorMedicamento } from '../farmacia/buscador-medicamento/buscador-medicamento';
 import { Medicamento } from '../almacen/almacen-api';
 @Component({
@@ -501,6 +501,53 @@ export class Hospitalizacion {
       error: (error) => {
         this.cargandoHistorial.set(null);
         this.avisarCarrito(mensajeDeError(error, 'No se pudo cargar el historial de la cama.'), 'error');
+      },
+    });
+  }
+
+  // Surtido de un día anterior que no se capturó: la indicación abierta, el día y las piezas.
+  readonly diaAnterior = signal<{ indicacion: IndicacionEstancia; dia: string; piezas: number | null } | null>(null);
+  readonly guardandoDiaAnterior = signal(false);
+
+  /** Días que se pueden elegir: desde que se indicó (y el 1 de enero) hasta ayer o el día en que se canceló. */
+  rangoDiaAnterior(i: IndicacionEstancia): { min: string; max: string } {
+    const hoy = this.hoyIsoLocal();
+    const ayer = new Date(`${hoy}T12:00:00`);
+    ayer.setDate(ayer.getDate() - 1);
+    const ayerIso = ayer.toLocaleDateString('en-CA');
+    const enero = `${hoy.slice(0, 4)}-01-01`;
+    const desde = i.indicado ? i.indicado.slice(0, 10) : enero;
+    const hasta = i.suspendido && i.suspendido.slice(0, 10) < ayerIso ? i.suspendido.slice(0, 10) : ayerIso;
+    return { min: desde > enero ? desde : enero, max: hasta };
+  }
+
+  private hoyIsoLocal(): string {
+    return new Date().toLocaleDateString('en-CA');
+  }
+
+  abrirDiaAnterior(i: IndicacionEstancia): void {
+    this.diaAnterior.set({ indicacion: i, dia: this.rangoDiaAnterior(i).max, piezas: null });
+  }
+
+  guardarDiaAnterior(): void {
+    const h = this.historial();
+    const d = this.diaAnterior();
+    if (!h || !d?.indicacion.clave || !d.dia || !d.piezas || d.piezas <= 0 || this.guardandoDiaAnterior()) return;
+    const pestana = pestanaParaImprimir();
+    this.guardandoDiaAnterior.set(true);
+    this.api.surtirDiaAnterior(h.idIngreso, d.dia, d.indicacion.clave, d.piezas).subscribe({
+      next: (r) => {
+        this.guardandoDiaAnterior.set(false);
+        this.diaAnterior.set(null);
+        this.avisarCarrito(`Registrado el surtido del ${this.diaLargo(r.dia)}: ${d.piezas} pzs de ${d.indicacion.medicamento} (cama ${h.espacio}). `
+          + `Va sin folio (es de otro día) y en la baja por volumen ${r.bajaVolumen} de ese día: si ya la capturaste en Intelisis, captura aparte solo esta hoja.`, 'info');
+        abrirHojaBaja({ id: 0, central: r.central, diaHoja: r.dia, ingreso: r.ingreso, cierre: r.cierre }, pestana);
+        this.api.historial(h.idIngreso).subscribe({ next: (nuevo) => this.historial.set(nuevo) });
+      },
+      error: (error) => {
+        pestana?.close();
+        this.guardandoDiaAnterior.set(false);
+        this.avisarCarrito(mensajeDeError(error, 'No se pudo registrar el surtido de ese día.'), 'error');
       },
     });
   }

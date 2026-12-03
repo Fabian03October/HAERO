@@ -232,10 +232,7 @@ public class ServicioCarrito {
         boolean esHoy = dia.equals(LocalDate.now());
 
         // Claves elegidas por Farmacia para lo que Intelisis manda sin clave del catálogo (FCB-18, o solo el nombre).
-        Map<String, String> equivalentes = new HashMap<>();
-        haero.query("SELECT origen, clave_catalogo FROM hosp_clave_equivalente", rs -> {
-            equivalentes.put(rs.getString(1), rs.getString(2));
-        });
+        Map<String, String> equivalentes = equivalentes();
         // Indicaciones activas; por clave, la más reciente (la que manda).
         Map<String, Indicado> activos = new LinkedHashMap<>();
         haero.query("""
@@ -489,8 +486,18 @@ public class ServicioCarrito {
                             "El paciente de la cama " + internado.espacio + " no tiene " + clave + " por surtir hoy");
                 });
 
+        EntregaResponse registrada = registrarEnReceta(internado, hoy, clave, request.getPiezas(), request.getLote(), aditivoDe, nombreUsuario);
+
+        LineaCarrito actualizada = lineas(internado.idIngreso, hoy).stream()
+                .filter(l -> clave.equals(l.getClave())).findFirst().orElse(linea);
+        return new SurtidoCarritoResponse(registrada.getFolio(), registrada.getPartidas(), actualizada);
+    }
+
+    /** Registra el surtido en la receta del paciente de ese día (HOSP-AAAAMMDD-ingreso). */
+    private EntregaResponse registrarEnReceta(Internado internado, LocalDate dia, String clave, int piezas, String lote, String aditivoDe,
+                                              String nombreUsuario) {
         // La receta del día del paciente; lo "indicado" en SICOMED es lo que el despachador decide surtir.
-        String folio = folio(hoy, internado.idIngreso);
+        String folio = folio(dia, internado.idIngreso);
         Receta receta = recetaRepository.findByFolioIgnoreCase(folio).orElseGet(() -> {
             Receta nueva = new Receta();
             nueva.setFolio(folio);
@@ -504,12 +511,12 @@ public class ServicioCarrito {
                     ClaveReceta nueva = new ClaveReceta();
                     nueva.setReceta(receta);
                     nueva.setMedicamento(inventario.medicamento(clave));
-                    nueva.setPiezasIndicadas(request.getPiezas());
+                    nueva.setPiezasIndicadas(piezas);
                     nueva.setAditivoDe(aditivoDe);
                     receta.getClaves().add(nueva);
                     return nueva;
                 });
-        claveReceta.setPiezasIndicadas(Math.max(claveReceta.getPiezasIndicadas(), claveReceta.getPiezasEntregadas() + request.getPiezas()));
+        claveReceta.setPiezasIndicadas(Math.max(claveReceta.getPiezasIndicadas(), claveReceta.getPiezasEntregadas() + piezas));
         receta.setEstado(Receta.PARCIAL);
         recetaRepository.save(receta);
 
@@ -517,14 +524,52 @@ public class ServicioCarrito {
         entrega.setFolioReceta(folio);
         CajaEntregaRequest caja = new CajaEntregaRequest();
         caja.setClave(clave);
-        caja.setLote(request.getLote());
-        caja.setPiezas(request.getPiezas());
+        caja.setLote(lote);
+        caja.setPiezas(piezas);
         entrega.setCajas(List.of(caja));
-        EntregaResponse registrada = servicioEntregas.registrar(entrega, nombreUsuario);
+        // Otro día: se guarda con esa fecha (sin folio automático y queda en la bitácora de cambios de fecha).
+        entrega.setFecha(dia.equals(LocalDate.now()) ? null : dia);
+        return servicioEntregas.registrar(entrega, nombreUsuario);
+    }
 
-        LineaCarrito actualizada = lineas(internado.idIngreso, hoy).stream()
-                .filter(l -> clave.equals(l.getClave())).findFirst().orElse(linea);
-        return new SurtidoCarritoResponse(registrada.getFolio(), registrada.getPartidas(), actualizada);
+    /**
+     * Surtido de un día anterior que no se capturó (se dio el 30/11 y hoy es 03/12): se acepta lo que estaba indicado ese día
+     * aunque después se haya cancelado. Toda la estancia, desde el 1 de enero.
+     */
+    @Transactional
+    public EntregaResponse surtirDiaAnterior(int idIngreso, LocalDate dia, String claveSurtida, Integer piezas, String lote, String nombreUsuario) {
+        String clave = ServicioInventarioFarmacia.texto(claveSurtida);
+        if (clave == null || piezas == null || piezas <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indica la clave y las piezas que se surtieron");
+        }
+        if (dia == null || !dia.isBefore(LocalDate.now()) || dia.isBefore(LocalDate.now().withDayOfYear(1))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Elige un día anterior a hoy, desde el 1 de enero");
+        }
+        Internado internado = internado(idIngreso);
+        if (!indicadoEseDia(idIngreso, dia, clave)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El " + dia.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+                    + " el paciente de la cama " + internado.espacio + " no tenía indicado " + clave);
+        }
+        return registrarEnReceta(internado, dia, clave, piezas, lote, null, nombreUsuario);
+    }
+
+    /** Estaba indicado ese día: se indicó antes de que terminara y seguía activo o se canceló ese día o después. */
+    boolean indicadoEseDia(int idIngreso, LocalDate dia, String clave) {
+        Map<String, String> equivalentes = equivalentes();
+        return haero.query("""
+                SELECT clave, medicamento FROM hosp_medicamento
+                WHERE id_ingreso = ? AND indicado_en < ? AND (activo = 1 OR suspendido_en >= ?)
+                """, (rs, n) -> equivalentes.getOrDefault(origenSinClave(rs.getString(1), rs.getString(2)), rs.getString(1)),
+                idIngreso, Timestamp.valueOf(dia.plusDays(1).atStartOfDay()), Timestamp.valueOf(dia.atStartOfDay()))
+                .stream().anyMatch(clave::equals);
+    }
+
+    private Map<String, String> equivalentes() {
+        Map<String, String> equivalentes = new HashMap<>();
+        haero.query("SELECT origen, clave_catalogo FROM hosp_clave_equivalente", rs -> {
+            equivalentes.put(rs.getString(1), rs.getString(2));
+        });
+        return equivalentes;
     }
 
     // ---------- Historial de la cama ----------

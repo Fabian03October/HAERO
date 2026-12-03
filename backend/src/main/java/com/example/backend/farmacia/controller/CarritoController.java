@@ -57,6 +57,15 @@ public class CarritoController {
     }
 
     // Historial de la cama (7 días): lo surtido y lo que quedó sin surtir.
+    public record SurtidoDiaAnteriorRequest(int idIngreso, LocalDate dia, String clave, Integer piezas, String lote) {
+    }
+
+    /** Historial de la cama: surtido de un día anterior que no se capturó (aunque después se cancelara la indicación). */
+    @PostMapping("/surtir-dia-anterior")
+    public ResponseEntity<ServicioHojasCarrito.SurtidoDiaAnterior> surtirDiaAnterior(@RequestBody SurtidoDiaAnteriorRequest r, Authentication authentication) {
+        return ResponseEntity.ok(hojas.surtirDiaAnterior(r.idIngreso(), r.dia(), r.clave(), r.piezas(), r.lote(), authentication.getName()));
+    }
+
     @GetMapping("/historial")
     public ResponseEntity<HistorialCamaResponse> historial(@RequestParam int idIngreso) {
         return ResponseEntity.ok(servicio.historial(idIngreso));
