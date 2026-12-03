@@ -43,7 +43,6 @@ export class HojasBaja {
 
   constructor() {
     this.cargar();
-    this.api.puedoCorregirLotes().subscribe({ next: (si) => this.puedeCorregir.set(si), error: () => this.puedeCorregir.set(false) });
   }
 
   cargar(): void {
@@ -64,8 +63,8 @@ export class HojasBaja {
 
   readonly generandoCenso = signal(false);
 
-  // Cambiar la fecha de un surtido guardado con otra (solo responsables; Ventanilla y Quimio).
-  readonly puedeCorregir = signal(false);
+  // Cambiar la fecha de un surtido guardado con otra: cualquier químico de Farmacia (queda registrado).
+  readonly esFarmacia = this.session.usuarioActual()?.rol === 'FARMACIA';
   readonly cambiandoFecha = signal<number | null>(null);
   readonly hoyIso = new Date().toLocaleDateString('en-CA');
   readonly inicioAnio = `${new Date().getFullYear()}-01-01`;

@@ -28,15 +28,13 @@ public class InventarioFarmaciaController {
     private final com.example.backend.farmacia.service.ServicioCorreccionLotes correcciones;
     private final com.example.backend.farmacia.service.ServicioCambioFecha cambiosFecha;
 
-    /** Fecha real de un surtido de Ventanilla o Quimio que se guardó con otra (solo responsables; con motivo). */
+    /** Fecha real de un surtido que se guardó con otra (con motivo; queda registrado). */
     public record CambioFecha(java.util.List<Long> entregas, java.time.LocalDate fecha, String motivo) {
     }
 
+    // Cualquier químico de Farmacia (van atrasados y despachan lo de otros días); queda quién, cuándo y por qué.
     @PutMapping("/surtidos/fecha")
     public ResponseEntity<Integer> cambiarFecha(@RequestBody CambioFecha cambio, Authentication authentication) {
-        if (!conteoInicial.puedeEditar(authentication.getName())) {
-            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.FORBIDDEN, "Solo los responsables pueden cambiar la fecha de un surtido");
-        }
         return ResponseEntity.ok(cambiosFecha.cambiar(cambio.entregas(), cambio.fecha(), cambio.motivo(), authentication.getName()));
     }
 
