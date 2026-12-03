@@ -1,3 +1,4 @@
+import { descargarReporteInventario } from './reporte-inventario';
 import { Component, DestroyRef, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
@@ -50,6 +51,19 @@ export class AltaInicialFarmacia {
   protected readonly rolEtiqueta = ROL_ETIQUETA;
   readonly items = FARMACIA_MENU;
   private readonly api = inject(FarmaciaApi);
+
+  readonly generandoReporte = signal(false);
+  /** Reporte "Inventario" del conteo inicial en PDF (con las correcciones hechas después de guardar). */
+  async reporteInventario(): Promise<void> {
+    this.generandoReporte.set(true);
+    try {
+      await descargarReporteInventario(this.api, this.area);
+    } catch (e) {
+      alert(mensajeDeError(e, 'No se pudo generar el reporte de inventario.'));
+    } finally {
+      this.generandoReporte.set(false);
+    }
+  }
   private readonly inventario = inject(InventarioInicialEstado);
 
   readonly area: AreaConteo = inject(ActivatedRoute).snapshot.data['area'] === 'ALMACEN' ? 'almacen' : 'farmacia';

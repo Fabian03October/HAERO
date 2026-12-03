@@ -633,7 +633,7 @@ public class ServicioHojasCarrito {
      * Costo por pieza de Intelisis: ArtCosto.CostoPromedio de la clave "-1" en la empresa y sucursal
      * de Farmacia (validado: es el costo con que se captura el "Consumo Farmacia"). Vacío si no hay conexión.
      */
-    private Map<String, BigDecimal> precios(List<String> articulos) {
+    Map<String, BigDecimal> precios(List<String> articulos) {
         Map<String, BigDecimal> precios = new HashMap<>();
         Optional<JdbcTemplate> plantilla = conexion.plantilla();
         if (articulos.isEmpty() || plantilla.isEmpty()) {

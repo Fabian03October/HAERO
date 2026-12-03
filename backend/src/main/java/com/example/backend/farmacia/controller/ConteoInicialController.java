@@ -18,8 +18,11 @@ public class ConteoInicialController {
     private final ServicioConteoInicial servicio;
 
     private final com.example.backend.farmacia.service.ServicioCorreccionLotes correcciones;
+    private final com.example.backend.farmacia.service.ServicioReporteInventario reporteInventario;
 
-    public ConteoInicialController(ServicioConteoInicial servicio, com.example.backend.farmacia.service.ServicioCorreccionLotes correcciones) {
+    public ConteoInicialController(ServicioConteoInicial servicio, com.example.backend.farmacia.service.ServicioCorreccionLotes correcciones,
+                                   com.example.backend.farmacia.service.ServicioReporteInventario reporteInventario) {
+        this.reporteInventario = reporteInventario;
         this.correcciones = correcciones;
         this.servicio = servicio;
     }
@@ -105,6 +108,12 @@ public class ConteoInicialController {
     @PostMapping("/guardar-contado")
     public ResponseEntity<ServicioConteoInicial.Estado> guardarContado(HttpServletRequest request, Authentication authentication) {
         return ResponseEntity.ok(servicio.guardarContado(area(request), authentication.getName()));
+    }
+
+    /** Reporte "Inventario" del conteo (con sus correcciones, quién contó, fuente e importe). Puede tardar: consulta Intelisis por lote. */
+    @GetMapping("/reporte")
+    public ResponseEntity<com.example.backend.farmacia.service.ServicioReporteInventario.Reporte> reporte(HttpServletRequest request) {
+        return ResponseEntity.ok(reporteInventario.reporte(area(request)));
     }
 
     @PostMapping("/cerrar")
