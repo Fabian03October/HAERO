@@ -170,6 +170,9 @@ public class ServicioDevoluciones {
                         + partida.getLote().getNumeroLote());
             }
             partida.setPiezasDevueltas(partida.getPiezasDevueltas() + devuelta.getPiezas());
+            // Lo devuelto vuelve a quedar pendiente en la receta: si se despachó por error, se puede volver a despachar.
+            var claveReceta = partida.getClaveReceta();
+            claveReceta.setPiezasEntregadas(Math.max(0, claveReceta.getPiezasEntregadas() - devuelta.getPiezas()));
             PartidaDevolucion partidaDevolucion = new PartidaDevolucion();
             partidaDevolucion.setDevolucion(devolucion);
             partidaDevolucion.setPartidaEntrega(partida);
@@ -190,6 +193,8 @@ public class ServicioDevoluciones {
                 inventario.mover(lote, MovimientoFarmacia.DEVOLUCION, partida.getPiezas(), partida.getId(), usuario);
             }
         }
+        entrega.getReceta().setEstado(ServicioEntregas.estado(entrega.getReceta()));
+        recetaRepository.save(entrega.getReceta());
         liberarFolioSiSeCancelo(entrega);
         return devolucion.getPartidas().stream().map(p -> aRespuesta(devolucion, p)).toList();
     }

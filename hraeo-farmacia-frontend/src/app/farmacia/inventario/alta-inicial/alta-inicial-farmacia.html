@@ -89,6 +89,9 @@
                       <td class="number">
                         @if (r.guardadoEn) {
                           {{ numero(r.cantidad ?? 0) }} <span class="pill success">En Existencias</span>
+                          @if (!enAlmacen && estado()?.puedeEditar) {
+                            <button class="link" type="button" title="Se contó mal: a la existencia solo se le suma o resta la diferencia" (click)="corregirGuardado(r)">Corregir piezas</button>
+                          }
                         } @else {
                           <input class="cantidad" type="number" min="0" step="1" inputmode="numeric" placeholder="—"
                                  [value]="valor(r)" (input)="escribir(r, $any($event.target).value)"
@@ -404,6 +407,9 @@
                       <td class="number">
                         @if (r.guardadoEn) {
                           {{ numero(r.cantidad ?? 0) }} <span class="pill success">En Existencias</span>
+                          @if (!enAlmacen && estado()?.puedeEditar) {
+                            <button class="link" type="button" title="Se contó mal: a la existencia solo se le suma o resta la diferencia" (click)="corregirGuardado(r)">Corregir piezas</button>
+                          }
                         } @else {
                           <input class="cantidad" type="number" min="0" step="1" inputmode="numeric" data-cantidad placeholder="—"
                                  [value]="valor(r)" (input)="escribir(r, $any($event.target).value)"

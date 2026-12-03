@@ -741,6 +741,27 @@ export class AltaInicialFarmacia {
     });
   }
 
+  // Renglón ya guardado que se contó mal: se escribe lo que de verdad se contó; lo surtido y dado de baja después se respeta.
+  corregirGuardado(r: RenglonConteo): void {
+    const texto = prompt(`${r.medicamento} · lote ${r.lote} (estante ${r.ubicacion ?? '—'})\nSe contaron ${r.cantidad ?? 0} piezas. ¿Cuántas eran de verdad?`, String(r.cantidad ?? 0));
+    if (texto === null) return;
+    const cantidad = Number(texto);
+    if (!Number.isInteger(cantidad) || cantidad < 0) return this.mensaje.set('Escribe un número entero de piezas.');
+    const motivo = prompt('¿Por qué se corrige? (queda registrado)');
+    if (!motivo?.trim()) return;
+    this.api.corregirConteoGuardado(r.id, cantidad, motivo.trim()).subscribe({
+      next: (lote) => {
+        this.mensajeOk.set(true);
+        this.mensaje.set(`Listo: el conteo de ${r.clave} lote ${r.lote} quedó en ${cantidad} y la existencia del lote en ${lote.piezas} piezas.`);
+        this.cargar(true);
+      },
+      error: (e) => {
+        this.mensajeOk.set(false);
+        this.mensaje.set(mensajeDeError(e, 'No se pudo corregir el conteo.'));
+      },
+    });
+  }
+
   // ---------- Formato ----------
   // AAAA-MM-DD → DD/MM/AAAA.
   fechaCorta(fecha: string): string {

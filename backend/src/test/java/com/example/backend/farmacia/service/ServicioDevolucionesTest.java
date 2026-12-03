@@ -88,6 +88,15 @@ class ServicioDevolucionesTest {
     }
 
     @Test
+    void loDevueltoVuelveAQuedarPendienteParaDespacharloOtraVez() {
+        servicio.registrar(pedido("MANUAL"), "juan");
+        ArgumentCaptor<com.example.backend.farmacia.entity.Receta> receta = ArgumentCaptor.forClass(com.example.backend.farmacia.entity.Receta.class);
+        verify(recetas).save(receta.capture());
+        assertThat(receta.getValue().getClaves().get(0).pendiente()).isEqualTo(4);
+        assertThat(receta.getValue().getEstado()).isEqualTo(com.example.backend.farmacia.entity.Receta.PARCIAL);
+    }
+
+    @Test
     void laEntregaSePideBloqueada_paraQueDosDevolucionesNoPasenALaVez() {
         servicio.registrar(pedido("ESCANEO"), "juan");
 
@@ -145,6 +154,12 @@ class ServicioDevolucionesTest {
         partida.setLote(lote);
         partida.setPiezas(10);
         partida.setPiezasDevueltas(0);
+        com.example.backend.farmacia.entity.ClaveReceta clave = new com.example.backend.farmacia.entity.ClaveReceta();
+        clave.setMedicamento(m);
+        clave.setPiezasIndicadas(10);
+        clave.setPiezasEntregadas(10);
+        receta.getClaves().add(clave);
+        partida.setClaveReceta(clave);
         e.getPartidas().add(partida);
         return e;
     }

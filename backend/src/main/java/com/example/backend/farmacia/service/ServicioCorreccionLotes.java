@@ -28,7 +28,11 @@ public class ServicioCorreccionLotes {
     private final LoteFarmaciaRepository lotes;
     private final ServicioInventarioFarmacia inventario;
 
-    public ServicioCorreccionLotes(JdbcTemplate haero, LoteFarmaciaRepository lotes, ServicioInventarioFarmacia inventario) {
+    private final com.example.backend.farmacia.repository.ConteoInicialRenglonRepository renglones;
+
+    public ServicioCorreccionLotes(JdbcTemplate haero, LoteFarmaciaRepository lotes, ServicioInventarioFarmacia inventario,
+                                   com.example.backend.farmacia.repository.ConteoInicialRenglonRepository renglones) {
+        this.renglones = renglones;
         this.haero = haero;
         this.lotes = lotes;
         this.inventario = inventario;
@@ -82,6 +86,45 @@ public class ServicioCorreccionLotes {
             lotes.save(lote);
         }
         return inventario.aRespuesta(lote, ServicioInventarioFarmacia.lotesFefo(lotes.findByMedicamentoClave(lote.getMedicamento().getClave())));
+    }
+
+    /**
+     * Corrige las piezas de un renglón del inventario inicial de Farmacia que ya se guardó (se contó mal). A la
+     * existencia del lote solo se le suma o resta la diferencia, así que lo surtido y dado de baja después se respeta:
+     * contaron 110, se bajaron 30 (quedan 80) y eran 150 → el renglón queda en 150 y el lote en 120.
+     */
+    @Transactional
+    public LoteFarmaciaResponse corregirConteoGuardado(long renglonId, Integer cantidad, String motivo, String nombreUsuario) {
+        var renglon = renglones.findByIdAndArea(renglonId, ServicioConteoInicial.FARMACIA)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ese renglón no está en el inventario inicial de Farmacia"));
+        if (renglon.getGuardadoEn() == null) {
+            throw malo("Ese renglón todavía no se guarda: corrige sus piezas en el conteo");
+        }
+        if (cantidad == null || cantidad < 0) {
+            throw malo("Escribe las piezas que de verdad se contaron");
+        }
+        String razon = ServicioInventarioFarmacia.texto(motivo);
+        if (razon == null) {
+            throw malo("Escribe por qué se corrige el conteo");
+        }
+        int antes = renglon.getCantidad() == null ? 0 : renglon.getCantidad();
+        int diferencia = cantidad - antes;
+        if (diferencia == 0) {
+            throw malo("Es la misma cantidad que ya tenía");
+        }
+        String clave = renglon.getMedicamento().getClave();
+        LoteFarmacia lote = lotes.findByMedicamentoClaveAndNumeroLoteIgnoreCase(clave, renglon.getLote())
+                .orElseThrow(() -> malo("El lote " + renglon.getLote() + " de " + clave + " no está en Existencias (se contó en 0): captúralo en el conteo"));
+        if (lote.getPiezas() + diferencia < 0) {
+            throw malo("El lote solo tiene " + lote.getPiezas() + " piezas: no se le pueden quitar " + (-diferencia)
+                    + ". Si ya se surtieron, corrige con lo que quede en el anaquel desde Existencias.");
+        }
+        LoteFarmaciaResponse respuesta = corregir(lote.getId(), new Correccion(null, null, lote.getPiezas() + diferencia,
+                "Conteo inicial (estante " + renglon.getUbicacion() + "): de " + antes + " a " + cantidad + " piezas. " + razon), nombreUsuario);
+        renglon.setCantidad(cantidad);
+        renglon.setContadoPor(inventario.usuario(nombreUsuario));
+        renglon.setContadoEn(LocalDateTime.now());
+        return respuesta;
     }
 
     private static ResponseStatusException malo(String mensaje) {

@@ -788,6 +788,11 @@ export class FarmaciaApi {
     return this.http.delete<void>(`${API_BASE_URL}/${area}/conteo-inicial/renglones/${id}`, this.cabeceras());
   }
 
+  /** Farmacia: corrige las piezas de un renglón ya guardado; a la existencia solo se le suma o resta la diferencia. */
+  corregirConteoGuardado(id: number, cantidad: number, motivo: string): Observable<LoteFarmacia> {
+    return this.http.put<LoteFarmacia>(`${API_BASE_URL}/farmacia/conteo-inicial/renglones/${id}/cantidad-guardada`, { cantidad, motivo }, this.cabeceras());
+  }
+
   /** Farmacia: pasa a Existencias lo ya contado y el conteo sigue abierto para lo que falta. */
   guardarContado(area: AreaConteo = 'farmacia'): Observable<EstadoConteo> {
     return this.http.post<EstadoConteo>(`${API_BASE_URL}/${area}/conteo-inicial/guardar-contado`, {}, this.cabeceras());
