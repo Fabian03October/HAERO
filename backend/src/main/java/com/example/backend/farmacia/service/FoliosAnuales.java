@@ -20,13 +20,16 @@ public class FoliosAnuales {
         this.haero = haero;
     }
 
-    /** El siguiente folio del área en el año en curso: primero el libre más bajo (de un surtido cancelado); si no, el consecutivo. */
+    /**
+     * El siguiente folio del área en el año en curso: primero el libre más bajo de un surtido cancelado HOY (uno de otro día
+     * rompería el orden del día, sobre todo en Hospitalización); si no, el consecutivo.
+     */
     public int siguiente(String area) {
         int anio = LocalDate.now().getYear();
         // READPAST: si otra persona está tomando ese libre, se toma el siguiente (nunca dos con el mismo).
         List<Integer> libre = haero.queryForList("""
                 WITH x AS (SELECT TOP 1 folio FROM farmacia_folio_libre WITH (UPDLOCK, READPAST, ROWLOCK)
-                           WHERE area = ? AND anio = ? ORDER BY folio)
+                           WHERE area = ? AND anio = ? AND liberado_en >= CAST(GETDATE() AS DATE) ORDER BY folio)
                 DELETE FROM x OUTPUT deleted.folio
                 """, Integer.class, area, anio);
         if (!libre.isEmpty()) {
