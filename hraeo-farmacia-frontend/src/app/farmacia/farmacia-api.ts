@@ -908,8 +908,10 @@ export class FarmaciaApi {
     entregaId: number,
     motivo: string,
     partidas: { partidaId: number; piezas: number; danado: boolean; verificacion: 'ESCANEO' | 'MANUAL' }[],
+    // true = la receta se canceló (queda cerrada); false = error al despachar (lo devuelto vuelve a quedar pendiente).
+    cancelarReceta = false,
   ): Observable<Devolucion[]> {
-    return this.http.post<Devolucion[]>(`${this.base}/devoluciones`, { entregaId, motivo, partidas }, this.cabeceras());
+    return this.http.post<Devolucion[]>(`${this.base}/devoluciones`, { entregaId, motivo, partidas, cancelarReceta }, this.cabeceras());
   }
 
   devolucionesDelDia(dia?: string): Observable<Devolucion[]> {

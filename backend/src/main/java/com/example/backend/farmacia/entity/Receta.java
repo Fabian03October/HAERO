@@ -18,6 +18,8 @@ public class Receta {
 
     public static final String SURTIDA = "SURTIDA";
     public static final String PARCIAL = "PARCIAL";
+    // Se devolvió porque la receta se canceló: queda cerrada, ya no se surte (distinto de un error al despachar).
+    public static final String CANCELADA = "CANCELADA";
     public static final String NO_DISPENSADA = "NO_DISPENSADA";
 
     @Id

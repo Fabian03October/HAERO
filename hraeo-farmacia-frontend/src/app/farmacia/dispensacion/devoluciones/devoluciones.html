@@ -109,6 +109,13 @@
               <label for="motivo">Motivo de la devolución</label>
               <input id="motivo" [ngModel]="motivo()" (ngModelChange)="motivo.set($event)" placeholder="Ej. cambio de tratamiento, alta del paciente" />
             </div>
+            <fieldset class="field">
+              <legend>¿Por qué se devuelve?</legend>
+              <label class="check"><input type="radio" name="tipoDevolucion" [checked]="!cancelarReceta()" (change)="cancelarReceta.set(false)" />
+                Me equivoqué al despachar: lo devuelto queda pendiente y se puede volver a despachar</label>
+              <label class="check"><input type="radio" name="tipoDevolucion" [checked]="cancelarReceta()" (change)="cancelarReceta.set(true)" />
+                La receta se canceló: queda cerrada y ya no se surte</label>
+            </fieldset>
 
             <div class="card-foot">
               <span>

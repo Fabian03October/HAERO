@@ -92,6 +92,8 @@ export class Devoluciones {
   readonly entrega = signal<EntregaEncontrada | null>(null);
   readonly devolucionesHoy = signal<DevolucionRegistrada[]>([]);
   readonly motivo = signal('');
+  // Por qué se devuelve: un error al despachar deja lo devuelto pendiente; una receta cancelada la cierra.
+  readonly cancelarReceta = signal(false);
   private readonly api = inject(FarmaciaApi);
   // Si la búsqueda trae varias entregas (por ejemplo, por expediente), se elige una.
   readonly encontradas = signal<EntregaApi[]>([]);
@@ -200,6 +202,7 @@ export class Devoluciones {
     this.encontradas.set([]);
     this.aviso.set('');
     this.motivo.set('');
+    this.cancelarReceta.set(false);
     this.entrega.set({
       id: entrega.id,
       folio: entrega.folio,
@@ -261,7 +264,7 @@ export class Devoluciones {
       porEntrega.set(p.entregaId, [...(porEntrega.get(p.entregaId) ?? []),
         { partidaId: p.partidaId, piezas: p.devolver, danado: p.danado, verificacion: p.verificacion! }]);
     }
-    forkJoin([...porEntrega].map(([id, partidas]) => this.api.registrarDevolucion(id, this.motivo().trim(), partidas))).subscribe({
+    forkJoin([...porEntrega].map(([id, partidas]) => this.api.registrarDevolucion(id, this.motivo().trim(), partidas, this.cancelarReceta()))).subscribe({
       next: (porCada) => {
         const registradas = porCada.flat();
         this.guardando.set(false);

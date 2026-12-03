@@ -97,6 +97,16 @@ class ServicioDevolucionesTest {
     }
 
     @Test
+    void siLaRecetaSeCanceloQuedaCerrada() {
+        var pedido = pedido("MANUAL");
+        pedido.setCancelarReceta(true);
+        servicio.registrar(pedido, "juan");
+        ArgumentCaptor<com.example.backend.farmacia.entity.Receta> receta = ArgumentCaptor.forClass(com.example.backend.farmacia.entity.Receta.class);
+        verify(recetas).save(receta.capture());
+        assertThat(receta.getValue().getEstado()).isEqualTo(com.example.backend.farmacia.entity.Receta.CANCELADA);
+    }
+
+    @Test
     void laEntregaSePideBloqueada_paraQueDosDevolucionesNoPasenALaVez() {
         servicio.registrar(pedido("ESCANEO"), "juan");
 

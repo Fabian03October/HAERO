@@ -111,6 +111,8 @@ public class ServicioEntregas {
         Receta receta = recetaRepository.findByFolioIgnoreCase(folio).orElse(null);
         if (receta == null) {
             receta = nuevaReceta(folio, request.getPaciente(), clavesPedidas, usuario);
+        } else if (Receta.CANCELADA.equals(receta.getEstado())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "La receta " + receta.getFolio() + " se canceló (se devolvió por cancelación): ya no se surte");
         } else if (Receta.SURTIDA.equals(receta.getEstado())) {
             // HU28 CA2: el folio no se registra dos veces; una receta surtida ya no recibe entregas.
             throw new ResponseStatusException(HttpStatus.CONFLICT, "La receta " + receta.getFolio() + " ya se surtió por completo");

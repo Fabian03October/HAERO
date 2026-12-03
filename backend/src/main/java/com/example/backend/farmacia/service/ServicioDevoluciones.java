@@ -10,6 +10,7 @@ import com.example.backend.farmacia.dto.RegistrarDevolucionRequest;
 import com.example.backend.farmacia.entity.BajaFarmacia;
 import com.example.backend.farmacia.entity.Devolucion;
 import com.example.backend.farmacia.entity.Entrega;
+import com.example.backend.farmacia.entity.Receta;
 import com.example.backend.farmacia.entity.MovimientoFarmacia;
 import com.example.backend.farmacia.entity.PartidaDevolucion;
 import com.example.backend.farmacia.entity.PartidaEntrega;
@@ -193,7 +194,8 @@ public class ServicioDevoluciones {
                 inventario.mover(lote, MovimientoFarmacia.DEVOLUCION, partida.getPiezas(), partida.getId(), usuario);
             }
         }
-        entrega.getReceta().setEstado(ServicioEntregas.estado(entrega.getReceta()));
+        entrega.getReceta().setEstado(request.isCancelarReceta() || Receta.CANCELADA.equals(entrega.getReceta().getEstado())
+                ? Receta.CANCELADA : ServicioEntregas.estado(entrega.getReceta()));
         recetaRepository.save(entrega.getReceta());
         liberarFolioSiSeCancelo(entrega);
         return devolucion.getPartidas().stream().map(p -> aRespuesta(devolucion, p)).toList();
