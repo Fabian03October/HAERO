@@ -787,6 +787,11 @@ export class FarmaciaApi {
     return this.http.get<EstadoConteo>(`${API_BASE_URL}/${area}/conteo-inicial`, this.cabeceras());
   }
 
+  /** Reporte "Inventario" del conteo (con correcciones, fuente e importe); tarda porque consulta Intelisis por lote. */
+  reporteInventario(area: AreaConteo = 'farmacia'): Observable<import('./inventario/alta-inicial/reporte-inventario').ReporteInventario> {
+    return this.http.get<import('./inventario/alta-inicial/reporte-inventario').ReporteInventario>(`${API_BASE_URL}/${area}/conteo-inicial/reporte`, this.cabeceras());
+  }
+
   /** Pasa el renglón a otro estante ('' = sin estante); si ahí ya estaba el lote, se juntan y se suman las piezas. */
   moverEnConteo(id: number, ubicacion: string, area: AreaConteo = 'farmacia'): Observable<RenglonConteo> {
     return this.http.put<RenglonConteo>(`${API_BASE_URL}/${area}/conteo-inicial/renglones/${id}/ubicacion`, { ubicacion }, this.cabeceras());

@@ -1,3 +1,6 @@
+import { descargarReporteInventario } from '../../farmacia/inventario/alta-inicial/reporte-inventario';
+import { FarmaciaApi } from '../../farmacia/farmacia-api';
+import { mensajeDeError } from '../almacen-api';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -26,6 +29,19 @@ export class InventarioInicial {
 
   protected readonly inventario = inject(InventarioAlmacen);
   protected readonly rotacion = inject(RotacionAlmacen);
+  private readonly farmaciaApi = inject(FarmaciaApi);
+  readonly generandoReporte = signal(false);
+  /** Reporte "Inventario" del conteo inicial en PDF (con las correcciones hechas después de guardar). */
+  async reporteInventario(): Promise<void> {
+    this.generandoReporte.set(true);
+    try {
+      await descargarReporteInventario(this.farmaciaApi, 'almacen');
+    } catch (e) {
+      alert(mensajeDeError(e, 'No se pudo generar el reporte de inventario.'));
+    } finally {
+      this.generandoReporte.set(false);
+    }
+  }
   protected readonly formatoFecha = formatoCaducidad;
 
   readonly filtro = signal('');

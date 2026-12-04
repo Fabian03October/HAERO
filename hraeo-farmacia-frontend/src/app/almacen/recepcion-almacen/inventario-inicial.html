@@ -2,6 +2,7 @@
   <p class="eyebrow">Recepción</p>
   <h1>Inventario</h1>
   <p>Existencias del almacén en SICOMED. Lo que ya está en los anaqueles se da de alta con el inventario inicial por conteo: se escanean las cajas por estante, después se capturan las cantidades y se guarda todo una sola vez.</p>
+  <button class="btn secondary" type="button" [disabled]="generandoReporte()" (click)="reporteInventario()">{{ generandoReporte() ? 'Generando reporte…' : 'Reporte de inventario (PDF)' }}</button>
 </header>
 
 

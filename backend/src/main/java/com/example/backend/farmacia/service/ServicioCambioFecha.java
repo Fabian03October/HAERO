@@ -53,11 +53,14 @@ public class ServicioCambioFecha {
             haero.update("UPDATE farmacia_entrega SET fecha = ? WHERE id = ?", Timestamp.valueOf(nueva), id);
             haero.update("UPDATE farmacia_movimiento SET fecha = ? WHERE tipo = 'ENTREGA' AND referencia_id IN (SELECT id FROM farmacia_entrega_partida WHERE entrega_id = ?)",
                     Timestamp.valueOf(nueva), id);
+            // Si la hoja ya era de ese día (surtido de un día anterior en su propia receta), conserva su folio.
+            boolean hojaYaEraDeEseDia = haero.queryForList("SELECT dia FROM farmacia_hoja_baja WHERE receta_id = (SELECT receta_id FROM farmacia_entrega WHERE id = ?)",
+                    java.sql.Date.class, id).stream().anyMatch(d -> d.toLocalDate().equals(dia));
             // Hospitalización: la hoja del paciente (mismo folio) pasa al día real, para que salga en los surtidos y el censo de ese día.
             haero.update("UPDATE farmacia_hoja_baja SET dia = ? WHERE receta_id = (SELECT receta_id FROM farmacia_entrega WHERE id = ?)",
                     java.sql.Date.valueOf(dia), id);
             if (dia.isBefore(LocalDate.now())) {
-                quitarFolio(id, (String) e.get("folio"));
+                quitarFolio(id, (String) e.get("folio"), !hojaYaEraDeEseDia);
             }
             cambiadas++;
         }
@@ -68,11 +71,12 @@ public class ServicioCambioFecha {
      * Lo de días anteriores no lleva folio automático (Farmacia lo asigna después): se le quita y el número queda libre
      * para el siguiente surtido del día. Hospitalización: el folio es el de la hoja del paciente.
      */
-    private void quitarFolio(long entregaId, String folioReceta) {
+    private void quitarFolio(long entregaId, String folioReceta, boolean tambienHoja) {
         haero.queryForList("SELECT folio_anual, folio_anio FROM farmacia_entrega WHERE id = ? AND folio_anual IS NOT NULL", entregaId).forEach(f -> {
             folios.liberar(ServicioHojasCarrito.areaDeReceta(folioReceta), ((Number) f.get("folio_anio")).intValue(), ((Number) f.get("folio_anual")).intValue());
             haero.update("UPDATE farmacia_entrega SET folio_anual = NULL, folio_anio = NULL WHERE id = ?", entregaId);
         });
+        if (!tambienHoja) return;
         haero.queryForList("SELECT folio, folio_anual, folio_anio FROM farmacia_hoja_baja WHERE receta_id = (SELECT receta_id FROM farmacia_entrega WHERE id = ?) "
                 + "AND folio_anual IS NOT NULL", entregaId).forEach(h -> {
             folios.liberar("HOSPITALIZACION", ((Number) h.get("folio_anio")).intValue(), ((Number) h.get("folio_anual")).intValue());

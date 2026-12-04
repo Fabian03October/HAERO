@@ -1,6 +1,7 @@
 package com.example.backend.farmacia.integracion;
 
 import com.example.backend.farmacia.service.ServicioCorreccionLotes;
+import com.example.backend.farmacia.service.ServicioReporteInventario;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,6 +21,7 @@ class CorreccionConteoGuardadoTest {
     @Autowired private ServicioCorreccionLotes correcciones;
     @Autowired private JdbcTemplate haero;
     @Autowired private EntityManager em;
+    @Autowired private ServicioReporteInventario reporte;
 
     @Test
     void soloSeSumaLaDiferenciaYSeRespetanLasBajas() {
@@ -40,5 +42,11 @@ class CorreccionConteoGuardadoTest {
 
         assertThat(haero.queryForObject("SELECT piezas FROM farmacia_lote WHERE id = ?", Integer.class, loteId)).isEqualTo(120);
         assertThat(haero.queryForObject("SELECT cantidad FROM conteo_inicial_renglon WHERE id = ?", Integer.class, renglon)).isEqualTo(150);
+        // El reporte de inventario sale con la corrección, no con lo que se contó primero.
+        assertThat(reporte.reporte("FARMACIA").renglones()).anySatisfy(r -> {
+            assertThat(r.estante()).isEqualTo("T-PRUEBA");
+            assertThat(r.cantidad()).isEqualTo(150);
+            assertThat(r.fuente()).isNotBlank();
+        });
     }
 }

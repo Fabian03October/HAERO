@@ -57,6 +57,22 @@ public class CarritoController {
     }
 
     // Historial de la cama (7 días): lo surtido y lo que quedó sin surtir.
+    public record SurtidoDiaAnteriorRequest(int idIngreso, LocalDate dia, String clave, Integer piezas, String lote, List<String> claves,
+                                            java.time.LocalDateTime cierre) {
+    }
+
+    /** Carrito abierto: lo ya metido de esa clave se surtió otro día; sale de hoy y se registra en ese día (mismos lotes). */
+    @PostMapping("/pasar-a-dia-anterior")
+    public ResponseEntity<ServicioHojasCarrito.SurtidoDiaAnterior> pasarADiaAnterior(@RequestBody SurtidoDiaAnteriorRequest r, Authentication authentication) {
+        return ResponseEntity.ok(hojas.pasarADiaAnterior(r.idIngreso(), r.claves() != null ? r.claves() : List.of(r.clave()), r.dia(), authentication.getName()));
+    }
+
+    /** Historial de la cama: surtido de un día anterior que no se capturó (aunque después se cancelara la indicación). */
+    @PostMapping("/surtir-dia-anterior")
+    public ResponseEntity<ServicioHojasCarrito.SurtidoDiaAnterior> surtirDiaAnterior(@RequestBody SurtidoDiaAnteriorRequest r, Authentication authentication) {
+        return ResponseEntity.ok(hojas.surtirDiaAnterior(r.idIngreso(), r.dia(), r.clave(), r.piezas(), r.lote(), r.cierre(), authentication.getName()));
+    }
+
     @GetMapping("/historial")
     public ResponseEntity<HistorialCamaResponse> historial(@RequestParam int idIngreso) {
         return ResponseEntity.ok(servicio.historial(idIngreso));
@@ -84,6 +100,16 @@ public class CarritoController {
                                                                @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dia,
                                                                @RequestParam(required = false) Integer folio) {
         return ResponseEntity.ok(hojas.bajasVolumen(central, dia == null ? LocalDate.now() : dia, folio));
+    }
+
+    public record ClaveElegida(String claveIntelisis, String medicamento, String claveCatalogo) {
+    }
+
+    /** Clave del catálogo para un medicamento que Intelisis manda sin ella (se recuerda para los demás pacientes). */
+    @PostMapping("/claves-equivalentes")
+    public ResponseEntity<Void> elegirClave(@RequestBody ClaveElegida c, Authentication authentication) {
+        servicio.elegirClave(c.claveIntelisis(), c.medicamento(), c.claveCatalogo(), authentication.getName());
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/hojas-baja")

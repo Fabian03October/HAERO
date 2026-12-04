@@ -12,6 +12,7 @@ import com.example.backend.farmacia.dto.PartidaBajaResponse;
 import com.example.backend.farmacia.entity.Entrega;
 import com.example.backend.farmacia.entity.FarmaciaBajaVolumen;
 import com.example.backend.farmacia.entity.FarmaciaHojaBaja;
+import com.example.backend.farmacia.entity.Receta;
 import com.example.backend.farmacia.repository.EntregaRepository;
 import com.example.backend.farmacia.repository.FarmaciaBajaVolumenRepository;
 import com.example.backend.farmacia.repository.FarmaciaHojaBajaRepository;
@@ -356,6 +357,100 @@ public class ServicioHojasCarrito {
         return bajasVolumen(central, hoy, folio);
     }
 
+    /** Lo que regresa el surtido de un día anterior: con esto se abre la hoja del paciente (solo ese surtido). */
+    public record SurtidoDiaAnterior(String central, LocalDate dia, int ingreso, LocalDateTime cierre, int bajaVolumen) {
+    }
+
+    /**
+     * Surtido de un día anterior (Historial de la cama): se registra en la receta de ese día y queda como un despacho propio,
+     * con su hoja de paciente (sin folio automático: es de otro día) y dentro de la baja por volumen de ese día.
+     * shortcut: si la baja por volumen de ese día ya se capturó en Intelisis, se captura aparte solo lo de esta hoja.
+     */
+    @Transactional
+    public SurtidoDiaAnterior surtirDiaAnterior(int idIngreso, LocalDate dia, String clave, Integer piezas, String lote, LocalDateTime cierre,
+                                                String nombreUsuario) {
+        // Carrito con fecha de otro día: todo lo surtido en esa sesión comparte el cierre (una hoja por paciente, no una por medicamento).
+        LocalDateTime ahora = LocalDateTime.now();
+        boolean mismaSesion = cierre != null && cierre.toLocalDate().equals(ahora.toLocalDate()) && !cierre.isAfter(ahora);
+        return registrarDiaAnterior(idIngreso, dia, clave, piezas, lote, nombreUsuario, mismaSesion ? cierre : ahora);
+    }
+
+    // ahora: el mismo para todos los lotes de un despacho, así salen juntos en su hoja.
+    private SurtidoDiaAnterior registrarDiaAnterior(int idIngreso, LocalDate dia, String clave, Integer piezas, String lote, String nombreUsuario,
+                                                    LocalDateTime ahora) {
+        var entrega = carrito.surtirDiaAnterior(idIngreso, dia, clave, piezas, lote, nombreUsuario);
+        Usuario usuario = inventario.usuario(nombreUsuario);
+        Receta receta = recetas.findByFolioIgnoreCase(ServicioCarrito.folio(dia, idIngreso)).orElseThrow();
+        String espacio = carrito.internado(idIngreso).espacio();
+        // La hoja de ese día (si el paciente ya se había surtido ese día, su área se respeta).
+        String central = haero.queryForList("SELECT central FROM farmacia_hoja_baja WHERE receta_id = ?", String.class, receta.getId()).stream().findFirst()
+                .orElseGet(() -> {
+                    String area = haero.queryForObject("SELECT central FROM hosp_cama WHERE espacio = ?", String.class, espacio);
+                    FarmaciaHojaBaja hoja = new FarmaciaHojaBaja();
+                    hoja.setReceta(receta);
+                    hoja.setDia(dia);
+                    hoja.setCentral(area);
+                    hoja.setEspacio(espacio);
+                    hoja.setFecha(ahora);
+                    hoja.setUsuario(usuario);
+                    hojasBaja.saveAndFlush(hoja);
+                    return area;
+                });
+        FarmaciaBajaVolumen baja = bajasVolumen.findFirstByDiaAndCentralOrderByFolio(dia, central).orElseGet(() -> {
+            FarmaciaBajaVolumen nueva = new FarmaciaBajaVolumen();
+            nueva.setDia(dia);
+            nueva.setCentral(central);
+            nueva.setFecha(ahora);
+            nueva.setUsuario(usuario);
+            return bajasVolumen.saveAndFlush(nueva);
+        });
+        haero.update("UPDATE farmacia_entrega SET baja_volumen_folio = ?, cierre_carrito = ? WHERE id = ?", baja.getFolio(), Timestamp.valueOf(ahora), entrega.getId());
+        return new SurtidoDiaAnterior(central, dia, idIngreso, ahora, baja.getFolio());
+    }
+
+    /**
+     * Lo que ya se metió hoy al carrito (todavía sin finalizar) se surtió otro día: sale del carrito de hoy y se registra en
+     * ese día, con los mismos lotes, su hoja y la baja por volumen de ese día. Varias claves (toda la cama) van en una sola hoja. Todo o nada.
+     */
+    @Transactional
+    public SurtidoDiaAnterior pasarADiaAnterior(int idIngreso, List<String> claves, LocalDate dia, String nombreUsuario) {
+        if (claves == null || claves.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Elige qué medicamentos cambian de fecha");
+        }
+        LocalDateTime ahora = LocalDateTime.now();
+        SurtidoDiaAnterior ultimo = null;
+        for (String clave : claves) {
+            ultimo = pasarClave(idIngreso, clave, dia, nombreUsuario, ahora);
+        }
+        return ultimo;
+    }
+
+    private SurtidoDiaAnterior pasarClave(int idIngreso, String clave, LocalDate dia, String nombreUsuario, LocalDateTime ahora) {
+        Map<String, Integer> porLote = new java.util.LinkedHashMap<>();
+        haero.query("""
+                SELECT fl.numero_lote, SUM(p.piezas - p.piezas_devueltas)
+                FROM farmacia_entrega_partida p JOIN farmacia_entrega e ON e.id = p.entrega_id JOIN farmacia_receta r ON r.id = e.receta_id
+                JOIN farmacia_receta_clave rc ON rc.id = p.receta_clave_id JOIN farmacia_lote fl ON fl.id = p.farmacia_lote_id
+                WHERE r.folio = ? AND rc.medicamento_clave = ? AND e.baja_volumen_folio IS NULL
+                GROUP BY fl.numero_lote HAVING SUM(p.piezas - p.piezas_devueltas) > 0
+                """, rs -> {
+            porLote.put(rs.getString(1), rs.getInt(2));
+        }, ServicioCarrito.folio(LocalDate.now(), idIngreso), clave);
+        if (porLote.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No hay " + clave + " en el carrito abierto de ese paciente");
+        }
+        com.example.backend.farmacia.dto.QuitarCarritoRequest quitar = new com.example.backend.farmacia.dto.QuitarCarritoRequest();
+        quitar.setIdIngreso(idIngreso);
+        quitar.setClave(clave);
+        quitar.setMotivo("Se surtió el " + (dia == null ? "" : dia.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))) + ": pasa a ese día");
+        carrito.quitar(quitar, nombreUsuario);
+        SurtidoDiaAnterior ultimo = null;
+        for (var lote : porLote.entrySet()) {
+            ultimo = registrarDiaAnterior(idIngreso, dia, clave, lote.getValue(), lote.getKey(), nombreUsuario, ahora);
+        }
+        return ultimo;
+    }
+
     /**
      * Baja por volumen del área en el día (o la de un folio): por clave y lote, lo que salió en los
      * carritos terminados (el del día y los de urgencia). Se captura en Intelisis con su folio en "Observaciones".
@@ -633,7 +728,7 @@ public class ServicioHojasCarrito {
      * Costo por pieza de Intelisis: ArtCosto.CostoPromedio de la clave "-1" en la empresa y sucursal
      * de Farmacia (validado: es el costo con que se captura el "Consumo Farmacia"). Vacío si no hay conexión.
      */
-    private Map<String, BigDecimal> precios(List<String> articulos) {
+    Map<String, BigDecimal> precios(List<String> articulos) {
         Map<String, BigDecimal> precios = new HashMap<>();
         Optional<JdbcTemplate> plantilla = conexion.plantilla();
         if (articulos.isEmpty() || plantilla.isEmpty()) {

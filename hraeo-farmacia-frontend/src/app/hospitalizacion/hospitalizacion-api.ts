@@ -133,6 +133,15 @@ export interface HistorialCama {
   indicaciones: IndicacionEstancia[];
 }
 
+/** Surtido guardado en un día anterior: con esto se abre su hoja de paciente. */
+export interface SurtidoDiaAnterior {
+  central: string;
+  dia: string;
+  ingreso: number;
+  cierre: string;
+  bajaVolumen: number;
+}
+
 export interface IndicacionEstancia {
   indicado: string | null;
   clave: string | null;
@@ -362,6 +371,22 @@ export class HospitalizacionApi {
   // aditivoDe: clave de la solución para la que se surte como aditivo (ej. potasio para la Hartmann).
   surtir(idIngreso: number, clave: string, piezas: number, lote?: string, desdeHistorial = false, aditivoDe?: string | null): Observable<SurtidoCarrito> {
     return this.http.post<SurtidoCarrito>(`${API_BASE_URL}/farmacia/carrito/surtir`, { idIngreso, clave, piezas, lote, desdeHistorial, aditivoDe }, this.cabeceras());
+  }
+
+  /** Clave del catálogo para un medicamento que llega sin ella (FCB-18 o solo el nombre); se recuerda para todos. */
+  elegirClave(claveIntelisis: string | null, medicamento: string, claveCatalogo: string): Observable<void> {
+    return this.http.post<void>(`${API_BASE_URL}/farmacia/carrito/claves-equivalentes`, { claveIntelisis, medicamento, claveCatalogo }, this.cabeceras());
+  }
+
+  /** Surtido de un día anterior que no se capturó (aunque después se cancelara): queda con esa fecha y su propia hoja. */
+  /** cierre: el del surtido anterior de la misma sesión con esa fecha, para que todo salga en una sola hoja por paciente. */
+  surtirDiaAnterior(idIngreso: number, dia: string, clave: string, piezas: number, lote?: string, cierre?: string): Observable<SurtidoDiaAnterior> {
+    return this.http.post<SurtidoDiaAnterior>(`${API_BASE_URL}/farmacia/carrito/surtir-dia-anterior`, { idIngreso, dia, clave, piezas, lote, cierre }, this.cabeceras());
+  }
+
+  /** Carrito abierto: lo ya metido de esa clave se surtió otro día; sale de hoy y queda en ese día (mismos lotes, su hoja). */
+  pasarADiaAnterior(idIngreso: number, claves: string[], dia: string): Observable<SurtidoDiaAnterior> {
+    return this.http.post<SurtidoDiaAnterior>(`${API_BASE_URL}/farmacia/carrito/pasar-a-dia-anterior`, { idIngreso, claves, dia }, this.cabeceras());
   }
 
   /** Historial de la cama (7 días): lo surtido y lo que quedó sin surtir (se puede surtir hoy). */

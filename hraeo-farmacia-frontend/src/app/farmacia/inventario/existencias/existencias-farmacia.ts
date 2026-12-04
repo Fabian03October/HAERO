@@ -1,3 +1,4 @@
+import { descargarReporteInventario } from '../alta-inicial/reporte-inventario';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ROL_ETIQUETA, Session } from '../../../auth/session';
@@ -91,6 +92,19 @@ export class ExistenciasFarmacia {
   }
 
   private readonly api = inject(FarmaciaApi);
+
+  readonly generandoReporte = signal(false);
+  /** Reporte "Inventario" del conteo inicial en PDF (con las correcciones hechas después de guardar). */
+  async reporteInventario(): Promise<void> {
+    this.generandoReporte.set(true);
+    try {
+      await descargarReporteInventario(this.api, 'farmacia');
+    } catch (e) {
+      alert(mensajeDeError(e, 'No se pudo generar el reporte de inventario.'));
+    } finally {
+      this.generandoReporte.set(false);
+    }
+  }
 
   constructor() {
     this.api.puedoCorregirLotes().subscribe({ next: (si) => this.puedeCorregir.set(si), error: () => this.puedeCorregir.set(false) });

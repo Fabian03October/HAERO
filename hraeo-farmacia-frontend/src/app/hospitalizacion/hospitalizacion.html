@@ -203,7 +203,27 @@
                                 <small class="sub">{{ i.clave ?? 'Sin clave' }}{{ i.posologia ? ' · ' + i.posologia : '' }}{{ i.indicado ? ' · ' + hora(i.indicado) : '' }}{{ i.folio ? ' · folio ' + i.folio : '' }}{{ i.piezasSurtidas ? ' · surtidas en SICOMED: ' + i.piezasSurtidas + ' pzs' : '' }}</small>
                               </span>
                               <span class="estado-linea" [class.surtido]="i.activo">{{ i.activo ? 'Activa' : 'Suspendida' }}</span>
+                              @if (i.clave && rangoDiaAnterior(i).min <= rangoDiaAnterior(i).max) {
+                                <button class="link" type="button" (click)="abrirDiaAnterior(i)" title="Se dio un día anterior y no se capturó">Registrar surtido de otro día</button>
+                              }
                             </li>
+                            @if (diaAnterior()?.indicacion === i) {
+                              <li class="fila-historial">
+                                <label>Día en que se dio
+                                  <input type="date" [min]="rangoDiaAnterior(i).min" [max]="rangoDiaAnterior(i).max" [ngModel]="diaAnterior()!.dia"
+                                         (ngModelChange)="diaAnterior.set({ indicacion: i, dia: $event, piezas: diaAnterior()!.piezas })" />
+                                </label>
+                                <label>Piezas
+                                  <input type="number" min="1" [ngModel]="diaAnterior()!.piezas"
+                                         (ngModelChange)="diaAnterior.set({ indicacion: i, dia: diaAnterior()!.dia, piezas: $event })" />
+                                </label>
+                                <span class="acciones">
+                                  <button class="btn" type="button" [disabled]="guardandoDiaAnterior() || !diaAnterior()!.piezas" (click)="guardarDiaAnterior()">
+                                    {{ guardandoDiaAnterior() ? 'Guardando…' : 'Guardar e imprimir hoja' }}</button>
+                                  <button class="btn secondary" type="button" (click)="diaAnterior.set(null)">Cancelar</button>
+                                </span>
+                              </li>
+                            }
                           }
                         </ul>
                       </div>
@@ -300,6 +320,18 @@
 
                 @if (paso() === 2) {
                   @if (puedeSurtir) {
+                    <div class="barra" [class.despues]="fechaSurtido() < hoyCarrito">
+                      <label class="sub" title="Si todo este carrito se surtió otro día: se pone una vez y aplica a todo lo que surtas">Fecha del carrito
+                        <input type="date" [min]="eneroCarrito" [max]="hoyCarrito" [ngModel]="fechaSurtido()" (ngModelChange)="cambiarFechaCarrito($event)" />
+                      </label>
+                      @if (fechaSurtido() < hoyCarrito) {
+                        <strong>Todo lo que surtas se guarda con fecha del {{ diaLargo(fechaSurtido()) }} (sin folio), no en el carrito de hoy.</strong>
+                        @if (sesionDiaAnterior(); as ses) {
+                          <button class="btn" type="button" (click)="imprimirSesionDiaAnterior()">🖨 Imprimir hojas ({{ ses.ingresos.length }} {{ ses.ingresos.length === 1 ? 'paciente' : 'pacientes' }}, {{ ses.surtidos }} surtidos)</button>
+                        }
+                        <button class="link" type="button" (click)="cambiarFechaCarrito(hoyCarrito)">Volver a hoy</button>
+                      }
+                    </div>
                     <div class="scanner">
                       <input #campoCodigo [(ngModel)]="codigoEscaneado" (keyup.enter)="escanear()" placeholder="Escanea la caja del medicamento y presiona Enter" autocomplete="off" />
                       <button type="button" title="Leer código" (click)="escanear()">▣</button>
@@ -339,6 +371,15 @@
                     </div>
                   }
 
+                  @if (clavePara(); as cl) {
+                    <div class="confirmar">
+                      <p class="eyebrow">Elegir clave</p>
+                      <strong>{{ cl.medicamento }}</strong>
+                      <small class="sub">Llegó de Intelisis sin clave del catálogo{{ cl.clave ? ' (' + cl.clave + ')' : '' }}. Busca la clave correcta (basta con unos números); se recuerda para los demás pacientes.</small>
+                      <app-buscador-medicamento placeholder="Clave o nombre" (elegido)="elegirClaveCatalogo($event)" />
+                      <button class="link" type="button" (click)="clavePara.set(null)">Cancelar</button>
+                    </div>
+                  }
                   @if (aditivoPara(); as ad) {
                     <div class="confirmar">
                       <p class="eyebrow">Surtir aditivo · cama {{ ad.cama.espacio }}</p>
@@ -380,6 +421,9 @@
                         <app-cantidad-piezas idCampo="piezas-carrito" [clave]="porSurtir()?.clave" [(piezas)]="piezas" (enter)="confirmarSurtido()"
                                              [placeholder]="candidato()?.sugeridas ? '' : 'Anota'" />
                         <small class="sub">{{ candidato()?.sugeridas ? 'Sugerido según la indicación; cámbialo si entregas otra cantidad.' : 'La indicación no permite calcularlo: anota lo que entregas.' }}</small>
+                        @if (fechaSurtido() < hoyCarrito && !candidato()?.aditivoDe) {
+                          <small class="pill-revisar">Se guarda con fecha del {{ diaLargo(fechaSurtido()) }} (fecha del carrito), no en el carrito de hoy</small>
+                        }
                         <button class="btn" type="button" [disabled]="!candidato() || !piezas() || surtiendo()" (click)="confirmarSurtido()">{{ surtiendo() ? 'Guardando…' : (candidato() ? 'Meter al carrito · cama ' + candidato()!.espacio : 'Elige a qué paciente va') }}</button>
                       </div>
                     </div>
@@ -402,7 +446,22 @@
                           <button class="link imprimir-cama" type="button" [disabled]="cargandoHistorial() === cama.idIngreso" (click)="verHistorial(cama)">
                             {{ historial()?.idIngreso === cama.idIngreso ? 'Cerrar historial' : cargandoHistorial() === cama.idIngreso ? 'Cargando…' : 'Historial' }}
                           </button>
+                          @if (puedeSurtir && tieneSurtido(cama)) {
+                            <button class="link" type="button" title="Todo lo de esta cama en el carrito se surtió otro día: sale de hoy y queda con esa fecha (una hoja)"
+                                    (click)="fechaLinea.set({ idIngreso: cama.idIngreso, clave: '*', dia: '' })">Cambiar fecha de la cama</button>
+                          }
                         </div>
+                        @if (fechaLinea(); as f) {
+                          @if (f.idIngreso === cama.idIngreso && f.clave === '*') {
+                            <span class="en-linea">
+                              <label class="sub">Todo lo surtido de la cama {{ cama.espacio }} se dio el
+                                <input type="date" [min]="eneroCarrito" [max]="hoyCarrito" [ngModel]="f.dia" (ngModelChange)="fechaLinea.set({ idIngreso: f.idIngreso, clave: '*', dia: $event })" />
+                              </label>
+                              <button class="btn chico" type="button" [disabled]="!f.dia || f.dia >= hoyCarrito || surtiendo()" (click)="pasarADia(cama)">Guardar e imprimir hoja</button>
+                              <button class="link" type="button" (click)="fechaLinea.set(null)">Cancelar</button>
+                            </span>
+                          }
+                        }
                         <ul>
                           @for (l of cama.lineas; track (l.clave ?? '') + l.medicamento) {
                             <li [class]="'linea-carrito ' + l.estado" [class.sin-clave]="!l.enCatalogo">
@@ -414,13 +473,16 @@
                                 @if (l.modificado) { <span class="pill-nuevo">Cambió la dosis</span> }
                                 @if (revisar(l)) { <span class="pill-revisar" title="Las piezas no coinciden con la dosis del día">⚠ Revisar piezas</span> }
                                 <small class="sub">
-                                  {{ l.enCatalogo ? l.clave : 'No está en el catálogo de Farmacia (el médico lo indicó sin clave): no se surte desde aquí' }}{{ l.posologia ? ' · ' + l.posologia : '' }}{{ l.dosis24h ? ' · ' + l.dosis24h + ' dosis en 24 h' : '' }}{{ l.piezasDia ? ' = ' + l.piezasDia + (l.piezasDia === 1 ? ' pieza' : ' piezas') : '' }}{{ l.indicadoEn ? ' · indicado ' + hora(l.indicadoEn) : '' }}
+                                  {{ l.enCatalogo ? l.clave : (l.clave ? l.clave + ' · ' : '') + 'Sin clave del catálogo: elige la clave correcta para surtirlo' }}{{ l.posologia ? ' · ' + l.posologia : '' }}{{ l.dosis24h ? ' · ' + l.dosis24h + ' dosis en 24 h' : '' }}{{ l.piezasDia ? ' = ' + l.piezasDia + (l.piezasDia === 1 ? ' pieza' : ' piezas') : '' }}{{ l.indicadoEn ? ' · indicado ' + hora(l.indicadoEn) : '' }}
                                 </small>
                                 @if (l.lotes) { <small class="sub">En carrito: {{ l.entregadas }} pzs · lote {{ l.lotes }}</small> }
                                 @if (l.surtidasAntes > 0) { <small class="pill-revisar">Ya se surtieron {{ l.surtidasAntes }} pzs hoy en otro carrito: revisa que toque otra tanda</small> }
                                 @if (l.estado === 'SUSPENDIDO') { <small class="sub cancelado-texto">Cancelado {{ l.canceladoEn ? hora(l.canceladoEn) : '' }}{{ l.canceladoPor ? ' por ' + l.canceladoPor : '' }}</small> }
                               </span>
                               <span class="linea-cifras">{{ l.entregadas ? l.entregadas + ' pzs' : '' }}</span>
+                              @if (puedeSurtir && !l.enCatalogo && l.estado !== 'SUSPENDIDO') {
+                                <button class="link" type="button" title="Se recuerda para los demás pacientes" (click)="clavePara.set(l)">Elegir clave</button>
+                              }
                               @if (puedeSurtir && l.enCatalogo) {
                                 @if (l.solucion) {
                                   <button class="link" type="button" title="Ej. cloruro de potasio para esta solución: se da de baja la clave que se surte" (click)="aditivoPara.set({ cama, linea: l })">Surtir aditivo</button>
@@ -433,6 +495,21 @@
                                     <button class="link" type="button" title="Otra tanda: agrega piezas sin quitar lo ya surtido" (click)="surtirRenglon(cama, l)">Surtir más</button>
                                   }
                                   <button class="link danger" type="button" (click)="sacarDelCarrito(cama, l)">Sacar</button>
+                                  @if (l.entregadas > 0 && l.clave) {
+                                    <button class="link" type="button" title="Se surtió otro día: sale del carrito de hoy y queda con esa fecha"
+                                            (click)="fechaLinea.set({ idIngreso: cama.idIngreso, clave: l.clave, dia: '' })">Cambiar fecha</button>
+                                  }
+                                }
+                                @if (fechaLinea(); as f) {
+                                  @if (f.idIngreso === cama.idIngreso && f.clave === l.clave) {
+                                    <span class="en-linea">
+                                      <label class="sub">Se surtió el
+                                        <input type="date" [min]="eneroCarrito" [max]="hoyCarrito" [ngModel]="f.dia" (ngModelChange)="fechaLinea.set({ idIngreso: f.idIngreso, clave: f.clave, dia: $event })" />
+                                      </label>
+                                      <button class="btn chico" type="button" [disabled]="!f.dia || f.dia >= hoyCarrito || surtiendo()" (click)="pasarADia(cama)">Guardar e imprimir hoja</button>
+                                      <button class="link" type="button" (click)="fechaLinea.set(null)">Cancelar</button>
+                                    </span>
+                                  }
                                 }
                               }
                             </li>
