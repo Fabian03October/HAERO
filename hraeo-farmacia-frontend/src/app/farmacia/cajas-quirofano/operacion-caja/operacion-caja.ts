@@ -19,6 +19,7 @@ import {
 import { datosVale, descargarValeExcel, descargarValePdf } from '../vale-documento';
 import { cargarLogo } from '../../../almacen/despacho/salidas-registradas/comprobante-salidas';
 import { diaLocal } from '../../../shared/fechas';
+import { coincide, coincideClave } from '../../../shared/buscar';
 
 // Renglón de lo utilizado en la cirugía (columna "Utilizado" del vale).
 interface Uso extends UsoCaja {
@@ -209,13 +210,16 @@ export class OperacionCaja {
   readonly extraPiezas = signal<number | null>(1);
   readonly extraPedidoPor = signal('');
   // Medicamentos con existencia (sin vencer), uno por clave, que coinciden con lo que se escribe.
+  // Reconoce la clave completa o en parte ("2103", "040.000.2103"), el nombre sin acentos y en cualquier orden, o el
+  // código de barras de la caja escaneado.
   readonly extraOpciones = computed(() => {
-    const texto = this.extraBusqueda().trim().toUpperCase();
+    const texto = this.extraBusqueda().trim();
     if (texto.length < 2 || this.extraClave()) return [];
     const porClave = new Map<string, { clave: string; medicamento: string; piezas: number }>();
     for (const l of this.existenciasExtra()) {
       if (l.estado === 'VENCIDO' || l.piezas <= 0) continue;
-      if (!l.clave.toUpperCase().includes(texto) && !l.medicamento.toUpperCase().includes(texto)) continue;
+      const porCodigo = (l.codigos ?? []).some((c) => c.toUpperCase() === texto.toUpperCase());
+      if (!porCodigo && !coincideClave(l.clave, texto) && !coincide(l.medicamento, texto)) continue;
       const g = porClave.get(l.clave) ?? { clave: l.clave, medicamento: l.medicamento, piezas: 0 };
       g.piezas += l.piezas;
       porClave.set(l.clave, g);
@@ -245,6 +249,12 @@ export class OperacionCaja {
 
   elegirExtra(clave: string): void {
     this.extraClave.set(clave);
+  }
+
+  /** Enter (o el escáner): si solo hay un medicamento que coincide, se elige solo. */
+  enterExtra(): void {
+    const opciones = this.extraOpciones();
+    if (opciones.length === 1) this.elegirExtra(opciones[0].clave);
   }
 
   guardarExtra(): void {
