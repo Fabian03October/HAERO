@@ -13,7 +13,7 @@ import { forkJoin, of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 import { FARMACIA_MENU } from '../../farmacia-nav';
 import {
-  CajaQuirofano, CajasQuirofano, EstadoBajaArea, GuiaReposicion, MESES_CAMBIAR_LOTE_CAJA, ExtraQuirofano, MedicoIntelisis, PacienteReciente, RenglonCaja, TURNOS, Turno, UsoCaja,
+  CajaQuirofano, CajasQuirofano, EstadoBajaArea, GuiaReposicion, MESES_CAMBIAR_LOTE_CAJA, ExtraQuirofano, MedicoIntelisis, PacienteReciente, RenglonCaja, ValeCaja, TURNOS, Turno, UsoCaja,
   alertaLote, lotesEnRiesgo,
 } from '../cajas-quirofano';
 import { datosVale, descargarValeExcel, descargarValePdf } from '../vale-documento';
@@ -456,6 +456,48 @@ export class OperacionCaja {
   readonly regresaronHoy = computed(() =>
     this.cajas.cajas().map((c) => ({ caja: c, vale: c.vales.find((v) => v.recibidoEn?.startsWith(this.hoy)) }))
       .filter((x) => x.vale && x.caja.estado !== 'ENTREGADA'));
+
+  // Historial: los vales que regresaron el día elegido (de todas las cajas), con lo surtido, lo usado por paciente,
+  // la devolución y los temporales. Se ve sin abrir la caja. Cada caja trae sus últimos vales.
+  readonly diaVales = signal(diaLocal());
+  readonly valeAbiertoHistorial = signal<number | null>(null);
+  readonly valesDelDia = computed(() => {
+    const dia = this.diaVales();
+    return this.cajas.cajas()
+      .flatMap((c) => c.vales.filter((v) => v.recibidoEn?.startsWith(dia)).map((v) => {
+        const usadas = v.partidas.reduce((t, p) => t + p.utilizado, 0);
+        const surtidas = v.partidas.reduce((t, p) => t + p.surtido, 0);
+        const extras = v.extras ?? [];
+        return { caja: c, vale: v, usadas, surtidas, extras, porJustificar: extras.filter((e) => e.pendiente).length,
+          pacientes: [...new Set(v.usos.map((u) => u.nombre))] };
+      }))
+      .sort((a, b) => b.vale.recibidoEn!.localeCompare(a.vale.recibidoEn!));
+  });
+
+  hoyTexto(): string {
+    return diaLocal();
+  }
+
+  verValeHistorial(id: number): void {
+    this.valeAbiertoHistorial.update((actual) => (actual === id ? null : id));
+  }
+
+  /** Pacientes que usaron esa clave en el vale ("2 a JUAN PÉREZ · 1 a …"). */
+  usosDeClave(v: ValeCaja, clave: string): string {
+    return v.usos.filter((u) => u.clave === clave).map((u) => `${u.piezas} a ${u.nombre}`).join(' · ');
+  }
+
+  imprimirValeDe(codigo: string, valeId: number): void {
+    window.open(`/farmacia/quirofano/vale?${new URLSearchParams({ caja: codigo, vale: String(valeId) })}`, '_blank');
+  }
+
+  async valePdfDe(caja: CajaQuirofano, vale: ValeCaja): Promise<void> {
+    descargarValePdf(datosVale(caja, vale), await cargarLogo());
+  }
+
+  valeExcelDe(caja: CajaQuirofano, vale: ValeCaja): void {
+    descargarValeExcel(datosVale(caja, vale));
+  }
 
   abrirDevolucion(codigo: string): void {
     this.codigoCaja = codigo;

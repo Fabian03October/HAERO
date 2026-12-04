@@ -82,17 +82,87 @@
           } @else {
             <p class="sub qx-vacio">No hay cajas en quirófano: todas regresaron.</p>
           }
-          @if (regresaronHoy().length) {
-            <details class="qx-regresaron">
-              <summary>Regresaron hoy ({{ regresaronHoy().length }})</summary>
-              <ul class="historial">
-                @for (r of regresaronHoy(); track r.caja.codigo) {
-                  <li><strong>{{ r.caja.codigo }} · {{ r.caja.nombre }}</strong>
-                    <span>{{ r.vale!.recibidoEn | date: 'HH:mm' }} · recibió {{ r.vale!.recibidoPor }} · {{ r.caja.estado === 'COMPLETA' ? 'completa' : 'falta reponer ' + r.caja.piezasFaltantes + ' pz' }}</span></li>
+          <!-- Historial: los vales que ya regresaron (lo surtido, lo usado por paciente, la devolución y los temporales). -->
+          <details class="qx-regresaron qx-hist" [open]="valesDelDia().length > 0">
+            <summary>Vales regresados <small>({{ valesDelDia().length }})</small></summary>
+            <div class="qx-hist-filtro">
+              <label for="dia-vales">Día</label>
+              <input id="dia-vales" type="date" [ngModel]="diaVales()" (ngModelChange)="diaVales.set($event || hoyTexto())" />
+              @if (diaVales() !== hoyTexto()) { <button class="link" type="button" (click)="diaVales.set(hoyTexto())">Hoy</button> }
+            </div>
+            @for (r of valesDelDia(); track r.vale.id) {
+              <div class="qx-hist-vale" [class.abierto]="valeAbiertoHistorial() === r.vale.id">
+                <button type="button" class="qx-hist-fila" (click)="verValeHistorial(r.vale.id)" [attr.aria-expanded]="valeAbiertoHistorial() === r.vale.id">
+                  <span class="qx-hist-flecha">{{ valeAbiertoHistorial() === r.vale.id ? '▾' : '▸' }}</span>
+                  <span class="qx-hist-caja"><b>{{ r.caja.codigo }}</b><small>{{ r.vale.sala }}</small></span>
+                  <span class="qx-hist-medico">{{ r.vale.medico }}<small>{{ turnoEtiqueta(r.vale.turno) }} · salió {{ r.vale.entregadoEn | date: 'HH:mm' }} · regresó {{ r.vale.recibidoEn | date: 'HH:mm' }}</small></span>
+                  <span class="qx-hist-num"><b>{{ r.usadas }}</b> de {{ r.surtidas }} pz usadas<small>{{ r.pacientes.length ? r.pacientes.length + (r.pacientes.length === 1 ? ' paciente' : ' pacientes') : 'regresó completa' }}</small></span>
+                  <span class="qx-hist-extra">
+                    @if (r.extras.length) {
+                      <span class="qx-chip-est" [class.aviso]="r.porJustificar">{{ r.extras.length }} temporal{{ r.extras.length === 1 ? '' : 'es' }}{{ r.porJustificar ? ' · ' + r.porJustificar + ' por justificar' : '' }}</span>
+                    }
+                  </span>
+                </button>
+                @if (valeAbiertoHistorial() === r.vale.id) {
+                  <div class="qx-hist-detalle">
+                    <p class="qx-hist-quien">Entregó <b>{{ r.vale.entregadoPor }}</b> el {{ r.vale.entregadoEn | date: 'dd/MM HH:mm' }} · recibió <b>{{ r.vale.recibidoPor }}</b> el {{ r.vale.recibidoEn | date: 'dd/MM HH:mm' }}
+                      @if (r.vale.justificacion) { · Justificación: {{ r.vale.justificacion }} }</p>
+                    <div class="table-wrap">
+                      <table class="qx-tabla qx-hist-tabla">
+                        <thead><tr><th>Medicamento</th><th class="number">Surtido</th><th class="number">Utilizado</th><th class="number">Devolución</th><th>A quién</th></tr></thead>
+                        <tbody>
+                          @for (p of r.vale.partidas; track p.clave) {
+                            <tr [class.qx-hist-uso]="p.utilizado > 0">
+                              <td><b>{{ p.clave }}</b> <small class="sub">{{ nombreCorto(p.medicamento) }}</small></td>
+                              <td class="number">{{ p.surtido }}</td>
+                              <td class="number"><b>{{ p.utilizado || '—' }}</b></td>
+                              <td class="number">{{ p.surtido - p.utilizado }}</td>
+                              <td><small>{{ usosDeClave(r.vale, p.clave) || '—' }}</small></td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+                    </div>
+                    @if (r.extras.length) {
+                      <p class="qx-hist-sub">Medicamentos temporales (aparte de la caja)</p>
+                      <div class="table-wrap">
+                        <table class="qx-tabla qx-hist-tabla">
+                          <thead><tr><th>Medicamento</th><th class="number">Se llevó</th><th class="number">Utilizado</th><th class="number">Al estante</th><th>Estado</th></tr></thead>
+                          <tbody>
+                            @for (e of r.extras; track e.id) {
+                              <tr>
+                                <td><b>{{ e.clave }}</b> <small class="sub">{{ nombreCorto(e.medicamento) }} · lote {{ e.lote }}{{ e.pedidoPor ? ' · pidió ' + e.pedidoPor : '' }}</small></td>
+                                <td class="number">{{ e.piezas }}</td>
+                                <td class="number"><b>{{ e.pendiente ? '—' : e.usadas }}</b></td>
+                                <td class="number">{{ e.pendiente ? '—' : e.devueltas }}</td>
+                                <td>
+                                  @if (e.pendiente) {
+                                    <button class="link" type="button" (click)="abrirResolver(e)">⚠ Por justificar</button>
+                                  } @else {
+                                    <small class="qx-est ok">✓ {{ e.usadas ? 'a ' + e.paciente + (e.folioEntrega ? ' (' + e.folioEntrega + ')' : '') : 'regresó al estante' }}</small>
+                                  }
+                                </td>
+                              </tr>
+                            }
+                          </tbody>
+                        </table>
+                      </div>
+                    }
+                    <div class="qx-hist-acciones">
+                      <button class="link" type="button" (click)="imprimirValeDe(r.caja.codigo, r.vale.id)">🖨 Imprimir vale</button>
+                      <button class="link" type="button" (click)="valePdfDe(r.caja, r.vale)">PDF</button>
+                      <button class="link" type="button" (click)="valeExcelDe(r.caja, r.vale)">Excel</button>
+                      @for (exp of r.vale.indicaciones; track exp) {
+                        <button class="link" type="button" (click)="verIndicacion(r.vale.id, exp)">Indicación exp. {{ exp }}</button>
+                      }
+                    </div>
+                  </div>
                 }
-              </ul>
-            </details>
-          }
+              </div>
+            } @empty {
+              <p class="sub qx-vacio">No regresó ningún vale ese día.</p>
+            }
+          </details>
         </section>
 
         <!-- Temporales que salieron aparte de las cajas y todavía no se justifican (aunque la caja ya regresó). -->
