@@ -124,5 +124,5 @@ La cámara del celular o la tableta como lector de códigos solo funciona en una
 
 ## 6. Limitaciones conocidas
 
-- El cierre por 15 minutos de inactividad se lleva en la memoria del backend: al reiniciarlo, el contador empieza de nuevo. HAERO está pensado para **un solo servidor** de backend.
+- El cierre por 25 minutos de inactividad se lleva en la memoria del backend: al reiniciarlo, el contador empieza de nuevo. HAERO está pensado para **un solo servidor** de backend.
 - Si Intelisis no responde, HAERO sigue funcionando con la última copia sincronizada y reintenta cada 15 minutos.

@@ -27,7 +27,7 @@ public class JwtUtil {
     // Clave fija con la que se firman las sesiones. Antes se generaba al azar en
     // cada arranque y reiniciar el backend cerraba la sesión de todos.
     private final SecretKey key;
-    // Techo de seguridad absoluto del token; el cierre real por 15 min de inactividad
+    // Techo de seguridad absoluto del token; el cierre real por 25 min de inactividad
     // (HU09) lo aplica JwtAuthenticationFilter comparando la última actividad registrada.
     private final long EXPIRACION_MS = 8 * 60 * 60 * 1000;
 

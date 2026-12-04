@@ -3,7 +3,7 @@ import { ActivatedRoute } from '@angular/router';
 import { mensajeDeError } from '../../../almacen/almacen-api';
 import { cargarLogo } from '../../../almacen/despacho/salidas-registradas/comprobante-salidas';
 import { CajaQuirofano, CajasQuirofano, TURNOS, ValeCaja } from '../cajas-quirofano';
-import { RenglonVale, datosVale, descargarValeExcel, descargarValePdf } from '../vale-documento';
+import { RenglonVale, TITULO_TEMPORALES, datosVale, descargarValeExcel, descargarValePdf } from '../vale-documento';
 
 // "Vale de medicamentos para el uso en el quirófano", con el acomodo del formato de Farmacia.
 // ?caja=CAJA-001&vale=12: el vale de esa salida (con lo utilizado por paciente y la devolución).
@@ -17,6 +17,7 @@ import { RenglonVale, datosVale, descargarValeExcel, descargarValePdf } from '..
 export class ImprimirVale {
   private readonly cajas = inject(CajasQuirofano);
   readonly turnos = TURNOS;
+  readonly tituloTemporales = TITULO_TEMPORALES;
   readonly caja = signal<CajaQuirofano | null>(null);
   readonly vale = signal<ValeCaja | null>(null);
   readonly cargando = signal(true);

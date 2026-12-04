@@ -40,6 +40,21 @@ public final class CajasQuirofanoDtos {
     public record SacarRequest(String clave, String lote, Integer piezas, String motivo) {
     }
 
+    /** Medicamento temporal (fuera del listado de la caja) que se lleva a la sala con el vale abierto. */
+    public record ExtraRequest(String clave, String lote, Integer piezas, String pedidoPor) {
+    }
+
+    /** Justificar el temporal: lo usado va al paciente (entrega QX) y lo que no se usó regresa al estante. */
+    public record ResolverExtraRequest(Integer usadas, Integer devueltas, String expediente, String nombre, String justificacion) {
+    }
+
+    public record ExtraResponse(Long id, Long valeId, String caja, String sala, String medico, boolean valeAbierto,
+                                String clave, String medicamento, String lote, java.time.LocalDate caducidad, int piezas,
+                                String pedidoPor, LocalDateTime agregadoEn, String agregadoPor,
+                                int usadas, int devueltas, boolean pendiente, String expediente, String paciente,
+                                String justificacion, String folioEntrega, LocalDateTime resueltoEn, String resueltoPor) {
+    }
+
     /** Dar de baja o reactivar una caja: siempre con motivo (queda en su historial). */
     public record MotivoCajaRequest(String motivo) {
     }
@@ -95,7 +110,7 @@ public final class CajasQuirofanoDtos {
 
     public record ValeResponse(Long id, String turno, String sala, String medico, LocalDateTime entregadoEn, String entregadoPor,
                                LocalDateTime recibidoEn, String recibidoPor, String justificacion, List<String> indicaciones,
-                               List<UsoResponse> usos, List<PartidaVale> partidas) {
+                               List<UsoResponse> usos, List<PartidaVale> partidas, List<ExtraResponse> extras) {
     }
 
     public record EventoCaja(String accion, String detalle, LocalDateTime fecha, String usuario) {

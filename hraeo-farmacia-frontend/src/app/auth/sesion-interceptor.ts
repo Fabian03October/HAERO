@@ -6,7 +6,7 @@ import { Session } from './session';
 
 // Motivos que el backend manda en el encabezado X-Auth-Error (JwtAuthenticationFilter).
 const MOTIVOS: Record<string, string> = {
-  inactividad: 'Tu sesión se cerró por 15 minutos de inactividad. Vuelve a iniciar sesión.',
+  inactividad: 'Tu sesión se cerró por 25 minutos de inactividad. Vuelve a iniciar sesión.',
   'sesion-cerrada':
     'Tu sesión ya no es válida: se inició sesión con tu usuario en otro equipo, se cerró desde otro lugar, se cambió la contraseña o el administrador cambió tu rol. Vuelve a iniciar sesión.',
   'cuenta-inactiva': 'Tu cuenta fue desactivada. Consulta con el administrador.',

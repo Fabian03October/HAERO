@@ -24,7 +24,7 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
-    private static final Duration LIMITE_INACTIVIDAD = Duration.ofMinutes(15);
+    private static final Duration LIMITE_INACTIVIDAD = Duration.ofMinutes(25);
 
     // Lo único que se puede hacer mientras falta cambiar la contraseña temporal o aceptar
     // las políticas (HU08 CA4): antes solo lo exigía el navegador.

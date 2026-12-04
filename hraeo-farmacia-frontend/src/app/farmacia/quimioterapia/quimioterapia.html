@@ -508,7 +508,7 @@
                     <div class="cl-grupo">Soluciones</div>
                   }
                   @if (m.tableta && (i === 0 || !medicamentosNota()[i - 1].tableta)) {
-                    <div class="cl-grupo" title="Tabletas, cápsulas, aprepitant, netupitant/palonosetrón: no se agregan a la indicación ni cuentan como pendientes.">No se surten en Quimioterapia</div>
+                    <div class="cl-grupo" title="Dexametasona en tableta: no se agrega a la indicación ni cuenta como pendiente.">No se surten en Quimioterapia</div>
                   }
                   @if (m.soloSiNoHay && !m.tableta && (i === 0 || !medicamentosNota()[i - 1].soloSiNoHay)) {
                     <div class="cl-grupo">Si no hay{{ m.siNoHayDe ? ' ' + nombreBonito(m.siNoHayDe) : '' }}</div>

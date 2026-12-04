@@ -112,7 +112,7 @@ Abrir http://localhost:4200.
 Hay cuatro roles: **Administrador**, **Almacén**, **Farmacia** y **Supervisión** (solo lectura). Las migraciones V2 y V3 crean un usuario de prueba por rol: `admin`, `almacen`, `farmacia` y `supervision`. Sus contraseñas no están en el repositorio; pídelas al equipo. Con el administrador se crean usuarios nuevos, que entran con contraseña temporal y la cambian al primer inicio de sesión.
 
 Seguridad del inicio de sesión:
-- La sesión se cierra tras 15 minutos de inactividad.
+- La sesión se cierra tras 25 minutos de inactividad.
 - 5 intentos fallidos seguidos bloquean la cuenta 10 minutos. Restablecer la contraseña desde Administración la desbloquea.
 - Al entrar por primera vez, cada usuario acepta las políticas de uso y privacidad. Queda registrado en el servidor con fecha y hora, y se vuelve a pedir si cambia la versión.
 

@@ -8,12 +8,12 @@ import { EscanerCamara } from '../../../shared/escaner-camara/escaner-camara';
 import { MarcaSeguridad } from '../../../shared/marca-seguridad/marca-seguridad';
 import { SeguridadMedicamentos } from '../../../shared/seguridad-medicamentos';
 import { mensajeDeError } from '../../../almacen/almacen-api';
-import { EntregaPrevia, FarmaciaApi, Paciente } from '../../farmacia-api';
+import { EntregaPrevia, FarmaciaApi, LoteFarmacia, Paciente } from '../../farmacia-api';
 import { forkJoin, of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 import { FARMACIA_MENU } from '../../farmacia-nav';
 import {
-  CajaQuirofano, CajasQuirofano, EstadoBajaArea, GuiaReposicion, MESES_CAMBIAR_LOTE_CAJA, MedicoIntelisis, PacienteReciente, RenglonCaja, TURNOS, Turno, UsoCaja,
+  CajaQuirofano, CajasQuirofano, EstadoBajaArea, GuiaReposicion, MESES_CAMBIAR_LOTE_CAJA, ExtraQuirofano, MedicoIntelisis, PacienteReciente, RenglonCaja, TURNOS, Turno, UsoCaja,
   alertaLote, lotesEnRiesgo,
 } from '../cajas-quirofano';
 import { datosVale, descargarValeExcel, descargarValePdf } from '../vale-documento';
@@ -193,11 +193,164 @@ export class OperacionCaja {
     const ya = new Set(this.usos().map((u) => u.expediente.toUpperCase()));
     return this.pacientesRecientes().filter((p) => !ya.has(p.expediente.toUpperCase())).slice(0, 6);
   });
+  // ---------- Medicamento temporal (fuera del listado de la caja) ----------
+  // Ej. la anestesióloga pide un Sugammadex por teléfono: se lleva aparte, va pegado al vale (no a la caja) y
+  // después se justifica con el paciente (baja QX) o regresa al estante. Puede quedar pendiente aunque la caja regrese.
+  readonly extras = signal<ExtraQuirofano[]>([]);
+  readonly extrasPendientes = computed(() => this.extras().filter((e) => e.pendiente));
+  readonly extrasDeLaCaja = computed(() => {
+    const c = this.caja();
+    return c ? this.extras().filter((e) => e.caja === c.codigo && (e.pendiente || e.valeAbierto)) : [];
+  });
+  readonly agregandoExtra = signal(false);
+  readonly existenciasExtra = signal<LoteFarmacia[]>([]);
+  readonly extraBusqueda = signal('');
+  readonly extraClave = signal('');
+  readonly extraPiezas = signal<number | null>(1);
+  readonly extraPedidoPor = signal('');
+  // Medicamentos con existencia (sin vencer), uno por clave, que coinciden con lo que se escribe.
+  readonly extraOpciones = computed(() => {
+    const texto = this.extraBusqueda().trim().toUpperCase();
+    if (texto.length < 2 || this.extraClave()) return [];
+    const porClave = new Map<string, { clave: string; medicamento: string; piezas: number }>();
+    for (const l of this.existenciasExtra()) {
+      if (l.estado === 'VENCIDO' || l.piezas <= 0) continue;
+      if (!l.clave.toUpperCase().includes(texto) && !l.medicamento.toUpperCase().includes(texto)) continue;
+      const g = porClave.get(l.clave) ?? { clave: l.clave, medicamento: l.medicamento, piezas: 0 };
+      g.piezas += l.piezas;
+      porClave.set(l.clave, g);
+    }
+    return [...porClave.values()].slice(0, 8);
+  });
+  readonly extraElegido = computed(() => {
+    const clave = this.extraClave();
+    if (!clave) return null;
+    const lotes = this.existenciasExtra().filter((l) => l.clave === clave && l.estado !== 'VENCIDO' && l.piezas > 0)
+      .sort((a, b) => a.caducidad.localeCompare(b.caducidad));
+    return lotes.length ? { clave, medicamento: lotes[0].medicamento, lote: lotes[0].lote, caducidad: lotes[0].caducidad, piezas: lotes.reduce((t, l) => t + l.piezas, 0) } : null;
+  });
+
+  cargarExtras(): void {
+    this.cajas.extras().subscribe({ next: (l) => this.extras.set(l), error: () => this.extras.set([]) });
+  }
+
+  abrirAgregarExtra(): void {
+    this.agregandoExtra.set(true);
+    this.extraBusqueda.set('');
+    this.extraClave.set('');
+    this.extraPiezas.set(1);
+    this.extraPedidoPor.set(this.caja()?.valeAbierto?.medico ?? '');
+    this.api.existencias().subscribe({ next: (l) => this.existenciasExtra.set(l), error: () => this.existenciasExtra.set([]) });
+  }
+
+  elegirExtra(clave: string): void {
+    this.extraClave.set(clave);
+  }
+
+  guardarExtra(): void {
+    const c = this.caja();
+    const elegido = this.extraElegido();
+    const piezas = this.extraPiezas();
+    if (!c || this.ocupado()) return;
+    if (!elegido) return this.mostrar('Elige el medicamento que se lleva.', 'error');
+    if (!piezas || piezas <= 0) return this.mostrar('Escribe cuántas piezas se llevan.', 'error');
+    if (piezas > elegido.piezas) return this.mostrar(`Solo hay ${elegido.piezas} piezas de ${elegido.clave} en Farmacia.`, 'error');
+    this.ocupado.set(true);
+    this.cajas.agregarExtra(c.codigo, elegido.clave, piezas, this.extraPedidoPor().trim()).subscribe({
+      next: (e) => {
+        this.ocupado.set(false);
+        this.agregandoExtra.set(false);
+        this.cargarExtras();
+        this.mostrar(`Se agregó ${e.piezas} pz de ${e.clave} (lote ${e.lote}) al vale de ${e.caja}. Queda pendiente de justificar.`, 'info');
+      },
+      error: (e) => {
+        this.ocupado.set(false);
+        this.mostrar(mensajeDeError(e, 'No se pudo agregar el medicamento temporal.'), 'error');
+      },
+    });
+  }
+
+  // Justificar un temporal: piezas usadas (el resto regresa al estante), paciente y justificación.
+  readonly resolviendo = signal<number | null>(null);
+  readonly resUsadas = signal<number | null>(null);
+  readonly resJustificacion = signal('');
+  readonly resBusqueda = signal('');
+  readonly resResultados = signal<Paciente[]>([]);
+  readonly resPaciente = signal<{ expediente: string; nombre: string } | null>(null);
+  readonly resAviso = signal('');
+  readonly resBuscando = signal(false);
+
+  abrirResolver(e: ExtraQuirofano): void {
+    this.resolviendo.set(e.id);
+    this.resUsadas.set(e.piezas);
+    this.resJustificacion.set('');
+    this.resBusqueda.set('');
+    this.resResultados.set([]);
+    this.resPaciente.set(null);
+    this.resAviso.set('');
+    setTimeout(() => document.getElementById('extra-' + e.id)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
+  }
+
+  buscarPacienteExtra(): void {
+    const texto = this.resBusqueda().trim();
+    this.resAviso.set('');
+    if (!texto) return this.resAviso.set('Escribe el expediente o el nombre del paciente.');
+    const porExpediente = /\d/.test(texto);
+    this.resBuscando.set(true);
+    this.api.buscarPacientes(porExpediente ? 'EXPEDIENTE' : 'NOMBRE', texto).subscribe({
+      next: (lista) => {
+        this.resBuscando.set(false);
+        const con = lista.filter((p) => p.expediente);
+        if (!con.length) return this.resAviso.set(`No se encontró "${texto}" en Intelisis.`);
+        const exacto = porExpediente ? con.find((p) => p.expediente!.toUpperCase() === texto.toUpperCase()) : undefined;
+        if (exacto || con.length === 1) return this.resPaciente.set({ expediente: (exacto ?? con[0]).expediente!, nombre: (exacto ?? con[0]).nombre });
+        this.resResultados.set(con.slice(0, 8));
+      },
+      error: (err) => {
+        this.resBuscando.set(false);
+        this.resAviso.set(mensajeDeError(err, 'No se pudo consultar Intelisis.'));
+      },
+    });
+  }
+
+  elegirPacienteExtra(p: { expediente: string | null; nombre: string }): void {
+    if (!p.expediente) return;
+    this.resPaciente.set({ expediente: p.expediente, nombre: p.nombre });
+    this.resResultados.set([]);
+  }
+
+  guardarResolver(e: ExtraQuirofano): void {
+    const usadas = this.resUsadas() ?? 0;
+    if (this.ocupado()) return;
+    if (usadas < 0 || usadas > e.piezas) return this.resAviso.set(`Se llevaron ${e.piezas} pz: lo usado va de 0 a ${e.piezas}.`);
+    const p = this.resPaciente();
+    if (usadas > 0 && !p) return this.resAviso.set('Elige al paciente al que se le aplicó.');
+    if (usadas > 0 && !this.resJustificacion().trim()) return this.resAviso.set('Escribe la justificación (ej. receta que hizo el médico).');
+    this.ocupado.set(true);
+    this.cajas.resolverExtra(e.id, {
+      usadas, devueltas: e.piezas - usadas,
+      expediente: usadas > 0 ? p!.expediente : undefined, nombre: usadas > 0 ? p!.nombre : undefined,
+      justificacion: usadas > 0 ? this.resJustificacion().trim() : undefined,
+    }).subscribe({
+      next: (r) => {
+        this.ocupado.set(false);
+        this.resolviendo.set(null);
+        this.cargarExtras();
+        this.cargarBajaDia();
+        this.mostrar(`${r.clave} justificado: ${r.usadas ? r.usadas + ' pz a ' + r.paciente + ' (' + r.folioEntrega + ')' : ''}${r.usadas && r.devueltas ? ' · ' : ''}${r.devueltas ? r.devueltas + ' pz regresaron al estante' : ''}.`, 'info');
+      },
+      error: (err) => {
+        this.ocupado.set(false);
+        this.resAviso.set(mensajeDeError(err, 'No se pudo justificar.'));
+      },
+    });
+  }
+
   /** Nombre del movimiento en palabras (CAMBIO_LISTADO → Cambio de listado). */
   accionTexto(accion: string): string {
     const nombres: Record<string, string> = {
       ALTA: 'Alta', ARMADO: 'Armado', REPOSICION: 'Reposición', ENTREGA: 'Entrega', DEVOLUCION: 'Devolución',
-      CAMBIO_LISTADO: 'Cambio de listado', SACADO: 'Regresó piezas al estante', SACADO_DESHECHO: 'Deshizo: volvieron a la caja', BAJA: 'Baja', REACTIVACION: 'Reactivación',
+      CAMBIO_LISTADO: 'Cambio de listado', EXTRA: 'Medicamento temporal', EXTRA_JUSTIFICADO: 'Temporal justificado', SACADO: 'Regresó piezas al estante', SACADO_DESHECHO: 'Deshizo: volvieron a la caja', BAJA: 'Baja', REACTIVACION: 'Reactivación',
     };
     const t = accion.replace(/_/g, ' ').toLowerCase();
     return nombres[accion] ?? t.charAt(0).toUpperCase() + t.slice(1);
@@ -325,13 +478,14 @@ export class OperacionCaja {
     this.seguridad.cargar();
     this.cargarBajaDia();
     this.cajas.anestesiologos().subscribe({ next: (lista) => this.anestesiologos.set(lista), error: () => this.anestesiologos.set([]) });
+    this.cargarExtras();
 
     // Al abrir una caja que está en quirófano: los pacientes operados hace poco, primero los de su sala.
     effect(() => {
       const c = this.caja();
-      const sala = c?.estado === 'ENTREGADA' ? c.valeAbierto?.sala ?? '' : null;
+      // Sin caja en quirófano abierta, igual se cargan (sirven para justificar los temporales).
+      const sala = c?.estado === 'ENTREGADA' ? c.valeAbierto?.sala ?? '' : '';
       untracked(() => {
-        if (sala === null) return this.pacientesRecientes.set([]);
         this.cajas.pacientesRecientes(sala).subscribe({ next: (l) => this.pacientesRecientes.set(l), error: () => this.pacientesRecientes.set([]) });
       });
     });
@@ -895,6 +1049,7 @@ export class OperacionCaja {
         this.ocupado.set(false);
         this.abrir(actualizada);
         this.cargarBajaDia();
+        this.cargarExtras();
         this.cajas.cargar().subscribe();
         this.mostrar(
           (total

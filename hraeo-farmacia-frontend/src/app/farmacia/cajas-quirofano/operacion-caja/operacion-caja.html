@@ -95,6 +95,72 @@
           }
         </section>
 
+        <!-- Temporales que salieron aparte de las cajas y todavía no se justifican (aunque la caja ya regresó). -->
+        @if (extrasPendientes().length) {
+          <section class="card qx-por-justificar">
+            <div class="qx-tablero-cab">
+              <h2>Temporales por justificar</h2>
+              <span class="sub"><b>{{ extrasPendientes().length }}</b> {{ extrasPendientes().length === 1 ? 'medicamento' : 'medicamentos' }} · pídele al médico su receta</span>
+            </div>
+            @for (e of extrasPendientes(); track e.id) {
+              <div class="qx-pj-fila" [id]="'extra-' + e.id">
+                <div class="qx-pj-linea">
+                  <span><b>{{ e.clave }}</b> {{ nombreCorto(e.medicamento) }} · <b>{{ e.piezas }} pz</b> · lote {{ e.lote }}
+                    <small class="sub">· caja {{ e.caja }} · {{ e.sala }} · {{ e.medico }} · {{ e.agregadoEn | date: 'dd/MM HH:mm' }}{{ e.pedidoPor ? ' · pidió ' + e.pedidoPor : '' }}{{ e.valeAbierto ? '' : ' · la caja ya regresó' }}</small></span>
+                  @if (resolviendo() !== e.id) {
+                    <button class="btn secondary chico" type="button" (click)="abrirResolver(e)">Justificar</button>
+                  }
+                </div>
+                @if (resolviendo() === e.id) {
+                  <div class="qx-pj-form">
+                    <label class="qx-campo qx-campo-chico">
+                      <span>¿Cuántas se usaron?</span>
+                      <input type="number" min="0" [max]="e.piezas" [ngModel]="resUsadas()" (ngModelChange)="resUsadas.set($event === null || $event === '' ? null : +$event)" />
+                      <small class="sub">{{ e.piezas - (resUsadas() ?? 0) > 0 ? (e.piezas - (resUsadas() ?? 0)) + ' regresan al estante' : 'no regresa nada' }}</small>
+                    </label>
+                    @if ((resUsadas() ?? 0) > 0) {
+                      <div class="qx-campo qx-campo-ancho">
+                        <span>Paciente</span>
+                        @if (resPaciente(); as p) {
+                          <span class="qx-extra-elegido">👤 <b>{{ p.nombre }}</b> · exp. {{ p.expediente }} <button class="link" type="button" (click)="resPaciente.set(null)">Cambiar</button></span>
+                        } @else {
+                          @if (sugeridos().length) {
+                            <div class="qx-sugeridos-lista">
+                              @for (s of sugeridos(); track s.expediente) {
+                                <button type="button" class="qx-sugerido" (click)="elegirPacienteExtra(s)"><strong>{{ s.nombre }}</strong><small>exp. {{ s.expediente }} · {{ s.sala }}</small></button>
+                              }
+                            </div>
+                          }
+                          <div class="buscar-paciente">
+                            <input [ngModel]="resBusqueda()" (ngModelChange)="resBusqueda.set($event)" (keyup.enter)="buscarPacienteExtra()" placeholder="Expediente o nombre del paciente" autocomplete="off" />
+                            <button class="btn secondary" type="button" [disabled]="resBuscando()" (click)="buscarPacienteExtra()">{{ resBuscando() ? 'Buscando…' : 'Buscar' }}</button>
+                          </div>
+                          @if (resResultados().length) {
+                            <ul class="sugerencias">
+                              @for (p of resResultados(); track p.expediente) {
+                                <li><button type="button" (click)="elegirPacienteExtra(p)"><strong>{{ p.nombre }}</strong> · exp. {{ p.expediente }}</button></li>
+                              }
+                            </ul>
+                          }
+                        }
+                      </div>
+                      <label class="qx-campo qx-campo-ancho">
+                        <span>Justificación</span>
+                        <input [ngModel]="resJustificacion()" (ngModelChange)="resJustificacion.set($event)" maxlength="500" placeholder="Ej. receta del Dr. … , se aplicó durante la cirugía" />
+                      </label>
+                    }
+                    @if (resAviso()) { <p class="aviso-paciente qx-campo-ancho">⚠ {{ resAviso() }}</p> }
+                    <div class="qx-extra-pie">
+                      <button class="link" type="button" (click)="resolviendo.set(null)">Cancelar</button>
+                      <button class="btn chico" type="button" [disabled]="ocupado()" (click)="guardarResolver(e)">{{ (resUsadas() ?? 0) > 0 ? 'Dar de baja al paciente' : 'Regresar al estante' }}</button>
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+          </section>
+        }
+
         @if (caja(); as c) {
         <section class="card qx-caja">
           <!-- La caja abierta: su código, cómo está y en qué paso va. -->
@@ -138,6 +204,65 @@
             <div class="qx-aviso" [class.mal]="riesgoVencido()">
               {{ riesgoVencido() ? 'Trae lotes vencidos: sácalos y repón antes de entregarla.' : 'Trae lotes que caducan en ' + mesesCambio + ' meses o menos: conviene cambiarlos.' }}
               ({{ riesgo().length }} {{ riesgo().length === 1 ? 'lote' : 'lotes' }})
+            </div>
+          }
+
+          <!-- Medicamento temporal: lo que piden a la sala y no viene en la caja. Va pegado al vale, no a la caja. -->
+          @if (c.estado === 'ENTREGADA' || extrasDeLaCaja().length) {
+            <div class="qx-temporales">
+              <div class="qx-temporales-cab">
+                <span><b>Medicamentos temporales</b> <small class="sub">· lo que se lleva aparte y no viene en la caja; no regresa a la caja</small></span>
+                @if (c.estado === 'ENTREGADA' && !agregandoExtra()) {
+                  <button class="btn secondary chico" type="button" (click)="abrirAgregarExtra()">+ Agregar medicamento temporal</button>
+                }
+              </div>
+              @if (agregandoExtra()) {
+                <div class="qx-extra-form">
+                  <label class="qx-campo qx-campo-ancho">
+                    <span>Medicamento</span>
+                    @if (extraElegido(); as el) {
+                      <span class="qx-extra-elegido"><b>{{ el.clave }}</b> · {{ nombreCorto(el.medicamento) }} <small class="sub">· sale el lote {{ el.lote }} (cad. {{ el.caducidad | date: 'MM/yyyy' }}) · hay {{ el.piezas }} pz</small>
+                        <button class="link" type="button" (click)="extraClave.set('')">Cambiar</button></span>
+                    } @else {
+                      <input [ngModel]="extraBusqueda()" (ngModelChange)="extraBusqueda.set($event)" placeholder="Escribe la clave o el nombre (ej. sugammadex)" autocomplete="off" />
+                      @if (extraOpciones().length) {
+                        <ul class="sugerencias">
+                          @for (o of extraOpciones(); track o.clave) {
+                            <li><button type="button" (click)="elegirExtra(o.clave)"><strong>{{ o.clave }}</strong> · {{ o.medicamento }} · {{ o.piezas }} pz</button></li>
+                          }
+                        </ul>
+                      } @else if (extraBusqueda().trim().length >= 2) {
+                        <small class="sub">Sin existencia con ese nombre o clave.</small>
+                      }
+                    }
+                  </label>
+                  <label class="qx-campo qx-campo-chico">
+                    <span>Piezas</span>
+                    <input type="number" min="1" [ngModel]="extraPiezas()" (ngModelChange)="extraPiezas.set($event === null || $event === '' ? null : +$event)" />
+                  </label>
+                  <label class="qx-campo">
+                    <span>¿Quién lo pidió?</span>
+                    <input [ngModel]="extraPedidoPor()" (ngModelChange)="extraPedidoPor.set($event)" maxlength="200" placeholder="Ej. Dra. anestesióloga, por teléfono" />
+                  </label>
+                  <div class="qx-extra-pie">
+                    <button class="link" type="button" (click)="agregandoExtra.set(false)">Cancelar</button>
+                    <button class="btn chico" type="button" [disabled]="ocupado() || !extraElegido()" (click)="guardarExtra()">Agregar al vale</button>
+                  </div>
+                </div>
+              }
+              @for (e of extrasDeLaCaja(); track e.id) {
+                <div class="qx-extra-fila" [class.pendiente]="e.pendiente">
+                  <span><b>{{ e.clave }}</b> {{ nombreCorto(e.medicamento) }} · {{ e.piezas }} pz · lote {{ e.lote }}
+                    <small class="sub">· {{ e.agregadoEn | date: 'dd/MM HH:mm' }}{{ e.pedidoPor ? ' · pidió ' + e.pedidoPor : '' }}</small></span>
+                  @if (e.pendiente) {
+                    <button class="btn secondary chico" type="button" (click)="abrirResolver(e)">Justificar</button>
+                  } @else {
+                    <small class="qx-est ok">✓ {{ e.usadas ? e.usadas + ' pz a ' + e.paciente : '' }}{{ e.usadas && e.devueltas ? ' · ' : '' }}{{ e.devueltas ? e.devueltas + ' al estante' : '' }}</small>
+                  }
+                </div>
+              } @empty {
+                @if (!agregandoExtra()) { <small class="sub">No se ha llevado nada aparte en esta salida.</small> }
+              }
             </div>
           }
 

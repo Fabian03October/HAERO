@@ -21,6 +21,9 @@ import com.example.backend.farmacia.dto.CajasQuirofanoDtos.CodigoResponse;
 import com.example.backend.farmacia.dto.CajasQuirofanoDtos.ContenidoRequest;
 import com.example.backend.farmacia.dto.CajasQuirofanoDtos.EntregarRequest;
 import com.example.backend.farmacia.dto.CajasQuirofanoDtos.EventoCaja;
+import com.example.backend.farmacia.dto.CajasQuirofanoDtos.ExtraRequest;
+import com.example.backend.farmacia.dto.CajasQuirofanoDtos.ExtraResponse;
+import com.example.backend.farmacia.dto.CajasQuirofanoDtos.ResolverExtraRequest;
 import com.example.backend.farmacia.dto.CajasQuirofanoDtos.GuardarCajaRequest;
 import com.example.backend.farmacia.dto.CajasQuirofanoDtos.LoteEnCaja;
 import com.example.backend.farmacia.dto.CajasQuirofanoDtos.MedicoResponse;
@@ -648,6 +651,163 @@ public class ServicioCajasQuirofano {
         return detalle(caja.codigo);
     }
 
+    // ---------- Medicamento temporal (fuera del listado) ----------
+
+    /**
+     * La anestesióloga pide algo que la caja no trae (ej. Sugammadex): sale del estante y se pega al vale abierto de
+     * esa salida, no a la caja (nunca se repone en ella). Después se justifica con el paciente o regresa al estante.
+     */
+    @Transactional
+    public ExtraResponse agregarExtra(String codigo, ExtraRequest request, String nombreUsuario) {
+        Usuario usuario = inventario.usuario(nombreUsuario);
+        Caja caja = caja(codigo, true);
+        Long valeId = valeAbierto(caja.id);
+        if (valeId == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "La caja " + caja.codigo
+                    + " no está en quirófano: el medicamento temporal se agrega a una caja ya entregada");
+        }
+        String clave = obligatorio(request == null ? null : request.clave(), "Elige el medicamento que se lleva");
+        inventario.medicamento(clave);
+        int piezas = request.piezas() == null ? 0 : request.piezas();
+        if (piezas <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Las piezas deben ser mayores a cero");
+        }
+        String pedidoPor = ServicioInventarioFarmacia.texto(request.pedidoPor());
+        if (pedidoPor != null && pedidoPor.length() > 200) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Quién lo pidió no puede pasar de 200 caracteres");
+        }
+        List<LoteFarmacia> lotes = loteFarmaciaRepository.findByMedicamentoClave(clave);
+        LoteFarmacia lote = ServicioEntregas.elegirLote(clave, ServicioInventarioFarmacia.texto(request.lote()), lotes, new java.util.HashMap<>());
+        if (lote.getPiezas() < piezas) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El lote " + lote.getNumeroLote() + " solo tiene "
+                    + lote.getPiezas() + " piezas en Farmacia");
+        }
+        inventario.mover(lote, MOVIMIENTO_CAJA, -piezas, caja.id, usuario);
+        haero.update("""
+                INSERT INTO quirofano_vale_extra (vale_id, medicamento_clave, lote_id, piezas, pedido_por, agregado_en, agregado_por)
+                VALUES (?, ?, ?, ?, ?, SYSDATETIME(), ?)
+                """, valeId, clave, lote.getId(), piezas, pedidoPor, usuario.getId());
+        Long id = haero.queryForObject("SELECT MAX(id) FROM quirofano_vale_extra WHERE vale_id = ?", Long.class, valeId);
+        evento(caja.id, "EXTRA", clave + " lote " + lote.getNumeroLote() + " (" + piezas + ") temporal, fuera del listado"
+                + (pedidoPor == null ? "" : " · pidió " + pedidoPor), usuario);
+        return extra(id);
+    }
+
+    /**
+     * Justifica el temporal (puede ser después de recibir la caja): lo usado se da de baja al paciente como una
+     * entrega QX (entra a la baja del día) y lo que no se usó regresa al estante. Se resuelve todo de una vez.
+     */
+    @Transactional
+    public ExtraResponse resolverExtra(Long id, ResolverExtraRequest request, String nombreUsuario) {
+        Usuario usuario = inventario.usuario(nombreUsuario);
+        ExtraResponse actual = extra(id);
+        if (!actual.pendiente()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Este medicamento temporal ya se justificó");
+        }
+        int usadas = request == null || request.usadas() == null ? 0 : request.usadas();
+        int devueltas = request == null || request.devueltas() == null ? 0 : request.devueltas();
+        if (usadas < 0 || devueltas < 0 || usadas + devueltas != actual.piezas()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Se llevaron " + actual.piezas()
+                    + " piezas: lo usado más lo que regresó tiene que sumar " + actual.piezas());
+        }
+        String expediente = null;
+        String nombre = null;
+        String justificacion = null;
+        if (usadas > 0) {
+            expediente = obligatorio(request.expediente(), "Elige al paciente al que se le aplicó");
+            nombre = obligatorio(request.nombre(), "Falta el nombre del paciente");
+            justificacion = obligatorio(request.justificacion(), "Escribe la justificación (ej. la receta que hizo el médico)");
+            if (expediente.length() > 30 || nombre.length() > 250 || justificacion.length() > 500) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El expediente, el nombre o la justificación es demasiado largo");
+            }
+        }
+        Long loteId = haero.queryForObject("SELECT lote_id FROM quirofano_vale_extra WHERE id = ?", Long.class, id);
+        Long cajaId = haero.queryForObject("SELECT v.caja_id FROM quirofano_vale_extra e JOIN quirofano_vale v ON v.id = e.vale_id WHERE e.id = ?",
+                Long.class, id);
+        LoteFarmacia lote = lote(loteId);
+        Long entregaId = null;
+        if (usadas > 0) {
+            Receta receta = new Receta();
+            receta.setFolio(PREFIJO_FOLIO + "V" + actual.valeId() + "-E" + id);
+            receta.setPacienteNombre(nombre);
+            receta.setPacienteExpediente(expediente);
+            receta.setEstado(Receta.SURTIDA);
+            receta.setUsuario(usuario);
+            Entrega entrega = new Entrega();
+            entrega.setReceta(receta);
+            entrega.setUsuario(usuario);
+            ClaveReceta claveReceta = new ClaveReceta();
+            claveReceta.setReceta(receta);
+            claveReceta.setMedicamento(inventario.medicamento(actual.clave()));
+            claveReceta.setPiezasIndicadas(usadas);
+            claveReceta.setPiezasEntregadas(usadas);
+            receta.getClaves().add(claveReceta);
+            PartidaEntrega partida = new PartidaEntrega();
+            partida.setEntrega(entrega);
+            partida.setClaveReceta(claveReceta);
+            partida.setLote(lote);
+            partida.setPiezas(usadas);
+            entrega.getPartidas().add(partida);
+            recetaRepository.save(receta);
+            entregaRepository.saveAndFlush(entrega);
+            // Igual que lo de la caja: regresa un momento al lote y se entrega al paciente (la bitácora cuadra).
+            inventario.mover(lote, MOVIMIENTO_CAJA, usadas, cajaId, usuario);
+            inventario.mover(lote, MovimientoFarmacia.ENTREGA, -usadas, partida.getId(), usuario);
+            entregaId = entrega.getId();
+        }
+        if (devueltas > 0) {
+            inventario.mover(lote, MOVIMIENTO_CAJA, devueltas, cajaId, usuario);
+        }
+        haero.update("""
+                UPDATE quirofano_vale_extra SET piezas_usadas = ?, piezas_devueltas = ?, paciente_expediente = ?, paciente_nombre = ?,
+                       justificacion = ?, entrega_id = ?, resuelto_en = SYSDATETIME(), resuelto_por = ?
+                WHERE id = ?
+                """, usadas, devueltas, expediente, nombre, justificacion, entregaId, usuario.getId(), id);
+        evento(cajaId, "EXTRA_JUSTIFICADO", actual.clave() + " lote " + actual.lote() + ": "
+                + (usadas > 0 ? usadas + " a " + nombre + " (exp. " + expediente + ")" : "")
+                + (usadas > 0 && devueltas > 0 ? " · " : "") + (devueltas > 0 ? devueltas + " regresaron al estante" : ""), usuario);
+        return extra(id);
+    }
+
+    /** Temporales pendientes de justificar (de cualquier caja) y los justificados en las últimas 24 h. */
+    @Transactional(readOnly = true)
+    public List<ExtraResponse> extras() {
+        return haero.query(SQL_EXTRA + """
+                WHERE e.resuelto_en IS NULL OR e.resuelto_en >= DATEADD(HOUR, -24, SYSDATETIME())
+                ORDER BY CASE WHEN e.resuelto_en IS NULL THEN 0 ELSE 1 END, e.agregado_en DESC
+                """, this::filaExtra);
+    }
+
+    private ExtraResponse extra(Long id) {
+        return haero.query(SQL_EXTRA + " WHERE e.id = ?", this::filaExtra, id).stream().findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No existe ese medicamento temporal"));
+    }
+
+    private static final String SQL_EXTRA = """
+            SELECT e.id, e.vale_id, c.codigo, v.sala, v.medico, CASE WHEN v.recibido_en IS NULL THEN 1 ELSE 0 END AS abierto,
+                   e.medicamento_clave, m.nombre_generico, l.numero_lote, l.caducidad, e.piezas, e.pedido_por, e.agregado_en,
+                   ua.nombre_completo, e.piezas_usadas, e.piezas_devueltas, e.paciente_expediente, e.paciente_nombre,
+                   e.justificacion, e.entrega_id, e.resuelto_en, ur.nombre_completo
+            FROM quirofano_vale_extra e
+            JOIN quirofano_vale v ON v.id = e.vale_id
+            JOIN quirofano_caja c ON c.id = v.caja_id
+            JOIN medicamento m ON m.clave = e.medicamento_clave
+            JOIN farmacia_lote l ON l.id = e.lote_id
+            JOIN usuario ua ON ua.id = e.agregado_por
+            LEFT JOIN usuario ur ON ur.id = e.resuelto_por
+            """;
+
+    private ExtraResponse filaExtra(java.sql.ResultSet rs, int n) throws java.sql.SQLException {
+        long entregaId = rs.getLong(20);
+        boolean sinEntrega = rs.wasNull();
+        Timestamp resuelto = rs.getTimestamp(21);
+        return new ExtraResponse(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getInt(6) == 1,
+                rs.getString(7), rs.getString(8), rs.getString(9), rs.getDate(10) == null ? null : rs.getDate(10).toLocalDate(),
+                rs.getInt(11), rs.getString(12), rs.getTimestamp(13).toLocalDateTime(), rs.getString(14),
+                rs.getInt(15), rs.getInt(16), resuelto == null, rs.getString(17), rs.getString(18), rs.getString(19),
+                sinEntrega ? null : Entrega.folio(entregaId), resuelto == null ? null : resuelto.toLocalDateTime(), rs.getString(22));
+    }
+
     // ---------- Entregar ----------
 
     @Transactional
@@ -1155,7 +1315,8 @@ public class ServicioCajasQuirofano {
                     "SELECT paciente_expediente FROM quirofano_vale_indicacion WHERE vale_id = ? ORDER BY paciente_expediente", String.class, id);
             vales.add(new ValeResponse(id, (String) fila.get("turno"), (String) fila.get("sala"), (String) fila.get("medico"),
                     fecha(fila.get("entregado_en")), (String) fila.get("entrego"), fecha(fila.get("recibido_en")),
-                    (String) fila.get("recibio"), (String) fila.get("justificacion"), indicaciones, usos, partidas));
+                    (String) fila.get("recibio"), (String) fila.get("justificacion"), indicaciones, usos, partidas,
+                    haero.query(SQL_EXTRA + " WHERE e.vale_id = ? ORDER BY e.id", this::filaExtra, id)));
         }
         return vales;
     }
