@@ -12,7 +12,16 @@ export interface Usuario {
   rol: Rol;
   activo: boolean;
   debeCambiarContrasena: boolean;
+  turno: Turno | null;
 }
+
+export type Turno = 'MATUTINO' | 'VESPERTINO' | 'DIURNO';
+
+export const TURNO_ETIQUETA: Record<Turno, string> = {
+  MATUTINO: 'Matutino',
+  VESPERTINO: 'Vespertino',
+  DIURNO: 'Diurno',
+};
 
 export interface CrearUsuarioRequest {
   nombreCompleto: string;
@@ -20,10 +29,13 @@ export interface CrearUsuarioRequest {
   correo: string;
   contrasenaTemporal: string;
   rol: Rol;
+  turno: Turno;
 }
 
 export interface EditarUsuarioRequest {
   nombreCompleto: string;
+  nombreUsuario: string;
+  turno: Turno;
   correo: string;
   rol: Rol;
 }

@@ -256,6 +256,8 @@ export interface PartidaBaja {
 
 export interface HojaBaja {
   folio: number;
+  // Como se imprime: 00012-M.
+  folioTexto: string;
   dia: string;
   fecha: string;
   paciente: string | null;

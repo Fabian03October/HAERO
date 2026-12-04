@@ -331,8 +331,10 @@ public class ServicioHojasCarrito {
                         hoja.setFecha(ahora);
                         hoja.setUsuario(usuario);
                         // Folio consecutivo de Hospitalización: uno por hoja de paciente y día.
-                        hoja.setFolioAnual(folios.siguiente("HOSPITALIZACION"));
+                        String turno = FoliosAnuales.turnoDe(usuario, ahora);
+                        hoja.setFolioAnual(folios.siguiente("HOSPITALIZACION", turno));
                         hoja.setFolioAnio(hoy.getYear());
+                        hoja.setFolioTurno(turno);
                         hojasBaja.save(hoja);
                     });
         }
@@ -502,7 +504,7 @@ public class ServicioHojasCarrito {
             parametros.add(ServicioCarrito.folio(dia, idIngreso));
         }
         List<Map<String, Object>> hojas = haero.queryForList("""
-                SELECT h.folio, h.folio_anual, h.dia, h.fecha, h.espacio, h.central, r.id AS receta, r.folio AS receta_folio, r.paciente_nombre,
+                SELECT h.folio, h.folio_anual, h.folio_turno, h.dia, h.fecha, h.espacio, h.central, r.id AS receta, r.folio AS receta_folio, r.paciente_nombre,
                        r.paciente_expediente, u.nombre_completo
                 FROM farmacia_hoja_baja h JOIN farmacia_receta r ON r.id = h.receta_id JOIN usuario u ON u.id = h.usuario_id
                 WHERE h.dia = ? AND h.central = ?""" + filtro + " ORDER BY h.folio", parametros.toArray());
@@ -561,17 +563,21 @@ public class ServicioHojasCarrito {
         String texto = buscar == null ? "" : buscar.trim();
         if (!texto.isEmpty()) {
             String entrega = texto.toUpperCase(Locale.ROOT).replaceFirst("^E-?0*", "");
+            // anual[1] solo puede ser M, V o D (lo valida leer), así que va directo en el SQL.
+            Object[] anual = FoliosAnuales.leer(texto);
             filtro.append(" AND (r.paciente_nombre LIKE ? OR r.paciente_expediente LIKE ? OR r.folio LIKE ?")
                     .append(entrega.matches("\\d{1,12}") ? " OR e.id = " + Long.parseLong(entrega) : "")
                     // También por el folio consecutivo del área (41376, 46015…).
-                    .append(texto.matches("\\d{1,9}") ? " OR e.folio_anual = " + Integer.parseInt(texto) + " OR h.folio_anual = " + Integer.parseInt(texto) : "")
+                    .append(anual == null ? "" : " OR (e.folio_anual = " + anual[0] + (anual[1] == null ? "" : " AND e.folio_turno = '" + anual[1] + "'")
+                            + ") OR (h.folio_anual = " + anual[0] + (anual[1] == null ? "" : " AND h.folio_turno = '" + anual[1] + "'") + ")")
                     .append(')');
             parametros.addAll(List.of("%" + texto + "%", texto + "%", "%" + texto + "%"));
         }
         List<SurtidoHistorial> lista = haero.query("""
                 SELECT TOP 500 e.id, e.fecha, r.folio, r.paciente_nombre, r.paciente_expediente, u.nombre_completo,
                        (SELECT COALESCE(SUM(p.piezas - p.piezas_devueltas), 0) FROM farmacia_entrega_partida p WHERE p.entrega_id = e.id),
-                       h.central, h.dia, COALESCE(e.folio_anual, h.folio_anual), e.cierre_carrito
+                       h.central, h.dia, COALESCE(e.folio_anual, h.folio_anual), e.cierre_carrito,
+                       CASE WHEN e.folio_anual IS NOT NULL THEN e.folio_turno ELSE h.folio_turno END
                 FROM farmacia_entrega e JOIN farmacia_receta r ON r.id = e.receta_id JOIN usuario u ON u.id = e.usuario_id
                 LEFT JOIN farmacia_hoja_baja h ON h.receta_id = r.id
                 WHERE e.fecha >= ? AND e.fecha < ?""" + filtro + " ORDER BY e.fecha DESC, e.id DESC", (rs, n) -> {
@@ -579,7 +585,7 @@ public class ServicioHojasCarrito {
             String areaReceta = areaDeReceta(receta);
             Integer ingreso = "HOSPITALIZACION".equals(areaReceta) ? Integer.valueOf(receta.substring(receta.lastIndexOf('-') + 1)) : null;
             int anual = rs.getInt(10);
-            String folioVisible = rs.wasNull() ? Entrega.folio(rs.getLong(1)) : String.valueOf(anual);
+            String folioVisible = rs.wasNull() ? Entrega.folio(rs.getLong(1)) : FoliosAnuales.texto(anual, rs.getString(12));
             return new SurtidoHistorial(rs.getLong(1), folioVisible, rs.getTimestamp(2).toLocalDateTime(), areaReceta, receta,
                     rs.getString(4), rs.getString(5), rs.getInt(7), rs.getString(6), rs.getString(8),
                     rs.getDate(9) == null ? null : rs.getDate(9).toLocalDate(), ingreso, List.of(rs.getLong(1)),
@@ -610,7 +616,7 @@ public class ServicioHojasCarrito {
         }
         long entregaId = entregaIds.get(0);
         List<Map<String, Object>> hojas = haero.queryForList("""
-                SELECT e.id AS folio, e.folio_anual, e.id AS entrega, CAST(e.fecha AS date) AS dia, e.fecha, CAST(NULL AS varchar(40)) AS espacio,
+                SELECT e.id AS folio, e.folio_anual, e.folio_turno, e.id AS entrega, CAST(e.fecha AS date) AS dia, e.fecha, CAST(NULL AS varchar(40)) AS espacio,
                        CAST(NULL AS varchar(20)) AS central, r.folio AS receta_folio, r.paciente_nombre, r.paciente_expediente, u.nombre_completo
                 FROM farmacia_entrega e JOIN farmacia_receta r ON r.id = e.receta_id JOIN usuario u ON u.id = e.usuario_id
                 WHERE e.id = ?""", entregaId);
@@ -710,16 +716,17 @@ public class ServicioHojasCarrito {
             // El folio consecutivo del área (si lo lleva) es el que se imprime y se escribe en Intelisis.
             Number anual = (Number) h.get("folio_anual");
             int folio = anual != null ? anual.intValue() : ((Number) h.get("folio")).intValue();
+            String folioTexto = anual != null ? FoliosAnuales.texto(folio, (String) h.get("folio_turno")) : prefijoFolio + String.format("%06d", folio);
             respuesta.add(new HojaBajaResponse(folio, diaHoja, ((Timestamp) h.get("fecha")).toLocalDateTime(), (String) h.get("paciente_nombre"),
                     (String) h.get("paciente_expediente"), (String) h.get("espacio"), (String) h.get("central"),
                     // Observaciones (lo que se escribe en Intelisis): folio, día y el paciente con su expediente.
-                    (anual != null ? String.valueOf(folio) : prefijoFolio + String.format("%06d", folio)) + " " + diaHoja.format(OBSERVACIONES)
+                    folioTexto + " " + diaHoja.format(OBSERVACIONES)
                             + (h.get("paciente_nombre") != null ? " · " + h.get("paciente_nombre")
                             + (h.get("paciente_expediente") != null ? " · Exp. " + h.get("paciente_expediente") : "") : ""), partidas, piezas,
                     precios.isEmpty() ? null : total, (String) h.get("nombre_completo"), !precios.isEmpty(),
                     // La receta del carrito es "HOSP-AAAAMMDD-ingreso".
                     h.get("receta_folio") instanceof String f && f.startsWith(ServicioCarrito.PREFIJO_FOLIO)
-                            ? Integer.valueOf(f.substring(f.lastIndexOf('-') + 1)) : null));
+                            ? Integer.valueOf(f.substring(f.lastIndexOf('-') + 1)) : null, folioTexto));
         }
         return respuesta;
     }

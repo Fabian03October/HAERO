@@ -13,4 +13,5 @@ public class UsuarioResponse {
     private String rol;
     private boolean activo;
     private boolean debeCambiarContrasena;
+    private String turno;
 }

@@ -23,7 +23,6 @@
           maxlength="10"
           type="text"
           [value]="nombreUsuarioInicial()"
-          [disabled]="modoEdicion"
           #nombreUsuario
         >
       </div>
@@ -48,12 +47,22 @@
         </select>
       </div>
 
+      <div class="field">
+        <label for="turno">Turno</label>
+        <select id="turno" [value]="turnoInicial()" #turno>
+          <option value="">Seleccione un turno</option>
+          <option value="MATUTINO">Matutino</option>
+          <option value="VESPERTINO">Vespertino</option>
+          <option value="DIURNO">Diurno</option>
+        </select>
+      </div>
+
       <div class="acciones">
         <button
           class="btn"
           type="button"
           [disabled]="guardando()"
-          (click)="guardar(nombreCompleto.value, nombreUsuario.value, correo.value, modoEdicion ? '' : contrasenaTemporal.value, rol.value)"
+          (click)="guardar(nombreCompleto.value, nombreUsuario.value, correo.value, modoEdicion ? '' : contrasenaTemporal.value, rol.value, turno.value)"
         >
           {{ guardando() ? 'Guardando...' : 'Guardar' }}
         </button>

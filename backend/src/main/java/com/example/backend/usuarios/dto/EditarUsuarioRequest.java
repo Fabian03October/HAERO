@@ -7,6 +7,9 @@ import lombok.Setter;
 @Setter
 public class EditarUsuarioRequest {
     private String nombreCompleto;
+    // null = no cambia (así siguen funcionando quienes no lo mandan).
+    private String nombreUsuario;
+    private String turno;
     private String correo;
     private String rol;
 }

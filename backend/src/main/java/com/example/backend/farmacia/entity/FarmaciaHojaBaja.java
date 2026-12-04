@@ -49,4 +49,8 @@ public class FarmaciaHojaBaja {
 
     @Column(name = "folio_anio")
     private Integer folioAnio;
+
+    // M, V o D: el folio es de la serie de ese turno.
+    @Column(name = "folio_turno", columnDefinition = "char(1)")
+    private String folioTurno;
 }

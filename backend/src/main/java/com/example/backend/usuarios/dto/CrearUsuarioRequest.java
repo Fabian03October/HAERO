@@ -11,4 +11,5 @@ public class CrearUsuarioRequest {
     private String correo;
     private String contrasenaTemporal;
     private String rol;
+    private String turno;
 }

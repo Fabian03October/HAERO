@@ -72,15 +72,15 @@ public class ServicioCambioFecha {
      * para el siguiente surtido del día. Hospitalización: el folio es el de la hoja del paciente.
      */
     private void quitarFolio(long entregaId, String folioReceta, boolean tambienHoja) {
-        haero.queryForList("SELECT folio_anual, folio_anio FROM farmacia_entrega WHERE id = ? AND folio_anual IS NOT NULL", entregaId).forEach(f -> {
-            folios.liberar(ServicioHojasCarrito.areaDeReceta(folioReceta), ((Number) f.get("folio_anio")).intValue(), ((Number) f.get("folio_anual")).intValue());
-            haero.update("UPDATE farmacia_entrega SET folio_anual = NULL, folio_anio = NULL WHERE id = ?", entregaId);
+        haero.queryForList("SELECT folio_anual, folio_anio, folio_turno FROM farmacia_entrega WHERE id = ? AND folio_anual IS NOT NULL", entregaId).forEach(f -> {
+            folios.liberar(ServicioHojasCarrito.areaDeReceta(folioReceta), (String) f.get("folio_turno"), ((Number) f.get("folio_anio")).intValue(), ((Number) f.get("folio_anual")).intValue());
+            haero.update("UPDATE farmacia_entrega SET folio_anual = NULL, folio_anio = NULL, folio_turno = NULL WHERE id = ?", entregaId);
         });
         if (!tambienHoja) return;
-        haero.queryForList("SELECT folio, folio_anual, folio_anio FROM farmacia_hoja_baja WHERE receta_id = (SELECT receta_id FROM farmacia_entrega WHERE id = ?) "
+        haero.queryForList("SELECT folio, folio_anual, folio_anio, folio_turno FROM farmacia_hoja_baja WHERE receta_id = (SELECT receta_id FROM farmacia_entrega WHERE id = ?) "
                 + "AND folio_anual IS NOT NULL", entregaId).forEach(h -> {
-            folios.liberar("HOSPITALIZACION", ((Number) h.get("folio_anio")).intValue(), ((Number) h.get("folio_anual")).intValue());
-            haero.update("UPDATE farmacia_hoja_baja SET folio_anual = NULL, folio_anio = NULL WHERE folio = ?", h.get("folio"));
+            folios.liberar("HOSPITALIZACION", (String) h.get("folio_turno"), ((Number) h.get("folio_anio")).intValue(), ((Number) h.get("folio_anual")).intValue());
+            haero.update("UPDATE farmacia_hoja_baja SET folio_anual = NULL, folio_anio = NULL, folio_turno = NULL WHERE folio = ?", h.get("folio"));
         });
     }
 

@@ -27,6 +27,10 @@ public class Usuario {
     @Column(name = "contrasena_hash", nullable = false, length = 100)
     private String contrasenaHash;
 
+    // MATUTINO, VESPERTINO o DIURNO; null en los usuarios anteriores hasta que se les asigne.
+    @Column(length = 15)
+    private String turno;
+
     @ManyToOne
     @JoinColumn(name = "rol_id", nullable = false)
     private Rol rol;

@@ -1,7 +1,7 @@
 import { Component, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Rol } from '../../auth/session';
-import { UsuariosApi } from '../usuarios-api';
+import { Turno, UsuariosApi } from '../usuarios-api';
 import { Notificaciones } from '../../shared/notificaciones/notificaciones';
 import { CampoContrasena } from '../../shared/campo-contrasena/campo-contrasena';
 
@@ -28,6 +28,7 @@ export class FormularioUsuario {
   readonly nombreUsuarioInicial = signal('');
   readonly correoInicial = signal('');
   readonly rolInicial = signal('');
+  readonly turnoInicial = signal('');
 
   constructor() {
     if (this.modoEdicion && this.idParam) {
@@ -37,6 +38,7 @@ export class FormularioUsuario {
           this.nombreUsuarioInicial.set(usuario.nombreUsuario);
           this.correoInicial.set(usuario.correo);
           this.rolInicial.set(usuario.rol);
+          this.turnoInicial.set(usuario.turno ?? '');
           this.cargando.set(false);
         },
         error: () => {
@@ -47,9 +49,13 @@ export class FormularioUsuario {
     }
   }
 
-  guardar(nombreCompleto: string, nombreUsuario: string, correo: string, contrasenaTemporal: string, rol: string): void {
+  guardar(nombreCompleto: string, nombreUsuario: string, correo: string, contrasenaTemporal: string, rol: string, turno: string): void {
     if (!rol) {
       this.error.set('Selecciona un rol.');
+      return;
+    }
+    if (!turno) {
+      this.error.set('Selecciona un turno.');
       return;
     }
 
@@ -58,17 +64,17 @@ export class FormularioUsuario {
 
     const peticion =
       this.modoEdicion && this.idParam
-        ? this.usuariosApi.editar(Number(this.idParam), { nombreCompleto, correo, rol: rol as Rol })
-        : this.usuariosApi.crear({ nombreCompleto, nombreUsuario, correo, contrasenaTemporal, rol: rol as Rol });
+        ? this.usuariosApi.editar(Number(this.idParam), { nombreCompleto, nombreUsuario, correo, rol: rol as Rol, turno: turno as Turno })
+        : this.usuariosApi.crear({ nombreCompleto, nombreUsuario, correo, contrasenaTemporal, rol: rol as Rol, turno: turno as Turno });
 
     peticion.subscribe({
       next: () => {
         if (this.modoEdicion) {
-          const cambioRol = rol !== this.rolInicial();
+          const cambioRol = rol !== this.rolInicial() || nombreUsuario !== this.nombreUsuarioInicial();
           this.notificaciones.exito(
             'Usuario actualizado',
             cambioRol
-              ? `Se guardaron los cambios de ${nombreCompleto}. Si tenía la sesión abierta, se le cerrará para que entre con el rol nuevo.`
+              ? `Se guardaron los cambios de ${nombreCompleto}. Si tenía la sesión abierta, se le cerrará para que vuelva a entrar con sus datos nuevos.`
               : `Se guardaron los cambios de ${nombreCompleto}.`,
           );
         }

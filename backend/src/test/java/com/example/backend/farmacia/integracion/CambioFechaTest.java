@@ -28,7 +28,7 @@ class CambioFechaTest {
         Long usuarioId = haero.queryForObject("SELECT TOP 1 id FROM usuario ORDER BY id", Long.class);
         haero.update("INSERT INTO farmacia_receta (folio, paciente_nombre, estado, fecha, usuario_id) VALUES ('PRUEBA-FECHA', 'PACIENTE PRUEBA', 'SURTIDA', SYSDATETIME(), ?)", usuarioId);
         Long receta = haero.queryForObject("SELECT id FROM farmacia_receta WHERE folio = 'PRUEBA-FECHA'", Long.class);
-        haero.update("INSERT INTO farmacia_entrega (receta_id, fecha, usuario_id, folio_anual, folio_anio) VALUES (?, '2026-12-03T10:15:00', ?, 999999, YEAR(GETDATE()))", receta, usuarioId);
+        haero.update("INSERT INTO farmacia_entrega (receta_id, fecha, usuario_id, folio_anual, folio_anio, folio_turno) VALUES (?, DATEADD(MINUTE, 615, CAST(CAST(GETDATE() AS DATE) AS DATETIME2)), ?, 999999, YEAR(GETDATE()), 'M')", receta, usuarioId);
         Long entrega = haero.queryForObject("SELECT MAX(id) FROM farmacia_entrega WHERE receta_id = ?", Long.class, receta);
         LocalDate ayer = LocalDate.now().minusDays(1);
 

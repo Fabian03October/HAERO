@@ -87,9 +87,10 @@ public class ServicioDevoluciones {
         if (folio.matches()) {
             entregaRepository.findById(Long.parseLong(folio.group(1))).ifPresent(e -> encontradas.put(e.getId(), e));
         }
-        if (busqueda.matches("\\d{1,9}")) {
-            // El folio consecutivo del área en el año (41376, 46015…).
-            entregaRepository.conFolioAnual(java.time.LocalDate.now().getYear(), Integer.parseInt(busqueda)).forEach(e -> encontradas.put(e.getId(), e));
+        Object[] anual = FoliosAnuales.leer(busqueda);
+        if (anual != null) {
+            // El folio consecutivo del área y turno en el año (12 o 00012-M; sin turno, el de todos los turnos).
+            entregaRepository.conFolioAnual(java.time.LocalDate.now().getYear(), (int) anual[0], (String) anual[1]).forEach(e -> encontradas.put(e.getId(), e));
         }
         recetaRepository.findByFolioIgnoreCase(busqueda)
                 .ifPresent(r -> entregaRepository.findByRecetaIdOrderByFechaAsc(r.getId()).forEach(e -> encontradas.put(e.getId(), e)));
@@ -207,16 +208,18 @@ public class ServicioDevoluciones {
      */
     private void liberarFolioSiSeCancelo(Entrega entrega) {
         if (entrega.getFolioAnual() != null && neto(List.of(entrega)) == 0) {
-            folios.liberar(ServicioHojasCarrito.areaDeReceta(entrega.getReceta().getFolio()), entrega.getFolioAnio(), entrega.getFolioAnual());
+            folios.liberar(ServicioHojasCarrito.areaDeReceta(entrega.getReceta().getFolio()), entrega.getFolioTurno(), entrega.getFolioAnio(), entrega.getFolioAnual());
             entrega.setFolioAnual(null);
             entrega.setFolioAnio(null);
+            entrega.setFolioTurno(null);
         }
         Long receta = entrega.getReceta().getId();
         hojasBaja.findByRecetaId(receta).filter(h -> h.getFolioAnual() != null).ifPresent(hoja -> {
             if (neto(entregaRepository.findByRecetaIdOrderByFechaAsc(receta)) == 0) {
-                folios.liberar("HOSPITALIZACION", hoja.getFolioAnio(), hoja.getFolioAnual());
+                folios.liberar("HOSPITALIZACION", hoja.getFolioTurno(), hoja.getFolioAnio(), hoja.getFolioAnual());
                 hoja.setFolioAnual(null);
                 hoja.setFolioAnio(null);
+                hoja.setFolioTurno(null);
             }
         });
     }

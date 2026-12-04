@@ -32,4 +32,6 @@ public class HojaBajaResponse {
     private boolean preciosDeIntelisis;
     // Para reimprimir la de un paciente; null en la baja por volumen (no es de un paciente).
     private Integer idIngreso;
+    // El folio como se imprime: 00012-M (área y turno) o el de SICOMED si no lleva consecutivo.
+    private String folioTexto;
 }

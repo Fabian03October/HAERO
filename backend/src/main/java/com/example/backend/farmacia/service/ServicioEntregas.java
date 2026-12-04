@@ -273,8 +273,10 @@ public class ServicioEntregas {
             // Solo lo despachado del día lleva folio automático; lo de días anteriores lo asigna Farmacia después.
             boolean delDia = request.getFecha() == null || request.getFecha().equals(LocalDate.now());
             if (delDia && ("VENTANILLA".equals(area) || "QUIMIOTERAPIA".equals(area))) {
-                entrega.setFolioAnual(folios.siguiente(area));
+                String turno = FoliosAnuales.turnoDe(usuario, java.time.LocalDateTime.now());
+                entrega.setFolioAnual(folios.siguiente(area, turno));
                 entrega.setFolioAnio(LocalDate.now().getYear());
+                entrega.setFolioTurno(turno);
             }
             entregaRepository.save(entrega);
             for (PartidaEntrega partida : entrega.getPartidas()) {

@@ -2,7 +2,8 @@
 // apellido paterno, apellido materno, nombre, fecha de nacimiento, diagnóstico y folio.
 export interface RenglonCenso {
   area: string;
-  folio: number;
+  // 00012-M: número de la serie del área y turno (M mañana, V tarde, D diurno).
+  folio: string;
   fecha: string;
   expediente: string | null;
   apellidoPaterno: string | null;
@@ -10,6 +11,12 @@ export interface RenglonCenso {
   nombre: string | null;
   nacimiento: string | null;
   diagnostico: string | null;
+}
+
+/** Mañana, tarde y diurno, y en cada turno por número. */
+export function ordenFolio(a: RenglonCenso, b: RenglonCenso): number {
+  const turno = (f: string) => 'MVD'.indexOf(f.slice(-1));
+  return turno(a.folio) - turno(b.folio) || parseInt(a.folio, 10) - parseInt(b.folio, 10);
 }
 
 const NOMBRE_AREA: Record<string, string> = { VENTANILLA: 'VENTANILLA', HOSPITALIZACION: 'HOSPITALIZACIÓN', QUIMIOTERAPIA: 'QUIMIOTERAPIA' };
@@ -54,7 +61,7 @@ export async function armarCenso(renglones: RenglonCenso[], desde: string, hasta
       c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
       c.border = bordes;
     });
-    for (const r of [...lista].sort((a, b) => a.folio - b.folio)) {
+    for (const r of [...lista].sort(ordenFolio)) {
       const fila = hoja.addRow([r.apellidoPaterno ?? '', r.apellidoMaterno ?? '', r.nombre ?? '', dma(r.nacimiento), r.diagnostico ?? '', r.folio]);
       fila.eachCell({ includeEmpty: true }, (c, col) => {
         c.alignment = { vertical: 'middle', wrapText: true, horizontal: col === 4 || col === 6 ? 'center' : 'left' };
@@ -80,8 +87,8 @@ export async function armarCensoPdf(renglones: RenglonCenso[], desde: string, ha
     const titulo = `CENSO ${NOMBRE_AREA[area] ?? area} · ${periodo}`;
     autoTable(doc, {
       head: [['APELLIDO PATERNO', 'APELLIDO MATERNO', 'NOMBRE', 'FECHA DE NACIMIENTO', 'DIAGNÓSTICO', 'FOLIO']],
-      body: [...lista].sort((a, b) => a.folio - b.folio)
-        .map((r) => [r.apellidoPaterno ?? '', r.apellidoMaterno ?? '', r.nombre ?? '', dma(r.nacimiento), r.diagnostico ?? '', String(r.folio)]),
+      body: [...lista].sort(ordenFolio)
+        .map((r) => [r.apellidoPaterno ?? '', r.apellidoMaterno ?? '', r.nombre ?? '', dma(r.nacimiento), r.diagnostico ?? '', r.folio]),
       startY: 26,
       margin: { top: 26, left: 10, right: 10, bottom: 14 },
       theme: 'grid',

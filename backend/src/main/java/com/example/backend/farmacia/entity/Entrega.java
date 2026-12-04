@@ -43,6 +43,10 @@ public class Entrega {
     @Column(name = "folio_anio")
     private Integer folioAnio;
 
+    // M, V o D: el folio es de la serie de ese turno.
+    @Column(name = "folio_turno", columnDefinition = "char(1)")
+    private String folioTurno;
+
     // Hospitalización: el cierre de carrito en que entró (para imprimir al finalizar solo lo de ese carrito).
     @Column(name = "cierre_carrito")
     private java.time.LocalDateTime cierreCarrito;
@@ -55,9 +59,9 @@ public class Entrega {
     @OrderBy("id")
     private List<PartidaEntrega> partidas = new ArrayList<>();
 
-    /** Folio que ve el despachador: el consecutivo del área (41376) o, si no lleva, E-000123. */
+    /** Folio que ve el despachador: el consecutivo del área y turno (00012-M) o, si no lleva, E-000123. */
     public String folio() {
-        return folioAnual != null ? String.valueOf(folioAnual) : folio(id);
+        return folioAnual != null ? com.example.backend.farmacia.service.FoliosAnuales.texto(folioAnual, folioTurno) : folio(id);
     }
 
     public static String folio(Long id) {

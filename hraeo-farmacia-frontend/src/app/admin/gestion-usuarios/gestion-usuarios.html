@@ -26,6 +26,7 @@
                   <th>Usuario</th>
                   <th>Correo</th>
                   <th>Rol</th>
+                  <th>Turno</th>
                   <th>Estado</th>
                   <th>Acciones</th>
                 </tr>
@@ -37,6 +38,7 @@
                     <td>{{ u.nombreUsuario }}</td>
                     <td>{{ u.correo }}</td>
                     <td>{{ rolEtiqueta[u.rol] }}</td>
+                    <td>{{ u.turno ? turnoEtiqueta[u.turno] : '—' }}</td>
                     <td>
                       @if (u.activo) {
                         <span class="badge active">Activo</span>
@@ -65,7 +67,7 @@
                   </tr>
                 } @empty {
                   <tr>
-                    <td colspan="6">No hay usuarios que coincidan con la búsqueda.</td>
+                    <td colspan="7">No hay usuarios que coincidan con la búsqueda.</td>
                   </tr>
                 }
               </tbody>

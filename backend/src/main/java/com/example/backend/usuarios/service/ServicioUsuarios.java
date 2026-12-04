@@ -29,6 +29,7 @@ import java.util.regex.Pattern;
 public class ServicioUsuarios {
 
     private static final Pattern CORREO_VALIDO = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
+    private static final java.util.Set<String> TURNOS = java.util.Set.of("MATUTINO", "VESPERTINO", "DIURNO");
     private static final int LONGITUD_MINIMA_CONTRASENA = 8;
     private static final int LONGITUD_MAXIMA_CONTRASENA = 10;
     // Solo al crear: hay usuarios anteriores más largos (p. ej. "supervision") que deben poder entrar.
@@ -77,6 +78,8 @@ public class ServicioUsuarios {
         validarCorreo(request.getCorreo());
         validarContrasena(request.getContrasenaTemporal());
 
+        validarTurno(request.getTurno());
+
         Rol rol = buscarRol(request.getRol());
         if (esAdmin(rol)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No se pueden crear más administradores; solo puede existir uno");
@@ -88,6 +91,7 @@ public class ServicioUsuarios {
         usuario.setCorreo(request.getCorreo());
         usuario.setContrasenaHash(passwordEncoder.encode(request.getContrasenaTemporal()));
         usuario.setRol(rol);
+        usuario.setTurno(request.getTurno());
         usuario.setActivo(true);
         usuario.setDebeCambiarContrasena(true);
 
@@ -112,6 +116,20 @@ public class ServicioUsuarios {
         }
 
         validarCorreo(request.getCorreo());
+        validarTurno(request.getTurno());
+
+        String nombreUsuario = request.getNombreUsuario() == null ? usuario.getNombreUsuario() : request.getNombreUsuario().trim();
+        boolean cambiaNombreUsuario = !nombreUsuario.equals(usuario.getNombreUsuario());
+        if (cambiaNombreUsuario) {
+            if (nombreUsuario.isEmpty() || nombreUsuario.length() > LONGITUD_MAXIMA_USUARIO) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "El nombre de usuario es obligatorio y puede tener hasta " + LONGITUD_MAXIMA_USUARIO + " caracteres");
+            }
+            if (usuarioRepository.existsByNombreUsuario(nombreUsuario)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "El nombre de usuario ya existe");
+            }
+        }
+        String turno = request.getTurno() == null ? usuario.getTurno() : request.getTurno();
 
         Rol rol = buscarRol(request.getRol());
         if (esAdmin(rol)) {
@@ -125,7 +143,17 @@ public class ServicioUsuarios {
         if (!java.util.Objects.equals(usuario.getCorreo(), request.getCorreo())) {
             cambios.add("Correo: " + usuario.getCorreo() + " → " + request.getCorreo());
         }
+        if (cambiaNombreUsuario) {
+            cambios.add("Usuario: " + usuario.getNombreUsuario() + " → " + nombreUsuario);
+        }
+        if (!java.util.Objects.equals(usuario.getTurno(), turno)) {
+            cambios.add("Turno: " + usuario.getTurno() + " → " + turno);
+        }
         boolean cambiaRol = !rol.getNombre().equals(usuario.getRol().getNombre());
+        if (cambiaRol || cambiaNombreUsuario) {
+            // Su sesión lleva el nombre de usuario viejo: tiene que volver a entrar.
+            usuario.setTokenValidoDesde(LocalDateTime.now());
+        }
         if (cambiaRol) {
             cambios.add("Rol: " + usuario.getRol().getNombre() + " → " + rol.getNombre());
             // HU07 CA3: con otro rol tiene que volver a entrar, para que su pantalla y su
@@ -135,6 +163,8 @@ public class ServicioUsuarios {
 
         usuario.setNombreCompleto(request.getNombreCompleto());
         usuario.setCorreo(request.getCorreo());
+        usuario.setNombreUsuario(nombreUsuario);
+        usuario.setTurno(turno);
         usuario.setRol(rol);
 
         Usuario guardado = usuarioRepository.save(usuario);
@@ -259,6 +289,12 @@ public class ServicioUsuarios {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Rol inválido: " + nombreRol));
     }
 
+    private void validarTurno(String turno) {
+        if (turno != null && !TURNOS.contains(turno)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Turno inválido: " + turno);
+        }
+    }
+
     private void validarCorreo(String correo) {
         if (correo == null || !CORREO_VALIDO.matcher(correo).matches()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El correo no tiene un formato válido");
@@ -285,7 +321,8 @@ public class ServicioUsuarios {
                 usuario.getCorreo(),
                 usuario.getRol().getNombre(),
                 usuario.isActivo(),
-                usuario.isDebeCambiarContrasena()
+                usuario.isDebeCambiarContrasena(),
+                usuario.getTurno()
         );
     }
 }

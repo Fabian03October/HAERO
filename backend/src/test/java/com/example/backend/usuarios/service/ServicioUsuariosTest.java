@@ -203,6 +203,39 @@ class ServicioUsuariosTest {
     }
 
     @Test
+    void editarUsuario_cambiaNombreDeUsuarioYTurno_cierraSuSesion() {
+        EditarUsuarioRequest request = new EditarUsuarioRequest();
+        request.setNombreCompleto(usuarioExistente.getNombreCompleto());
+        request.setNombreUsuario("jperez2");
+        request.setCorreo("jperez.nuevo@hraeo.test");
+        request.setRol("FARMACIA");
+        request.setTurno("VESPERTINO");
+        java.time.LocalDateTime antes = usuarioExistente.getTokenValidoDesde();
+
+        when(usuarioRepository.findById(5L)).thenReturn(Optional.of(usuarioExistente));
+        when(usuarioRepository.existsByNombreUsuario("jperez2")).thenReturn(false);
+        when(rolRepository.findByNombre("FARMACIA")).thenReturn(Optional.of(usuarioExistente.getRol()));
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UsuarioResponse respuesta = servicioUsuarios.editarUsuario(5L, request, "admin");
+
+        assertThat(respuesta.getNombreUsuario()).isEqualTo("jperez2");
+        assertThat(respuesta.getTurno()).isEqualTo("VESPERTINO");
+        assertThat(usuarioExistente.getTokenValidoDesde()).isAfterOrEqualTo(antes);
+    }
+
+    @Test
+    void editarUsuario_conTurnoInvalido_lanza400() {
+        EditarUsuarioRequest request = new EditarUsuarioRequest();
+        request.setCorreo("jperez.nuevo@hraeo.test");
+        request.setTurno("NOCHE");
+        when(usuarioRepository.findById(5L)).thenReturn(Optional.of(usuarioExistente));
+
+        assertThatThrownBy(() -> servicioUsuarios.editarUsuario(5L, request, "admin"))
+                .isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
     void editarUsuario_aSiMismo_lanza400() {
         when(usuarioRepository.findById(5L)).thenReturn(Optional.of(usuarioExistente));
 

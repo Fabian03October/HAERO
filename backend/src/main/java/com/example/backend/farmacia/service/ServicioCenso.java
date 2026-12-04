@@ -28,7 +28,7 @@ public class ServicioCenso {
 
     private static final Logger log = LoggerFactory.getLogger(ServicioCenso.class);
 
-    public record RenglonCenso(String area, int folio, LocalDateTime fecha, String expediente, String apellidoPaterno,
+    public record RenglonCenso(String area, String folio, LocalDateTime fecha, String expediente, String apellidoPaterno,
                                String apellidoMaterno, String nombre, LocalDate nacimiento, String diagnostico) {
     }
 
@@ -40,7 +40,7 @@ public class ServicioCenso {
         this.conexion = conexion;
     }
 
-    private record Base(String area, int folio, LocalDateTime fecha, String receta, String paciente, String expediente, String diagnostico) {
+    private record Base(String area, int folio, String turno, LocalDateTime fecha, String receta, String paciente, String expediente, String diagnostico) {
     }
 
     public List<RenglonCenso> censo(LocalDate desde, LocalDate hasta, String area) {
@@ -49,26 +49,28 @@ public class ServicioCenso {
         List<Base> base = new ArrayList<>();
         // Ventanilla y Quimio: la entrega con folio; el diagnóstico de Quimio, de su solicitud.
         haero.query("""
-                SELECT e.folio_anual, e.fecha, r.folio, r.paciente_nombre, r.paciente_expediente, s.diagnostico
+                SELECT e.folio_anual, e.fecha, r.folio, r.paciente_nombre, r.paciente_expediente, s.diagnostico, e.folio_turno
                 FROM farmacia_entrega e JOIN farmacia_receta r ON r.id = e.receta_id
                 LEFT JOIN quimio_preparacion p ON p.entrega_id = e.id
                 LEFT JOIN quimio_solicitud s ON CAST(s.folio AS VARCHAR(30)) = p.folio_solicitud
                 WHERE e.folio_anual IS NOT NULL AND e.fecha >= ? AND e.fecha < ?
                 """, rs -> {
-            base.add(new Base(ServicioHojasCarrito.areaDeReceta(rs.getString(3)), rs.getInt(1), rs.getTimestamp(2).toLocalDateTime(),
+            base.add(new Base(ServicioHojasCarrito.areaDeReceta(rs.getString(3)), rs.getInt(1), rs.getString(7), rs.getTimestamp(2).toLocalDateTime(),
                     rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6)));
         }, de, a);
         // Hospitalización: la hoja del paciente y día con folio.
         haero.query("""
-                SELECT h.folio_anual, h.fecha, r.folio, r.paciente_nombre, r.paciente_expediente
+                SELECT h.folio_anual, h.fecha, r.folio, r.paciente_nombre, r.paciente_expediente, h.folio_turno
                 FROM farmacia_hoja_baja h JOIN farmacia_receta r ON r.id = h.receta_id
                 WHERE h.folio_anual IS NOT NULL AND h.dia >= ? AND h.dia < ?
                 """, rs -> {
-            base.add(new Base("HOSPITALIZACION", rs.getInt(1), rs.getTimestamp(2).toLocalDateTime(), rs.getString(3), rs.getString(4),
+            base.add(new Base("HOSPITALIZACION", rs.getInt(1), rs.getString(6), rs.getTimestamp(2).toLocalDateTime(), rs.getString(3), rs.getString(4),
                     rs.getString(5), null));
         }, java.sql.Date.valueOf(desde), java.sql.Date.valueOf(hasta.plusDays(1)));
         List<Base> elegidos = base.stream().filter(b -> area == null || area.isBlank() || b.area().equals(area))
-                .sorted(Comparator.comparing(Base::area).thenComparingInt(Base::folio)).toList();
+                // Por área, luego turno (mañana, tarde, diurno) y número.
+                .sorted(Comparator.comparing(Base::area).thenComparingInt(b -> "MVD".indexOf(b.turno() == null ? "M" : b.turno()))
+                        .thenComparingInt(Base::folio)).toList();
 
         // Un mismo número puede ser ClaveECE de uno y Cliente de otro: se guardan todos y se elige por el nombre.
         Map<String, List<Object[]>> pacientes = new HashMap<>();
@@ -116,7 +118,7 @@ public class ServicioCenso {
                 case "HOSPITALIZACION" -> dxIngreso.get(Integer.valueOf(b.receta().substring(b.receta().lastIndexOf('-') + 1)));
                 default -> b.diagnostico();
             };
-            censo.add(new RenglonCenso(b.area(), b.folio(), b.fecha(), b.expediente(), partes[0], partes[1], partes[2],
+            censo.add(new RenglonCenso(b.area(), FoliosAnuales.texto(b.folio(), b.turno()), b.fecha(), b.expediente(), partes[0], partes[1], partes[2],
                     p == null ? null : (LocalDate) p[3], dx));
         }
         return censo;
