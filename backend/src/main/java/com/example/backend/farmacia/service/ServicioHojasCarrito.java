@@ -367,8 +367,12 @@ public class ServicioHojasCarrito {
      * shortcut: si la baja por volumen de ese día ya se capturó en Intelisis, se captura aparte solo lo de esta hoja.
      */
     @Transactional
-    public SurtidoDiaAnterior surtirDiaAnterior(int idIngreso, LocalDate dia, String clave, Integer piezas, String lote, String nombreUsuario) {
-        return registrarDiaAnterior(idIngreso, dia, clave, piezas, lote, nombreUsuario, LocalDateTime.now());
+    public SurtidoDiaAnterior surtirDiaAnterior(int idIngreso, LocalDate dia, String clave, Integer piezas, String lote, LocalDateTime cierre,
+                                                String nombreUsuario) {
+        // Carrito con fecha de otro día: todo lo surtido en esa sesión comparte el cierre (una hoja por paciente, no una por medicamento).
+        LocalDateTime ahora = LocalDateTime.now();
+        boolean mismaSesion = cierre != null && cierre.toLocalDate().equals(ahora.toLocalDate()) && !cierre.isAfter(ahora);
+        return registrarDiaAnterior(idIngreso, dia, clave, piezas, lote, nombreUsuario, mismaSesion ? cierre : ahora);
     }
 
     // ahora: el mismo para todos los lotes de un despacho, así salen juntos en su hoja.
@@ -406,10 +410,22 @@ public class ServicioHojasCarrito {
 
     /**
      * Lo que ya se metió hoy al carrito (todavía sin finalizar) se surtió otro día: sale del carrito de hoy y se registra en
-     * ese día, con los mismos lotes, su hoja y la baja por volumen de ese día. Todo o nada.
+     * ese día, con los mismos lotes, su hoja y la baja por volumen de ese día. Varias claves (toda la cama) van en una sola hoja. Todo o nada.
      */
     @Transactional
-    public SurtidoDiaAnterior pasarADiaAnterior(int idIngreso, String clave, LocalDate dia, String nombreUsuario) {
+    public SurtidoDiaAnterior pasarADiaAnterior(int idIngreso, List<String> claves, LocalDate dia, String nombreUsuario) {
+        if (claves == null || claves.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Elige qué medicamentos cambian de fecha");
+        }
+        LocalDateTime ahora = LocalDateTime.now();
+        SurtidoDiaAnterior ultimo = null;
+        for (String clave : claves) {
+            ultimo = pasarClave(idIngreso, clave, dia, nombreUsuario, ahora);
+        }
+        return ultimo;
+    }
+
+    private SurtidoDiaAnterior pasarClave(int idIngreso, String clave, LocalDate dia, String nombreUsuario, LocalDateTime ahora) {
         Map<String, Integer> porLote = new java.util.LinkedHashMap<>();
         haero.query("""
                 SELECT fl.numero_lote, SUM(p.piezas - p.piezas_devueltas)
@@ -428,7 +444,6 @@ public class ServicioHojasCarrito {
         quitar.setClave(clave);
         quitar.setMotivo("Se surtió el " + (dia == null ? "" : dia.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))) + ": pasa a ese día");
         carrito.quitar(quitar, nombreUsuario);
-        LocalDateTime ahora = LocalDateTime.now();
         SurtidoDiaAnterior ultimo = null;
         for (var lote : porLote.entrySet()) {
             ultimo = registrarDiaAnterior(idIngreso, dia, clave, lote.getValue(), lote.getKey(), nombreUsuario, ahora);

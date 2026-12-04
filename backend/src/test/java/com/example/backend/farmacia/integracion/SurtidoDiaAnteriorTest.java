@@ -47,7 +47,7 @@ class SurtidoDiaAnteriorTest {
         LocalDate dia = hoy.minusDays(2);
         Assumptions.assumeTrue(dia.getYear() == hoy.getYear(), "Cerca del 1 de enero la prueba no aplica");
 
-        var surtido = hojas.surtirDiaAnterior(ingreso, dia, clave, 2, null, usuario);
+        var surtido = hojas.surtirDiaAnterior(ingreso, dia, clave, 2, null, null, usuario);
 
         String folio = "HOSP-" + dia.format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE) + "-" + ingreso;
         Map<String, Object> entrega = haero.queryForMap("""
@@ -57,10 +57,13 @@ class SurtidoDiaAnteriorTest {
         assertThat(entrega.get("folio_anual")).isNull();
         assertThat(((Number) entrega.get("baja_volumen_folio")).intValue()).isEqualTo(surtido.bajaVolumen());
         assertThat(hojas.hojasBaja(surtido.central(), dia, ingreso, surtido.cierre())).hasSize(1);
+        // Otro medicamento en la misma sesión del carrito con esa fecha: misma hoja (mismo cierre), no una nueva.
+        var otro = hojas.surtirDiaAnterior(ingreso, dia, clave, 1, null, surtido.cierre(), usuario);
+        assertThat(otro.cierre()).isEqualTo(surtido.cierre());
 
-        assertThatThrownBy(() -> hojas.surtirDiaAnterior(ingreso, hoy.minusDays(5), clave, 1, null, usuario))
+        assertThatThrownBy(() -> hojas.surtirDiaAnterior(ingreso, hoy.minusDays(5), clave, 1, null, null, usuario))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("no tenía indicado");
-        assertThatThrownBy(() -> hojas.surtirDiaAnterior(ingreso, hoy, clave, 1, null, usuario))
+        assertThatThrownBy(() -> hojas.surtirDiaAnterior(ingreso, hoy, clave, 1, null, null, usuario))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("día anterior");
     }
 
@@ -87,7 +90,7 @@ class SurtidoDiaAnteriorTest {
         carrito.surtir(pedido, usuario);
         int antes = haero.queryForObject("SELECT COALESCE(SUM(piezas), 0) FROM farmacia_lote WHERE medicamento_clave = ?", Integer.class, clave);
 
-        var surtido = hojas.pasarADiaAnterior(ingreso, clave, dia, usuario);
+        var surtido = hojas.pasarADiaAnterior(ingreso, List.of(clave), dia, usuario);
         em.flush();
 
         assertThat(haero.queryForObject("""

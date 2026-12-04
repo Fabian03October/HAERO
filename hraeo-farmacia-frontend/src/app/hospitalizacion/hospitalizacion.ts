@@ -558,23 +558,45 @@ export class Hospitalizacion {
     abrirHojaBaja({ id: 0, central: r.central, diaHoja: r.dia, ingreso: r.ingreso, cierre: r.cierre }, pestana);
   }
 
-  // Fecha del surtido al meter al carrito: de inicio hoy; un día anterior se guarda en ese día (no en el carrito de hoy).
+  // Fecha del carrito (paso 2): de inicio hoy. Con un día anterior, TODO lo que se surta se guarda en ese día (no en el
+  // carrito de hoy) hasta que se regrese a hoy; lo de esa sesión comparte cierre: una hoja por paciente, no una por medicamento.
   readonly hoyCarrito = this.hoyIsoLocal();
   readonly eneroCarrito = `${this.hoyCarrito.slice(0, 4)}-01-01`;
   readonly fechaSurtido = signal(this.hoyCarrito);
-  // "Cambiar fecha" de lo ya metido al carrito abierto: cama, clave y el día en que de verdad se surtió.
+  readonly sesionDiaAnterior = signal<{ dia: string; cierre: string; central: string; ingresos: number[]; surtidos: number } | null>(null);
+  // "Cambiar fecha" de lo ya metido al carrito abierto: cama, clave ('*' = todo lo de la cama) y el día en que de verdad se surtió.
   readonly fechaLinea = signal<{ idIngreso: number; clave: string; dia: string } | null>(null);
 
-  pasarLineaADia(cama: CamaCarrito, l: LineaCarrito): void {
+  tieneSurtido(cama: CamaCarrito): boolean {
+    return cama.lineas.some((l) => l.clave && l.entregadas > 0);
+  }
+
+  cambiarFechaCarrito(dia: string): void {
+    this.fechaSurtido.set(dia && dia <= this.hoyCarrito ? dia : this.hoyCarrito);
+    // Otra fecha, otra sesión (lo ya guardado se reimprime desde Hojas de baja).
+    this.sesionDiaAnterior.set(null);
+  }
+
+  imprimirSesionDiaAnterior(): void {
+    const s = this.sesionDiaAnterior();
+    if (!s) return;
+    this.abrirBajas({ dia: s.dia, ingresos: s.ingresos, cierre: s.cierre });
+  }
+
+  /** Lo de la cama que está en el carrito abierto (una clave o todas) pasa al día en que de verdad se surtió. */
+  pasarADia(cama: CamaCarrito): void {
     const f = this.fechaLinea();
-    if (!f?.dia || !l.clave || f.dia >= this.hoyCarrito || this.surtiendo()) return;
+    if (!f?.dia || f.dia >= this.hoyCarrito || this.surtiendo()) return;
+    const lineas = cama.lineas.filter((l) => l.clave && l.entregadas > 0 && (f.clave === '*' || l.clave === f.clave));
+    if (!lineas.length) return;
     const pestana = pestanaParaImprimir();
     this.surtiendo.set(true);
-    this.api.pasarADiaAnterior(cama.idIngreso, l.clave, f.dia).subscribe({
+    this.api.pasarADiaAnterior(cama.idIngreso, lineas.map((l) => l.clave!), f.dia).subscribe({
       next: (r) => {
         this.surtiendo.set(false);
         this.fechaLinea.set(null);
-        this.listoDiaAnterior(r, `${l.entregadas} pzs de ${l.medicamento} (cama ${cama.espacio}); salió del carrito de hoy`, pestana);
+        const que = lineas.length === 1 ? `${lineas[0].entregadas} pzs de ${lineas[0].medicamento}` : `${lineas.length} medicamentos`;
+        this.listoDiaAnterior(r, `${que} (cama ${cama.espacio}); salió del carrito de hoy`, pestana);
         this.cargarCarrito();
       },
       error: (error) => {
@@ -698,21 +720,24 @@ export class Hospitalizacion {
     const piezas = this.piezas();
     if (!escaneo || !candidato || !piezas || piezas <= 0 || this.surtiendo()) return;
     const fecha = this.fechaSurtido();
-    if (fecha && fecha < this.hoyCarrito && !candidato.aditivoDe) {
-      const pestana = pestanaParaImprimir();
+    if (fecha < this.hoyCarrito && !candidato.aditivoDe) {
+      const sesion = this.sesionDiaAnterior();
       this.surtiendo.set(true);
-      this.api.surtirDiaAnterior(candidato.idIngreso, fecha, escaneo.clave, piezas, escaneo.lote ?? undefined).subscribe({
+      this.api.surtirDiaAnterior(candidato.idIngreso, fecha, escaneo.clave, piezas, escaneo.lote ?? undefined, sesion?.dia === fecha ? sesion.cierre : undefined).subscribe({
         next: (r) => {
           this.surtiendo.set(false);
-          this.fechaSurtido.set(this.hoyCarrito);
+          const previa = this.sesionDiaAnterior();
+          const ingresos = previa?.cierre === r.cierre ? previa.ingresos : [];
+          this.sesionDiaAnterior.set({ dia: r.dia, cierre: r.cierre, central: r.central, surtidos: (previa?.cierre === r.cierre ? previa.surtidos : 0) + 1,
+            ingresos: ingresos.includes(r.ingreso) ? ingresos : [...ingresos, r.ingreso] });
           this.porSurtir.set(null);
           this.candidato.set(null);
-          this.listoDiaAnterior(r, `${piezas} pzs de ${escaneo.medicamento} (cama ${candidato.espacio})`, pestana);
+          this.avisarCarrito(`Guardado con fecha del ${this.diaLargo(r.dia)}: ${piezas} pzs de ${escaneo.medicamento} (cama ${candidato.espacio}). `
+            + 'Al terminar, imprime las hojas de ese día con el botón de arriba.', 'info');
           this.cargarCarrito();
           this.campoCodigo()?.nativeElement.focus();
         },
         error: (error) => {
-          pestana?.close();
           this.surtiendo.set(false);
           this.avisarCarrito(mensajeDeError(error, 'No se pudo surtir con esa fecha.'), 'error');
         },
