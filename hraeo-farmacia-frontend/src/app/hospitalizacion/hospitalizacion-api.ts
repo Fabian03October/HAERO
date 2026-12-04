@@ -133,6 +133,15 @@ export interface HistorialCama {
   indicaciones: IndicacionEstancia[];
 }
 
+/** Surtido guardado en un día anterior: con esto se abre su hoja de paciente. */
+export interface SurtidoDiaAnterior {
+  central: string;
+  dia: string;
+  ingreso: number;
+  cierre: string;
+  bajaVolumen: number;
+}
+
 export interface IndicacionEstancia {
   indicado: string | null;
   clave: string | null;
@@ -370,9 +379,13 @@ export class HospitalizacionApi {
   }
 
   /** Surtido de un día anterior que no se capturó (aunque después se cancelara): queda con esa fecha y su propia hoja. */
-  surtirDiaAnterior(idIngreso: number, dia: string, clave: string, piezas: number): Observable<{ central: string; dia: string; ingreso: number; cierre: string; bajaVolumen: number }> {
-    return this.http.post<{ central: string; dia: string; ingreso: number; cierre: string; bajaVolumen: number }>(
-      `${API_BASE_URL}/farmacia/carrito/surtir-dia-anterior`, { idIngreso, dia, clave, piezas }, this.cabeceras());
+  surtirDiaAnterior(idIngreso: number, dia: string, clave: string, piezas: number, lote?: string): Observable<SurtidoDiaAnterior> {
+    return this.http.post<SurtidoDiaAnterior>(`${API_BASE_URL}/farmacia/carrito/surtir-dia-anterior`, { idIngreso, dia, clave, piezas, lote }, this.cabeceras());
+  }
+
+  /** Carrito abierto: lo ya metido de esa clave se surtió otro día; sale de hoy y queda en ese día (mismos lotes, su hoja). */
+  pasarADiaAnterior(idIngreso: number, clave: string, dia: string): Observable<SurtidoDiaAnterior> {
+    return this.http.post<SurtidoDiaAnterior>(`${API_BASE_URL}/farmacia/carrito/pasar-a-dia-anterior`, { idIngreso, clave, dia }, this.cabeceras());
   }
 
   /** Historial de la cama (7 días): lo surtido y lo que quedó sin surtir (se puede surtir hoy). */

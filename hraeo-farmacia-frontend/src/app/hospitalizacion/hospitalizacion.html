@@ -409,6 +409,14 @@
                         <app-cantidad-piezas idCampo="piezas-carrito" [clave]="porSurtir()?.clave" [(piezas)]="piezas" (enter)="confirmarSurtido()"
                                              [placeholder]="candidato()?.sugeridas ? '' : 'Anota'" />
                         <small class="sub">{{ candidato()?.sugeridas ? 'Sugerido según la indicación; cámbialo si entregas otra cantidad.' : 'La indicación no permite calcularlo: anota lo que entregas.' }}</small>
+                        @if (!candidato()?.aditivoDe) {
+                          <label class="sub" title="Si se surtió otro día: queda con esa fecha, sin folio y con su propia hoja">Fecha del surtido
+                            <input type="date" [min]="eneroCarrito" [max]="hoyCarrito" [ngModel]="fechaSurtido()" (ngModelChange)="fechaSurtido.set($event || hoyCarrito)" />
+                          </label>
+                        }
+                        @if (fechaSurtido() < hoyCarrito && !candidato()?.aditivoDe) {
+                          <small class="pill-revisar">Se guarda con fecha del {{ diaLargo(fechaSurtido()) }}, no en el carrito de hoy (se imprime su hoja)</small>
+                        }
                         <button class="btn" type="button" [disabled]="!candidato() || !piezas() || surtiendo()" (click)="confirmarSurtido()">{{ surtiendo() ? 'Guardando…' : (candidato() ? 'Meter al carrito · cama ' + candidato()!.espacio : 'Elige a qué paciente va') }}</button>
                       </div>
                     </div>
@@ -465,6 +473,21 @@
                                     <button class="link" type="button" title="Otra tanda: agrega piezas sin quitar lo ya surtido" (click)="surtirRenglon(cama, l)">Surtir más</button>
                                   }
                                   <button class="link danger" type="button" (click)="sacarDelCarrito(cama, l)">Sacar</button>
+                                  @if (l.entregadas > 0 && l.clave) {
+                                    <button class="link" type="button" title="Se surtió otro día: sale del carrito de hoy y queda con esa fecha"
+                                            (click)="fechaLinea.set({ idIngreso: cama.idIngreso, clave: l.clave, dia: '' })">Cambiar fecha</button>
+                                  }
+                                }
+                                @if (fechaLinea(); as f) {
+                                  @if (f.idIngreso === cama.idIngreso && f.clave === l.clave) {
+                                    <span class="en-linea">
+                                      <label class="sub">Se surtió el
+                                        <input type="date" [min]="eneroCarrito" [max]="hoyCarrito" [ngModel]="f.dia" (ngModelChange)="fechaLinea.set({ idIngreso: f.idIngreso, clave: f.clave, dia: $event })" />
+                                      </label>
+                                      <button class="btn chico" type="button" [disabled]="!f.dia || f.dia >= hoyCarrito || surtiendo()" (click)="pasarLineaADia(cama, l)">Guardar e imprimir hoja</button>
+                                      <button class="link" type="button" (click)="fechaLinea.set(null)">Cancelar</button>
+                                    </span>
+                                  }
                                 }
                               }
                             </li>

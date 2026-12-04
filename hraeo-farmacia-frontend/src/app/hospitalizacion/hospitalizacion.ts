@@ -31,6 +31,7 @@ import {
   LineaCarrito,
   TipoEvento,
   IndicacionEstancia,
+  SurtidoDiaAnterior,
 } from './hospitalizacion-api';
 import { coincide } from '../shared/buscar';
 
@@ -539,15 +540,47 @@ export class Hospitalizacion {
       next: (r) => {
         this.guardandoDiaAnterior.set(false);
         this.diaAnterior.set(null);
-        this.avisarCarrito(`Registrado el surtido del ${this.diaLargo(r.dia)}: ${d.piezas} pzs de ${d.indicacion.medicamento} (cama ${h.espacio}). `
-          + `Va sin folio (es de otro día) y en la baja por volumen ${r.bajaVolumen} de ese día: si ya la capturaste en Intelisis, captura aparte solo esta hoja.`, 'info');
-        abrirHojaBaja({ id: 0, central: r.central, diaHoja: r.dia, ingreso: r.ingreso, cierre: r.cierre }, pestana);
+        this.listoDiaAnterior(r, `${d.piezas} pzs de ${d.indicacion.medicamento} (cama ${h.espacio})`, pestana);
         this.api.historial(h.idIngreso).subscribe({ next: (nuevo) => this.historial.set(nuevo) });
       },
       error: (error) => {
         pestana?.close();
         this.guardandoDiaAnterior.set(false);
         this.avisarCarrito(mensajeDeError(error, 'No se pudo registrar el surtido de ese día.'), 'error');
+      },
+    });
+  }
+
+  /** Aviso e impresión de la hoja de un surtido guardado en otro día. */
+  private listoDiaAnterior(r: SurtidoDiaAnterior, que: string, pestana: Window | null): void {
+    this.avisarCarrito(`Guardado con fecha del ${this.diaLargo(r.dia)}: ${que}. Va sin folio (es de otro día) y en la baja por volumen `
+      + `${r.bajaVolumen} de ese día: si ya la capturaste en Intelisis, captura aparte solo esta hoja.`, 'info');
+    abrirHojaBaja({ id: 0, central: r.central, diaHoja: r.dia, ingreso: r.ingreso, cierre: r.cierre }, pestana);
+  }
+
+  // Fecha del surtido al meter al carrito: de inicio hoy; un día anterior se guarda en ese día (no en el carrito de hoy).
+  readonly hoyCarrito = this.hoyIsoLocal();
+  readonly eneroCarrito = `${this.hoyCarrito.slice(0, 4)}-01-01`;
+  readonly fechaSurtido = signal(this.hoyCarrito);
+  // "Cambiar fecha" de lo ya metido al carrito abierto: cama, clave y el día en que de verdad se surtió.
+  readonly fechaLinea = signal<{ idIngreso: number; clave: string; dia: string } | null>(null);
+
+  pasarLineaADia(cama: CamaCarrito, l: LineaCarrito): void {
+    const f = this.fechaLinea();
+    if (!f?.dia || !l.clave || f.dia >= this.hoyCarrito || this.surtiendo()) return;
+    const pestana = pestanaParaImprimir();
+    this.surtiendo.set(true);
+    this.api.pasarADiaAnterior(cama.idIngreso, l.clave, f.dia).subscribe({
+      next: (r) => {
+        this.surtiendo.set(false);
+        this.fechaLinea.set(null);
+        this.listoDiaAnterior(r, `${l.entregadas} pzs de ${l.medicamento} (cama ${cama.espacio}); salió del carrito de hoy`, pestana);
+        this.cargarCarrito();
+      },
+      error: (error) => {
+        pestana?.close();
+        this.surtiendo.set(false);
+        this.avisarCarrito(mensajeDeError(error, 'No se pudo cambiar la fecha.'), 'error');
       },
     });
   }
@@ -664,6 +697,28 @@ export class Hospitalizacion {
     const candidato = this.candidato();
     const piezas = this.piezas();
     if (!escaneo || !candidato || !piezas || piezas <= 0 || this.surtiendo()) return;
+    const fecha = this.fechaSurtido();
+    if (fecha && fecha < this.hoyCarrito && !candidato.aditivoDe) {
+      const pestana = pestanaParaImprimir();
+      this.surtiendo.set(true);
+      this.api.surtirDiaAnterior(candidato.idIngreso, fecha, escaneo.clave, piezas, escaneo.lote ?? undefined).subscribe({
+        next: (r) => {
+          this.surtiendo.set(false);
+          this.fechaSurtido.set(this.hoyCarrito);
+          this.porSurtir.set(null);
+          this.candidato.set(null);
+          this.listoDiaAnterior(r, `${piezas} pzs de ${escaneo.medicamento} (cama ${candidato.espacio})`, pestana);
+          this.cargarCarrito();
+          this.campoCodigo()?.nativeElement.focus();
+        },
+        error: (error) => {
+          pestana?.close();
+          this.surtiendo.set(false);
+          this.avisarCarrito(mensajeDeError(error, 'No se pudo surtir con esa fecha.'), 'error');
+        },
+      });
+      return;
+    }
     this.surtiendo.set(true);
     this.api.surtir(candidato.idIngreso, escaneo.clave, piezas, escaneo.lote ?? undefined, this.surtidoDesdeHistorial(), candidato.aditivoDe).subscribe({
       next: (surtido) => {

@@ -60,6 +60,12 @@ public class CarritoController {
     public record SurtidoDiaAnteriorRequest(int idIngreso, LocalDate dia, String clave, Integer piezas, String lote) {
     }
 
+    /** Carrito abierto: lo ya metido de esa clave se surtió otro día; sale de hoy y se registra en ese día (mismos lotes). */
+    @PostMapping("/pasar-a-dia-anterior")
+    public ResponseEntity<ServicioHojasCarrito.SurtidoDiaAnterior> pasarADiaAnterior(@RequestBody SurtidoDiaAnteriorRequest r, Authentication authentication) {
+        return ResponseEntity.ok(hojas.pasarADiaAnterior(r.idIngreso(), r.clave(), r.dia(), authentication.getName()));
+    }
+
     /** Historial de la cama: surtido de un día anterior que no se capturó (aunque después se cancelara la indicación). */
     @PostMapping("/surtir-dia-anterior")
     public ResponseEntity<ServicioHojasCarrito.SurtidoDiaAnterior> surtirDiaAnterior(@RequestBody SurtidoDiaAnteriorRequest r, Authentication authentication) {
