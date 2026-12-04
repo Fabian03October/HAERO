@@ -51,21 +51,20 @@ class QuimioTabletasYCambiosTest {
     }
 
     @Test
-    void aprepitantYNetupitantPalonosetronNoSeSurten() {
-        Set<String> lista = Set.of("APREPITANT", "NETUPITANT");
-        // Así los lee SICOMED con el catálogo real: los dos salen como PALONOSETRON con la clave inyectable y la cápsula.
-        assertThat(ServicioQuimioterapia.motivoNoSurte(h("NETUPITANT/ PALONOSETRON 300/0.5 MG", "PALONOSETRON", "300", "mg", "4437", "6174"),
-                Set.of("6174"), lista)).isEqualTo("Farmacia no lo surte en Quimioterapia");
-        // Palonosetrón solo (inyectable): sí se surte.
-        assertThat(ServicioQuimioterapia.motivoNoSurte(h("PALONOSETRON 0.25 MG IV 30 MIN ANTES", "PALONOSETRON", "0.25", "mg", "4437", "6174"),
+    void soloLaDexametasonaEnTabletaNoSeSurte() {
+        Set<String> lista = Set.of("DEXAMETASONA");
+        // Dexametasona en tableta: no se surte en Quimio.
+        assertThat(ServicioQuimioterapia.motivoNoSurte(h("DEXAMETASONA 8 MG VO C/12 H", "DEXAMETASONA", "8", "mg", "DEXA-TAB", "DEXA-IV"),
+                Set.of("DEXA-TAB"), lista)).isEqualTo("En tableta no se surte en Quimioterapia");
+        // Dexametasona inyectable: sí se surte.
+        assertThat(ServicioQuimioterapia.motivoNoSurte(h("DEXAMETASONA 8 MG IV", "DEXAMETASONA", "8", "mg", "DEXA-TAB", "DEXA-IV"),
+                Set.of("DEXA-TAB"), lista)).isNull();
+        // Netupitant/palonosetrón (cápsula) y aprepitant: sí se surten (Farmacia lo confirmó).
+        assertThat(ServicioQuimioterapia.motivoNoSurte(h("NETUPITANT/ PALONOSETRON 300/0.5 MG 1 TABLETA VIA ORAL", "PALONOSETRON", "300", "mg", "4437", "6174"),
                 Set.of("6174"), lista)).isNull();
-        // Una alternativa por desabasto de netupitant/palonosetrón (ondansetrón) sí se surte.
-        assertThat(ServicioQuimioterapia.motivoNoSurte(h("EN CASO DE DESABASTO DE NETUPITANT/ PALONOSETRON DAR ONDANSETRON 8 MG",
-                "ONDANSETRON", "8", "mg", "ONDA"), Set.of(), lista)).isNull();
-        assertThat(ServicioQuimioterapia.motivoNoSurte(h("APREPITANT 125 MG VO", "APREPITANT", "125", "mg", "APRE"), Set.of("APRE"), lista))
-                .isNotNull();
-        // Fosaprepitant es otro fármaco (inyectable): sí se surte.
-        assertThat(ServicioQuimioterapia.motivoNoSurte(h("FOSAPREPITANT 150 MG IV", "FOSAPREPITANT", "150", "mg", "FOSA"), Set.of(), lista)).isNull();
+        assertThat(ServicioQuimioterapia.motivoNoSurte(h("APREPITANT 125 MG VO", "APREPITANT", "125", "mg", "APRE"), Set.of("APRE"), lista)).isNull();
+        // Las demás tabletas también se surten.
+        assertThat(ServicioQuimioterapia.motivoNoSurte(h("CAPECITABINA 1500 MG C/12 H", "CAPECITABINA", "1500", "mg", "CAPE"), Set.of("CAPE"), lista)).isNull();
         assertThat(ServicioQuimioterapia.motivoNoSurte(h("PACLITAXEL 280 MG", "PACLITAXEL", "280", "mg", "PACLI"), Set.of(), lista)).isNull();
     }
 

@@ -43,7 +43,10 @@
         </tr>
       </thead>
       <tbody>
-        @for (r of renglones(); track $index) {
+        @for (r of renglones(); track $index; let n = $index) {
+          @if (r.temporal && !renglones()[n - 1]?.temporal) {
+            <tr class="temporales"><td colspan="6">{{ tituloTemporales }}</td></tr>
+          }
           @for (u of r.usos; track $index; let primero = $first) {
             <tr>
               <td>{{ u.expediente }}</td>

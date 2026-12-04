@@ -34,7 +34,7 @@ const SESSION_STORAGE_KEY = 'hraeo.session';
 export const TOKEN_STORAGE_KEY = 'hraeo.token';
 // Última petición al servidor (de cualquier pestaña): el servidor cierra la sesión tras 15 min sin peticiones.
 const ACTIVIDAD_STORAGE_KEY = 'hraeo.actividad';
-export const LIMITE_INACTIVIDAD_MS = 15 * 60 * 1000;
+export const LIMITE_INACTIVIDAD_MS = 25 * 60 * 1000;
 
 // Contacto para restablecer contraseñas (temporal, mientras se define el correo oficial de soporte).
 export const CONTACTO_ADMINISTRADOR = 'egarcia.hraeo@imssbienestar.gob.mx';

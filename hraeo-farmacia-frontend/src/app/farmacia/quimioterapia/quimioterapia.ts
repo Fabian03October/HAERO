@@ -928,7 +928,7 @@ export class Quimioterapia {
 
   /**
    * Medicamentos de la nota: primero los indicados, luego las soluciones, las alternativas por desabasto y al final
-   * las tabletas (vía oral: no se surten en Quimioterapia, solo se informan).
+   * lo que no se surte en Quimioterapia (dexametasona en tableta: solo se informa).
    */
   readonly medicamentosNota = computed(() => {
     const todos = this.detalle()?.medicamentos ?? [];
@@ -974,7 +974,7 @@ export class Quimioterapia {
 
   /**
    * La nota partida en pedazos para resaltar cada medicamento que SICOMED encontró: agregado (ya va en la
-   * indicación), pendiente (falta pasarlo a clave) o no-surte (tabletas, aprepitant…). Se compara sin acentos
+   * indicación), pendiente (falta pasarlo a clave) o no-surte (dexametasona en tableta). Se compara sin acentos
    * ni mayúsculas, palabra completa (solo palabras de 5 letras o más del fármaco).
    */
   readonly notaResaltada = computed(() => {

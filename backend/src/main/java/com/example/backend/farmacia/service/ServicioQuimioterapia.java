@@ -372,21 +372,18 @@ public class ServicioQuimioterapia {
     }
 
     /**
-     * El medicamento de la nota es tableta (no se surte en Quimioterapia): todas sus claves son orales, o hay
-     * claves orales y la nota dice que va por boca. Si la nota dice oral pero solo hay inyectables, no se adivina.
-     */
-    /**
-     * Fármacos que Farmacia no surte en Quimioterapia (los antieméticos que el paciente recibe por otro lado).
-     * Cuentan si son el fármaco de la nota o van pegados a él: "NETUPITANT/PALONOSETRON" no se surte, pero
-     * PALONOSETRON solo (inyectable) sí. Palabra completa: APREPITANT no incluye FOSAPREPITANT.
+     * Fármacos que Farmacia no surte en Quimioterapia cuando van en tableta o cápsula (Farmacia lo confirmó: solo la
+     * dexametasona en tableta; las demás tabletas, el aprepitant y el netupitant/palonosetrón sí se surten). En
+     * presentación inyectable sí se surten. Palabra completa del fármaco o pegado a él ("X/ DEXAMETASONA").
      * Se cambia con quimioterapia.no-se-surten en la configuración.
      */
-    @org.springframework.beans.factory.annotation.Value("${quimioterapia.no-se-surten:APREPITANT,NETUPITANT}")
+    @org.springframework.beans.factory.annotation.Value("${quimioterapia.no-se-surten:DEXAMETASONA}")
     private Set<String> noSeSurten = Set.of();
 
     /** Por qué un medicamento de la nota no se surte en Quimioterapia (null = sí se surte). */
     static String motivoNoSurte(LectorNotaQuimio.Hallazgo h, Set<String> clavesOrales, Set<String> noSeSurten) {
-        if (h.solucion()) {
+        // Solo cuenta si va en tableta o cápsula: la misma dexametasona inyectable sí se surte.
+        if (h.solucion() || !esTableta(h, clavesOrales)) {
             return null;
         }
         String farmaco = LectorNotaQuimio.normalizar(h.farmaco() == null ? "" : h.farmaco());
@@ -398,18 +395,23 @@ public class ServicioQuimioterapia {
                 continue;
             }
             if (palabras.contains(w)) {
-                return "Farmacia no lo surte en Quimioterapia";
+                return "En tableta no se surte en Quimioterapia";
             }
             // Combinado en la nota con el fármaco: "NETUPITANT/ PALONOSETRON", "PALONOSETRON + NETUPITANT".
             for (String p : palabras) {
                 if (!p.isEmpty() && java.util.regex.Pattern.compile("\\b(" + w + "[^A-Z0-9]{1,4}" + p + "|" + p + "[^A-Z0-9]{1,4}" + w + ")\\b")
                         .matcher(texto).find()) {
-                    return "Farmacia no lo surte en Quimioterapia";
+                    return "En tableta no se surte en Quimioterapia";
                 }
             }
         }
-        return esTableta(h, clavesOrales) ? "Vía oral (tableta o cápsula)" : null;
+        return null;
     }
+
+    /**
+     * El medicamento de la nota va en tableta o cápsula: todas sus claves son orales, o hay claves orales y la nota
+     * dice que va por boca. Entonces se sugieren las claves orales; si no, las demás (inyectables, soluciones).
+     */
 
     private boolean noSeSurte(LectorNotaQuimio.Hallazgo h, Set<String> clavesOrales) {
         return motivoNoSurte(h, clavesOrales, noSeSurten) != null;
@@ -916,13 +918,14 @@ public class ServicioQuimioterapia {
 
         List<MedicamentoEnNota> resultado = new ArrayList<>();
         for (LectorNotaQuimio.Hallazgo h : LectorNotaQuimio.leer(notas, farmacos)) {
-            // Tabletas, cápsulas y los fármacos de quimioterapia.no-se-surten (aprepitant, palonosetrón…) no se
-            // surten aquí: se informan sin claves. Si el fármaco también tiene presentación inyectable, solo se sugiere esa.
+            // Lo de quimioterapia.no-se-surten en tableta (dexametasona) no se surte aquí: se informa sin claves.
             String motivoNoSurte = motivoNoSurte(h, orales, noSeSurten);
             boolean tableta = motivoNoSurte != null;
+            // Si va por boca se sugieren solo las tabletas o cápsulas; si no, solo las demás presentaciones.
+            boolean oral = esTableta(h, orales);
             // Si la nota dice intravenoso / subcutáneo / inyectable, no se sugieren cremas, gotas, óvulos, parches…
-            boolean inyectado = notaInyectable(h.texto());
-            List<ClaveSugerida> claves = tableta ? List.of() : h.claves().stream().filter(clave -> !orales.contains(clave))
+            boolean inyectado = !oral && notaInyectable(h.texto());
+            List<ClaveSugerida> claves = tableta ? List.of() : h.claves().stream().filter(clave -> oral == orales.contains(clave))
                     .filter(clave -> !inyectado || catalogo.get(clave) == null || !esNoInyectable(
                             (String) catalogo.get(clave)[0], (String) catalogo.get(clave)[1], (String) catalogo.get(clave)[4]))
                     .map(clave -> claveSugerida(clave, catalogo.get(clave), h.solucion(),

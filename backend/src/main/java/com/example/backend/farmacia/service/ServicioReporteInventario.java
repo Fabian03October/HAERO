@@ -57,10 +57,12 @@ public class ServicioReporteInventario {
     public Reporte reporte(String area) {
         var contados = renglones.findByAreaOrderByUbicacionAscMedicamentoClaveAscLoteAsc(area).stream()
                 .filter(r -> r.getCantidad() != null && r.getCantidad() > 0).toList();
-        // Una consulta de fuente por lote (aunque esté en varios estantes).
+        // Una consulta de fuente por lote (aunque esté en varios estantes). Si Intelisis no responde, no se vuelve a
+        // intentar con cada lote (serían ~30 s de espera por lote): los que faltan quedan "Sin fuente identificada".
         Map<String, String> fuentes = new HashMap<>();
+        boolean[] sinIntelisis = {false};
         contados.forEach(r -> fuentes.computeIfAbsent(r.getMedicamento().getClave() + "|" + r.getLote(),
-                k -> fuente(r.getMedicamento().getClave(), r.getLote())));
+                k -> sinIntelisis[0] ? SIN_FUENTE : fuente(r.getMedicamento().getClave(), r.getLote(), sinIntelisis)));
         // Farmacia cuenta piezas (precio del artículo "-1"); Almacén cajas (precio de la clave).
         boolean farmacia = ServicioConteoInicial.FARMACIA.equals(area);
         List<String> articulos = contados.stream().map(r -> articulo(r.getMedicamento().getClave(), farmacia)).distinct().toList();
@@ -85,6 +87,11 @@ public class ServicioReporteInventario {
 
     /** La entrada más reciente del lote en Intelisis, como categoría del resumen. */
     String fuente(String clave, String lote) {
+        return fuente(clave, lote, new boolean[1]);
+    }
+
+    /** Igual, y marca sinIntelisis[0] si no se pudo conectar a Intelisis (para no intentarlo con los demás lotes). */
+    private String fuente(String clave, String lote, boolean[] sinIntelisis) {
         try {
             var entradas = financiamiento.delLote(lote, clave).entradas();
             var ultima = entradas.stream().filter(e -> e.fechaLlegada() != null).max(Comparator.comparing(ServicioFinanciamientoIntelisis.Entrada::fechaLlegada))
@@ -97,9 +104,26 @@ public class ServicioReporteInventario {
             }
             return otraEntrada(clave, lote);
         } catch (RuntimeException e) {
-            log.warn("Sin fuente para {} lote {}: {}", clave, lote, e.getMessage());
+            if (sinConexion(e)) {
+                sinIntelisis[0] = true;
+                log.warn("Reporte de inventario: Intelisis no responde; los lotes quedan sin fuente identificada ({})", e.getMessage());
+            } else {
+                log.warn("Sin fuente para {} lote {}: {}", clave, lote, e.getMessage());
+            }
             return SIN_FUENTE;
         }
+    }
+
+    /** No se pudo conectar a Intelisis (no es que el lote no tenga entradas). */
+    private static boolean sinConexion(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof org.springframework.jdbc.CannotGetJdbcConnectionException
+                    || (t.getMessage() != null && t.getMessage().contains("JDBC Connection"))) {
+                return true;
+            }
+            if (t.getCause() == t) break;
+        }
+        return false;
     }
 
     /** Compra del hospital, Traspaso IMSS u Otra donación: el movimiento de entrada más reciente del lote. */

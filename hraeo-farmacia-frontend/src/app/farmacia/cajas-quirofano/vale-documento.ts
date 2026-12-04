@@ -18,7 +18,11 @@ export interface RenglonVale {
   devolucion: number | null;
   // Una fila por paciente que lo utilizó (al menos una, en blanco).
   usos: { expediente: string; nombre: string; piezas: number | null }[];
+  // Medicamento temporal: se llevó aparte, no es de la caja (va abajo, como se anota en el formato de papel).
+  temporal?: boolean;
 }
+
+export const TITULO_TEMPORALES = 'MEDICAMENTO TEMPORAL (SURTIDO APARTE, NO ES DE LA CAJA)';
 
 export interface DatosVale {
   caja: string;
@@ -69,7 +73,16 @@ export function datosVale(caja: CajaQuirofano, vale: ValeCaja | null): DatosVale
           ? usos.map((u) => ({ expediente: u.expediente, nombre: u.nombre, piezas: u.piezas }))
           : [{ expediente: '', nombre: '', piezas: abierto ? null : 0 }],
       };
-    }),
+    }).concat((vale.extras ?? []).map((e) => ({
+      // Pendiente de justificar: utilizado y devolución en blanco, para llenarlos cuando el médico haga la receta.
+      descripcion: `${e.medicamento} · lote ${e.lote}${e.pedidoPor ? ' · pidió ' + e.pedidoPor : ''}${e.pendiente ? ' · POR JUSTIFICAR' : ''}`,
+      surtido: e.piezas,
+      devolucion: e.pendiente ? null : e.devueltas,
+      usos: !e.pendiente && e.usadas
+        ? [{ expediente: e.expediente ?? '', nombre: e.paciente ?? '', piezas: e.usadas }]
+        : [{ expediente: '', nombre: '', piezas: e.pendiente ? null : 0 }],
+      temporal: true,
+    }))),
     firmas: [vale.medico ?? '', vale.entregadoPor ?? '', vale.recibidoPor ?? ''],
     folio: `Vale SICOMED V-${vale.id}`,
   };
@@ -114,7 +127,10 @@ export function descargarValePdf(datos: DatosVale, logo?: string): void {
   doc.text(textoTurno(datos.turno), ancho - margen, y, { align: 'right' });
 
   const cuerpo: RowInput[] = [];
-  for (const r of datos.renglones) {
+  for (const [n, r] of datos.renglones.entries()) {
+    if (r.temporal && !datos.renglones[n - 1]?.temporal) {
+      cuerpo.push([{ content: TITULO_TEMPORALES, colSpan: 6, styles: { fontStyle: 'bold', halign: 'left', fillColor: [240, 240, 240] } }]);
+    }
     r.usos.forEach((u, i) => {
       const fila: RowInput = [u.expediente, u.nombre];
       if (i === 0) {
@@ -178,7 +194,11 @@ export function descargarValeExcel(datos: DatosVale): void {
     { s: { r: 2, c: 0 }, e: { r: 2, c: 1 } },
     { s: { r: 2, c: 3 }, e: { r: 2, c: 5 } },
   ];
-  for (const r of datos.renglones) {
+  for (const [n, r] of datos.renglones.entries()) {
+    if (r.temporal && !datos.renglones[n - 1]?.temporal) {
+      merges.push({ s: { r: filas.length, c: 0 }, e: { r: filas.length, c: 5 } });
+      filas.push([TITULO_TEMPORALES]);
+    }
     const inicio = filas.length;
     r.usos.forEach((u, i) => {
       filas.push([u.expediente, u.nombre, i === 0 ? r.descripcion : null, i === 0 ? r.surtido : null, u.piezas, i === 0 ? r.devolucion : null]);

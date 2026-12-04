@@ -7,7 +7,7 @@ import { urlLogin } from '../../auth/sesion-interceptor';
 
 // Cuánto antes de que el servidor cierre la sesión aparece el aviso.
 const AVISO_ANTES_MS = 2 * 60 * 1000;
-const MOTIVO_INACTIVIDAD = 'Tu sesión se cerró por 15 minutos de inactividad. Vuelve a iniciar sesión.';
+const MOTIVO_INACTIVIDAD = 'Tu sesión se cerró por 25 minutos de inactividad. Vuelve a iniciar sesión.';
 
 /**
  * Vigila la sesión en todas las pantallas (va en app.html):

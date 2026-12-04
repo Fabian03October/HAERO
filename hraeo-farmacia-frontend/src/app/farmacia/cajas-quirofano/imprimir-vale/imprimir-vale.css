@@ -40,3 +40,5 @@ table.vale td.desc { font-size: 11px; }
   /* Alto de una hoja carta horizontal (8.5 in, menos un poco para no brincar a otra hoja): el pie llega al fondo. */
   .hoja { box-sizing: border-box; max-width: none; min-height: calc(8.5in - 4px); box-shadow: none; padding: 12mm; }
 }
+/* Medicamento temporal: abajo, aparte de lo de la caja (como se anota en el formato de papel). */
+.vale tr.temporales td { font-weight: 700; background: #f0f0f0; text-align: left; -webkit-print-color-adjust: exact; print-color-adjust: exact; }

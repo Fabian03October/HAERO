@@ -28,7 +28,7 @@ import static org.mockito.Mockito.when;
  * Filtro que autentica cada petición a partir del JWT. Cubre las tres formas
  * de rechazar una sesión aunque el token siga "firmado y vigente": cuenta
  * desactivada, contraseña cambiada/cerrada sesión (tokenValidoDesde) y
- * 15 minutos de inactividad.
+ * 25 minutos de inactividad.
  */
 @ExtendWith(MockitoExtension.class)
 class JwtAuthenticationFilterTest {
@@ -167,7 +167,7 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
-    void conMenosDeQuinceMinutosDeInactividad_siguePermitiendoElAcceso() throws Exception {
+    void conMenosDeVeinticincoMinutosDeInactividad_siguePermitiendoElAcceso() throws Exception {
         Usuario usuario = usuarioActivo("FARMACIA");
 
         when(request.getHeader("Authorization")).thenReturn("Bearer token-bueno");
@@ -185,16 +185,16 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
-    void conMasDeQuinceMinutosDeInactividad_marcaInactividadYNoAutentica() throws Exception {
+    void conMasDeVeinticincoMinutosDeInactividad_marcaInactividadYNoAutentica() throws Exception {
         Usuario usuario = usuarioActivo("ALMACEN");
 
         when(request.getHeader("Authorization")).thenReturn("Bearer token-bueno");
         when(jwtUtil.tokenValido("token-bueno")).thenReturn(true);
         when(jwtUtil.extraerNombreUsuario("token-bueno")).thenReturn("almacen");
         when(usuarioRepository.findByNombreUsuario("almacen")).thenReturn(Optional.of(usuario));
-        when(jwtUtil.extraerFechaEmision("token-bueno")).thenReturn(LocalDateTime.now().minusMinutes(30));
+        when(jwtUtil.extraerFechaEmision("token-bueno")).thenReturn(LocalDateTime.now().minusMinutes(40));
 
-        simularUltimaActividad("almacen", LocalDateTime.now().minusMinutes(20));
+        simularUltimaActividad("almacen", LocalDateTime.now().minusMinutes(30));
 
         filtro.doFilterInternal(request, response, filterChain);
 

@@ -29,6 +29,33 @@ export interface ContenidoCaja {
   descripcion?: string | null;
 }
 
+/** Medicamento temporal: va pegado al vale (no a la caja) y se justifica después con el paciente. */
+export interface ExtraQuirofano {
+  id: number;
+  valeId: number;
+  caja: string;
+  sala: string;
+  medico: string;
+  valeAbierto: boolean;
+  clave: string;
+  medicamento: string;
+  lote: string;
+  caducidad: string | null;
+  piezas: number;
+  pedidoPor: string | null;
+  agregadoEn: string;
+  agregadoPor: string;
+  usadas: number;
+  devueltas: number;
+  pendiente: boolean;
+  expediente: string | null;
+  paciente: string | null;
+  justificacion: string | null;
+  folioEntrega: string | null;
+  resueltoEn: string | null;
+  resueltoPor: string | null;
+}
+
 export interface PacienteReciente {
   expediente: string;
   nombre: string;
@@ -179,6 +206,8 @@ export interface ValeCaja {
   indicaciones: string[];
   usos: UsoCaja[];
   partidas: PartidaVale[];
+  // Medicamentos temporales que se llevaron aparte en esta salida (van abajo en el vale).
+  extras?: ExtraQuirofano[];
 }
 
 // Las cajas pasan tiempo armadas: un lote que caduca en 3 meses o menos conviene cambiarlo.
@@ -351,6 +380,21 @@ export class CajasQuirofano {
   /** Anestesiólogos de Intelisis y médicos que ya recibieron cajas: para elegir de una lista. */
   anestesiologos(): Observable<MedicoIntelisis[]> {
     return this.http.get<MedicoIntelisis[]>(`${this.base}/anestesiologos`, this.cabeceras());
+  }
+
+  /** Medicamento temporal (fuera del listado) que se lleva a la sala con el vale abierto de la caja. */
+  agregarExtra(codigo: string, clave: string, piezas: number, pedidoPor: string, lote?: string): Observable<ExtraQuirofano> {
+    return this.http.post<ExtraQuirofano>(`${this.base}/cajas/${encodeURIComponent(codigo)}/extras`, { clave, piezas, pedidoPor, lote: lote || null }, this.cabeceras());
+  }
+
+  /** Temporales pendientes de justificar (de cualquier caja) y los justificados en las últimas 24 h. */
+  extras(): Observable<ExtraQuirofano[]> {
+    return this.http.get<ExtraQuirofano[]>(`${this.base}/extras`, this.cabeceras());
+  }
+
+  /** Justificar: lo usado va al paciente (entrega QX) y lo que no se usó regresa al estante. */
+  resolverExtra(id: number, datos: { usadas: number; devueltas: number; expediente?: string; nombre?: string; justificacion?: string }): Observable<ExtraQuirofano> {
+    return this.http.post<ExtraQuirofano>(`${this.base}/extras/${id}/resolver`, datos, this.cabeceras());
   }
 
   /** Pacientes registrados en otras cajas en las últimas 24 h (primero los de esa sala). */

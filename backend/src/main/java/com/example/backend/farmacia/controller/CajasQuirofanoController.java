@@ -104,6 +104,28 @@ public class CajasQuirofanoController {
         return ResponseEntity.ok(servicio.deshacerSacado(codigo, request, authentication.getName()));
     }
 
+    // Medicamento temporal (fuera del listado) que se lleva a la sala con el vale abierto de la caja.
+    @PostMapping("/cajas/{codigo}/extras")
+    public ResponseEntity<com.example.backend.farmacia.dto.CajasQuirofanoDtos.ExtraResponse> agregarExtra(
+            @PathVariable String codigo, @RequestBody com.example.backend.farmacia.dto.CajasQuirofanoDtos.ExtraRequest request,
+            Authentication authentication) {
+        return ResponseEntity.ok(servicio.agregarExtra(codigo, request, authentication.getName()));
+    }
+
+    // Temporales pendientes de justificar y los justificados en las últimas 24 h.
+    @GetMapping("/extras")
+    public ResponseEntity<List<com.example.backend.farmacia.dto.CajasQuirofanoDtos.ExtraResponse>> extras() {
+        return ResponseEntity.ok(servicio.extras());
+    }
+
+    // Justificar el temporal: lo usado al paciente (entrega QX) y lo que no se usó regresa al estante.
+    @PostMapping("/extras/{id}/resolver")
+    public ResponseEntity<com.example.backend.farmacia.dto.CajasQuirofanoDtos.ExtraResponse> resolverExtra(
+            @PathVariable Long id, @RequestBody com.example.backend.farmacia.dto.CajasQuirofanoDtos.ResolverExtraRequest request,
+            Authentication authentication) {
+        return ResponseEntity.ok(servicio.resolverExtra(id, request, authentication.getName()));
+    }
+
     @PostMapping("/cajas/{codigo}/entregar")
     public ResponseEntity<CajaResponse> entregar(@PathVariable String codigo, @RequestBody EntregarRequest request,
                                                  Authentication authentication) {

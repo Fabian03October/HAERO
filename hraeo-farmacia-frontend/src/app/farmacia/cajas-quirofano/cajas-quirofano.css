@@ -264,3 +264,17 @@ tr.falta td { background: transparent; }
   .qx-entregar-campos .field:last-child { grid-column: 1 / -1; }
   .qx-entregar .sale-incompleta ul { columns: 1; }
 }
+/* Medicamentos temporales (fuera del listado de la caja). */
+.qx-temporales { margin: 12px 0; padding: 10px 14px; border: 1px dashed var(--color-border, #d9d9d9); border-radius: 10px; background: #fff; display: grid; gap: 8px; }
+.qx-temporales-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.qx-extra-form, .qx-pj-form { display: grid; grid-template-columns: minmax(0, 1fr) 140px; gap: 10px 12px; padding: 10px 0 2px; }
+.qx-extra-form .qx-campo:nth-child(3) { grid-column: 1 / -1; }
+.qx-extra-elegido { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; padding: 6px 0; }
+.qx-extra-pie { grid-column: 1 / -1; display: flex; justify-content: flex-end; align-items: center; gap: 14px; }
+.qx-extra-fila { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--color-border, #eee); }
+.qx-extra-fila.pendiente { box-shadow: inset 3px 0 0 #b26a00; padding-left: 8px; }
+.qx-por-justificar { display: grid; gap: 6px; }
+.qx-pj-fila { border-top: 1px solid var(--color-border, #eee); padding: 8px 0; }
+.qx-pj-linea { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.qx-pj-form { grid-template-columns: 180px minmax(0, 1fr); }
+.qx-pj-form .qx-campo-chico { grid-column: 1; }
