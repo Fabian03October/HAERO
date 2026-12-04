@@ -211,39 +211,46 @@
           @if (c.estado === 'ENTREGADA' || extrasDeLaCaja().length) {
             <div class="qx-temporales">
               <div class="qx-temporales-cab">
-                <span><b>Medicamentos temporales</b> <small class="sub">· lo que se lleva aparte y no viene en la caja; no regresa a la caja</small></span>
+                <div>
+                  <b>Medicamentos temporales</b>
+                  <small class="sub">Lo que se lleva aparte y no viene en la caja. Se justifica después con el paciente; no regresa a la caja.</small>
+                </div>
                 @if (c.estado === 'ENTREGADA' && !agregandoExtra()) {
                   <button class="btn secondary chico" type="button" (click)="abrirAgregarExtra()">+ Agregar medicamento temporal</button>
                 }
               </div>
               @if (agregandoExtra()) {
                 <div class="qx-extra-form">
-                  <label class="qx-campo qx-campo-ancho">
-                    <span>Medicamento</span>
+                  <div class="field qx-extra-med">
+                    <label for="extra-buscar">Medicamento</label>
                     @if (extraElegido(); as el) {
-                      <span class="qx-extra-elegido"><b>{{ el.clave }}</b> · {{ nombreCorto(el.medicamento) }} <small class="sub">· sale el lote {{ el.lote }} (cad. {{ el.caducidad | date: 'MM/yyyy' }}) · hay {{ el.piezas }} pz</small>
-                        <button class="link" type="button" (click)="extraClave.set('')">Cambiar</button></span>
+                      <div class="qx-extra-chip">
+                        <span><b>{{ el.clave }}</b> {{ nombreCorto(el.medicamento) }}
+                          <small>Sale el lote {{ el.lote }} (cad. {{ el.caducidad | date: 'MM/yyyy' }}) · hay {{ el.piezas }} pz</small></span>
+                        <button class="link" type="button" (click)="extraClave.set('')">Cambiar</button>
+                      </div>
                     } @else {
-                      <input [ngModel]="extraBusqueda()" (ngModelChange)="extraBusqueda.set($event)" placeholder="Escribe la clave o el nombre (ej. sugammadex)" autocomplete="off" />
+                      <input id="extra-buscar" [ngModel]="extraBusqueda()" (ngModelChange)="extraBusqueda.set($event)" (keyup.enter)="enterExtra()"
+                             placeholder="Clave, nombre o escanea la caja (ej. sugammadex, 6168)" autocomplete="off" />
                       @if (extraOpciones().length) {
                         <ul class="sugerencias">
                           @for (o of extraOpciones(); track o.clave) {
-                            <li><button type="button" (click)="elegirExtra(o.clave)"><strong>{{ o.clave }}</strong> · {{ o.medicamento }} · {{ o.piezas }} pz</button></li>
+                            <li><button type="button" (click)="elegirExtra(o.clave)"><strong>{{ o.clave }}</strong> · {{ o.medicamento }} · <b>{{ o.piezas }} pz</b></button></li>
                           }
                         </ul>
                       } @else if (extraBusqueda().trim().length >= 2) {
-                        <small class="sub">Sin existencia con ese nombre o clave.</small>
+                        <small class="hint">No hay existencia de "{{ extraBusqueda().trim() }}" en Farmacia.</small>
                       }
                     }
-                  </label>
-                  <label class="qx-campo qx-campo-chico">
-                    <span>Piezas</span>
-                    <input type="number" min="1" [ngModel]="extraPiezas()" (ngModelChange)="extraPiezas.set($event === null || $event === '' ? null : +$event)" />
-                  </label>
-                  <label class="qx-campo">
-                    <span>¿Quién lo pidió?</span>
-                    <input [ngModel]="extraPedidoPor()" (ngModelChange)="extraPedidoPor.set($event)" maxlength="200" placeholder="Ej. Dra. anestesióloga, por teléfono" />
-                  </label>
+                  </div>
+                  <div class="field qx-extra-pz">
+                    <label for="extra-piezas">Piezas</label>
+                    <input id="extra-piezas" type="number" min="1" [ngModel]="extraPiezas()" (ngModelChange)="extraPiezas.set($event === null || $event === '' ? null : +$event)" />
+                  </div>
+                  <div class="field qx-extra-quien">
+                    <label for="extra-quien">¿Quién lo pidió?</label>
+                    <input id="extra-quien" [ngModel]="extraPedidoPor()" (ngModelChange)="extraPedidoPor.set($event)" maxlength="200" placeholder="Ej. Dra. anestesióloga, por teléfono" />
+                  </div>
                   <div class="qx-extra-pie">
                     <button class="link" type="button" (click)="agregandoExtra.set(false)">Cancelar</button>
                     <button class="btn chico" type="button" [disabled]="ocupado() || !extraElegido()" (click)="guardarExtra()">Agregar al vale</button>

@@ -278,3 +278,25 @@ tr.falta td { background: transparent; }
 .qx-pj-linea { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .qx-pj-form { grid-template-columns: 180px minmax(0, 1fr); }
 .qx-pj-form .qx-campo-chico { grid-column: 1; }
+/* Temporales: rediseño (campos con el estilo del sistema, en una sola fila). */
+.qx-temporales { border: 1px solid var(--color-border, #e3e3e3); border-style: solid; border-radius: 10px; padding: 12px 16px; background: #fcfbfa; }
+.qx-temporales-cab { align-items: flex-start; }
+.qx-temporales-cab > div { display: flex; flex-direction: column; gap: 2px; }
+.qx-temporales-cab b { font-size: 15px; color: #611232; }
+.qx-temporales-cab small { font-size: 12px; }
+.qx-temporales .qx-extra-form { display: grid; grid-template-columns: minmax(0, 2fr) 96px minmax(0, 1.2fr); gap: 10px 14px; align-items: start;
+  background: #fff; border: 1px solid var(--color-border, #eee); border-radius: 8px; padding: 12px 14px; margin-top: 4px; }
+.qx-temporales .qx-extra-form .field { margin: 0; min-width: 0; position: relative; }
+.qx-temporales .qx-extra-form .field label { font-size: 12.5px; margin-bottom: 4px; }
+.qx-temporales .qx-extra-form .field input { padding: 8px 11px; }
+.qx-temporales .qx-extra-form .field input:focus { outline: 0; border-color: #611232; box-shadow: 0 0 0 3px #61123222; }
+.qx-temporales .qx-extra-form .sugerencias { margin-top: 4px; }
+.qx-extra-chip { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 11px; border: 1px solid #61123255;
+  border-radius: 7px; background: #61123208; }
+.qx-extra-chip > span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.qx-extra-chip small { color: var(--color-text-tenue); font-size: 11.5px; }
+.qx-temporales .qx-extra-pie { grid-column: 1 / -1; padding-top: 2px; }
+@media (max-width: 900px) {
+  .qx-temporales .qx-extra-form { grid-template-columns: 1fr 96px; }
+  .qx-temporales .qx-extra-quien { grid-column: 1 / -1; }
+}
