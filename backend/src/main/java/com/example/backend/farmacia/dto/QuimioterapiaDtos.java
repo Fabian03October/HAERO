@@ -82,7 +82,20 @@ public final class QuimioterapiaDtos {
     public record SolicitudQuimio(int folio, LocalDateTime fecha, LocalDateTime fechaRequerida, String estatus, String expediente,
                                   String paciente, String servicioSolicita, String medico, int sesionesSurtidas,
                                   LocalDateTime ultimaSesion, List<MedicamentoLista> medicamentos, int pendientes,
-                                  LocalDateTime fechaOriginal, String motivoReprogramacion) {
+                                  LocalDateTime fechaOriginal, String motivoReprogramacion, List<String> cambiosNota,
+                                  boolean sinNota) {
+        /**
+         * cambiosNota: lo que cambió el médico en la nota después del último surtido (vacío si nada o ya se revisó).
+         * sinNota: la solicitud no trae nota (no hay medicamentos que leer).
+         */
+        public SolicitudQuimio(int folio, LocalDateTime fecha, LocalDateTime fechaRequerida, String estatus, String expediente,
+                               String paciente, String servicioSolicita, String medico, int sesionesSurtidas,
+                               LocalDateTime ultimaSesion, List<MedicamentoLista> medicamentos, int pendientes,
+                               LocalDateTime fechaOriginal, String motivoReprogramacion) {
+            this(folio, fecha, fechaRequerida, estatus, expediente, paciente, servicioSolicita, medico, sesionesSurtidas,
+                    ultimaSesion, medicamentos, pendientes, fechaOriginal, motivoReprogramacion, List.of(), false);
+        }
+
         public SolicitudQuimio(int folio, LocalDateTime fecha, LocalDateTime fechaRequerida, String estatus, String expediente,
                                String paciente, String servicioSolicita, String medico, int sesionesSurtidas,
                                LocalDateTime ultimaSesion, List<MedicamentoLista> medicamentos, int pendientes) {
@@ -117,15 +130,46 @@ public final class QuimioterapiaDtos {
 
     /** Un medicamento que SICOMED encontró en la nota, con la dosis escrita junto a él y sus claves posibles. */
     /** soloSiNoHay: alternativa que solo se da si falta lo indicado ("EN CASO DE DESABASTO DE siNoHayDe DAR…").
-     * solucion: diluyente o lavado (cloruro de sodio, glucosa…) junto por volumen; veces = bolsas. */
+     * solucion: diluyente o lavado (cloruro de sodio, glucosa…) junto por volumen; veces = bolsas.
+     * tableta: Farmacia no lo surte en Quimioterapia (vía oral, o aprepitant, palonosetrón…), solo se informa;
+     * motivoNoSurte dice por qué. */
     public record MedicamentoEnNota(String texto, String farmaco, BigDecimal dosisCantidad, String dosisUnidad,
                                     List<ClaveSugerida> claves, boolean soloSiNoHay, String siNoHayDe,
-                                    boolean solucion, int veces) {
+                                    boolean solucion, int veces, boolean tableta, String motivoNoSurte) {
     }
 
     /** La solicitud completa, la nota pasada a sugerencias y lo que se surtió al paciente la vez anterior. */
     public record SolicitudQuimioDetalle(SolicitudQuimio solicitud, String diagnostico, String notas,
-                                         List<MedicamentoEnNota> medicamentos, QuimioResponse cicloAnterior) {
+                                         List<MedicamentoEnNota> medicamentos, QuimioResponse cicloAnterior,
+                                         CambioNota cambioNota, List<RenglonPorRevisar> porRevisar,
+                                         List<OtraEntregaQuimio> otrasEntregas) {
+        public SolicitudQuimioDetalle(SolicitudQuimio solicitud, String diagnostico, String notas,
+                                      List<MedicamentoEnNota> medicamentos, QuimioResponse cicloAnterior) {
+            this(solicitud, diagnostico, notas, medicamentos, cicloAnterior, null, List.of(), List.of());
+        }
+    }
+
+    /** Un pedazo de la nota que SICOMED no pudo leer bien (texto tal cual, para resaltarlo) y por qué revisarlo. */
+    public record RenglonPorRevisar(String texto, String motivo) {
+    }
+
+    /**
+     * Quimio que ya se le entregó al mismo paciente en los últimos días con OTRO folio (Oncología hace un folio por
+     * sesión y a veces dos para el mismo día). mismaNota: la nota es igual a la de esta solicitud.
+     */
+    public record OtraEntregaQuimio(String folioSolicitud, int sesion, String folioEntrega, LocalDateTime fecha,
+                                    boolean mismaNota, List<String> medicamentos) {
+    }
+
+    /**
+     * El médico cambió la nota después del último surtido: qué cambió (se quitó, se agregó o cambió la dosis) y
+     * la sesión con la que se compara (su folio de entrega es el que se usa en Devoluciones si algo regresa).
+     */
+    public record CambioNota(List<String> cambios, int sesion, String folioEntrega, LocalDateTime surtidoEn) {
+    }
+
+    /** Farmacia ya revisó el cambio de la nota: qué se hizo (se aplicó, se devolvió…). */
+    public record RevisarNotaRequest(String decision) {
     }
 
     public record EstadoQuimio(boolean intelisisDisponible, boolean leyendo, LocalDateTime ultimaLectura, String estatus,

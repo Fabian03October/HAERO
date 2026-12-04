@@ -127,6 +127,70 @@ class LectorNotaQuimioTest {
     }
 
     @Test
+    void notaConUnidadesEscritasYSiNoHayReaccion() {
+        List<LectorNotaQuimio.Farmaco> catalogo = List.of(
+                new LectorNotaQuimio.Farmaco("CICLO", List.of("CICLOFOSFAMIDA")),
+                new LectorNotaQuimio.Farmaco("PARA", List.of("PARACETAMOL")),
+                new LectorNotaQuimio.Farmaco("HIDRO", List.of("HIDROCORTISONA")),
+                new LectorNotaQuimio.Farmaco("NACL", List.of("CLORURO", "SODIO")));
+        String nota = """
+                QUIMIOTERAPIA AMBULATORIA 03/12/26
+
+                600 MILIGRAMO Vía INTRAVENOSA  EN 500 CC SOL. SALINA 0.9% INICIAR A 50ML/HR, SI NO HAY REACCIÓN, CONTINUAR PARA 4 HORAS
+                PPREMEDICAR CON PARACEAMOL 1 GRAMO Vía INTRAVENOSA 30 MIN ANTES
+                HIDROCORTISONA 100 MILIGRAMO Vía INTRAVENOSA  1 HORA ANTES
+
+                CICLOFOSFAMIDA 1200 MILIGRAMO Vía INTRAVENOSA  EN 500 CC SOL. SALINA 0.9% PARA 1 HORA
+                """;
+        List<LectorNotaQuimio.Hallazgo> hallazgos = LectorNotaQuimio.leer(nota, catalogo);
+        LectorNotaQuimio.Hallazgo ciclo = hallazgos.stream().filter(h -> h.farmaco().equals("CICLOFOSFAMIDA")).findFirst().orElseThrow();
+        assertThat(ciclo.dosisCantidad()).isEqualByComparingTo(new BigDecimal("1200"));
+        assertThat(ciclo.dosisUnidad()).isEqualTo("mg");
+        // "SI NO HAY REACCION" no es desabasto: nada queda como alternativa.
+        assertThat(hallazgos).noneMatch(LectorNotaQuimio.Hallazgo::soloSiNoHay);
+        LectorNotaQuimio.Hallazgo hidro = hallazgos.stream().filter(h -> h.farmaco().equals("HIDROCORTISONA")).findFirst().orElseThrow();
+        assertThat(hidro.dosisCantidad()).isEqualByComparingTo(new BigDecimal("100"));
+        // Las dos bolsas de 500 ml de salina (la del primer renglón ya no se pierde).
+        LectorNotaQuimio.Hallazgo salina = hallazgos.stream().filter(LectorNotaQuimio.Hallazgo::solucion).findFirst().orElseThrow();
+        assertThat(salina.veces()).isEqualTo(2);
+    }
+
+    @Test
+    void renglonesQueHayQueRevisar() {
+        List<LectorNotaQuimio.Farmaco> catalogo = List.of(
+                new LectorNotaQuimio.Farmaco("PACLI", List.of("PACLITAXEL")),
+                new LectorNotaQuimio.Farmaco("CARBO", List.of("CARBOPLATINO")),
+                new LectorNotaQuimio.Farmaco("NACL", List.of("CLORURO", "SODIO")));
+        String nota = """
+                QUIMIOTERAPIA AMBULATORIA 03/12/26
+                600 MILIGRAMO Vía INTRAVENOSA EN 500 CC SOL. SALINA 0.9% INICIAR A 50ML/HR
+                Paclitaxel 175 mg/m2 IV en 3 horas
+                CARBOPLATINO 450 MG IV EN 250 ML SOL SALINA
+                Pasar a 100 ml/hr
+                """;
+        List<LectorNotaQuimio.PorRevisar> revisar = LectorNotaQuimio.porRevisar(nota, catalogo);
+        assertThat(revisar).extracting(LectorNotaQuimio.PorRevisar::texto)
+                .containsExactly("600 MILIGRAMO Vía INTRAVENOSA EN 500 CC SOL. SALINA 0.9% INICIAR A 50ML/HR", "175 mg/m2");
+    }
+
+    @Test
+    void volumenDeCadaBolsaDeSolucion() {
+        BigDecimal[] cantidad = new BigDecimal[1];
+        assertThat(LectorNotaQuimio.volumenDeEnvase("CLORURO DE SODIO AL 0.9% SOLUCION INYECTABLE NACL 900 MG / 100 ML ENVASE "
+                + "CON 100 ML Y ADAPTADOR PARA VIAL", cantidad)).isEqualTo("ml");
+        assertThat(cantidad[0]).isEqualByComparingTo(new BigDecimal("100"));
+        assertThat(LectorNotaQuimio.volumenDeEnvase("Glucosa al 5%. Envase con bolsa de 250 ml", cantidad)).isEqualTo("ml");
+        assertThat(cantidad[0]).isEqualByComparingTo(new BigDecimal("250"));
+        assertThat(LectorNotaQuimio.volumenDeEnvase("Solución Hartmann. Frasco con 1 L", cantidad)).isEqualTo("ml");
+        assertThat(cantidad[0]).isEqualByComparingTo(new BigDecimal("1000"));
+        assertThat(LectorNotaQuimio.volumenDeEnvase("Agua inyectable. Ampolleta", new BigDecimal[1])).isNull();
+        // Hartmann: el tamaño viene en la presentación; "Cada 100 ml contienen" es la fórmula, no la bolsa.
+        assertThat(LectorNotaQuimio.volumenDeEnvase("Envase con 500 ml.", cantidad)).isEqualTo("ml");
+        assertThat(cantidad[0]).isEqualByComparingTo(new BigDecimal("500"));
+        assertThat(LectorNotaQuimio.volumenDeEnvase("Cada 100 ml contienen: Cloruro de sodio 0.600 g", new BigDecimal[1])).isNull();
+    }
+
+    @Test
     void contenidoPorPiezaDeLaDescripcion() {
         BigDecimal[] cantidad = new BigDecimal[1];
         assertThat(LectorNotaQuimio.contenidoDeDescripcion("Ixekizumab. Solución Inyectable. Cada pluma precargada contiene: "

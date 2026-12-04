@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
 import { ROL_ETIQUETA, Session } from '../../../auth/session';
@@ -8,10 +8,12 @@ import { EscanerCamara } from '../../../shared/escaner-camara/escaner-camara';
 import { MarcaSeguridad } from '../../../shared/marca-seguridad/marca-seguridad';
 import { SeguridadMedicamentos } from '../../../shared/seguridad-medicamentos';
 import { mensajeDeError } from '../../../almacen/almacen-api';
-import { FarmaciaApi, Paciente } from '../../farmacia-api';
+import { EntregaPrevia, FarmaciaApi, Paciente } from '../../farmacia-api';
+import { forkJoin, of } from 'rxjs';
+import { catchError, map } from 'rxjs/operators';
 import { FARMACIA_MENU } from '../../farmacia-nav';
 import {
-  CajaQuirofano, CajasQuirofano, EstadoBajaArea, GuiaReposicion, MESES_CAMBIAR_LOTE_CAJA, MedicoIntelisis, RenglonCaja, TURNOS, Turno, UsoCaja,
+  CajaQuirofano, CajasQuirofano, EstadoBajaArea, GuiaReposicion, MESES_CAMBIAR_LOTE_CAJA, MedicoIntelisis, PacienteReciente, RenglonCaja, TURNOS, Turno, UsoCaja,
   alertaLote, lotesEnRiesgo,
 } from '../cajas-quirofano';
 import { datosVale, descargarValeExcel, descargarValePdf } from '../vale-documento';
@@ -116,7 +118,23 @@ export class OperacionCaja {
   readonly sacarLote = signal('');
   readonly sacarPiezas = signal<number | null>(null);
   readonly sacarMotivo = signal('');
+  // Lo último que se regresó al estante (para poder deshacerlo mientras sea lo último que se le hizo a la caja).
+  readonly ultimoSacado = signal<{ codigo: string; clave: string; lote: string; piezas: number } | null>(null);
+  readonly motivosSacar = ['Lote por caducar', 'Lote vencido', 'Se metió de más', 'Cambio de lote'];
   readonly lotesParaSacar = computed(() => this.renglones().find((r) => r.clave === this.sacarClave())?.lotes ?? []);
+
+  /** Barra de pasos de la caja abierta: escanear → reponer → entregar → recibir. */
+  readonly pasosCaja = computed(() => {
+    const c = this.caja();
+    const lista = [
+      { n: 1, titulo: 'Escanear', hecho: !!c },
+      { n: 2, titulo: 'Reponer', hecho: c?.estado === 'COMPLETA' || c?.estado === 'ENTREGADA' },
+      { n: 3, titulo: 'Entregar', hecho: c?.estado === 'ENTREGADA' },
+      { n: 4, titulo: 'Recibir', hecho: false },
+    ];
+    const actual = lista.find((p) => !p.hecho)?.n ?? 4;
+    return lista.map((p) => ({ ...p, actual: p.n === actual }));
+  });
 
   // ---------- Entregar ----------
   readonly turno = signal<Turno | ''>('');
@@ -125,6 +143,17 @@ export class OperacionCaja {
   // Usuario de Intelisis del médico si se eligió de la lista (anestesiólogos primero).
   readonly medicoUsuario = signal<string | null>(null);
   readonly medicosSugeridos = signal<MedicoIntelisis[]>([]);
+  // Lista para elegir (anestesiólogos de Intelisis y los que ya recibieron cajas); "Otro" deja escribirlo.
+  readonly anestesiologos = signal<MedicoIntelisis[]>([]);
+  readonly medicoOtro = signal(false);
+  /** Lo elegido en la lista (llave = usuario de Intelisis o el nombre), '' si nada, '__otro' si se escribe. */
+  readonly medicoElegido = computed(() => {
+    if (this.medicoOtro()) return '__otro';
+    const nombre = this.medico().trim();
+    if (!nombre) return '';
+    const m = this.anestesiologos().find((x) => (this.medicoUsuario() && x.usuario === this.medicoUsuario()) || x.nombre === nombre);
+    return m ? this.llaveMedico(m) : '__otro';
+  });
   readonly revisado = signal(false);
   // Por qué sale incompleta (obligatorio si le falta algo de su listado).
   readonly motivoIncompleta = signal('');
@@ -155,6 +184,27 @@ export class OperacionCaja {
   // Lo que no regresó y NO fue a un paciente (se rompió o se perdió): se da de baja como extravío con su motivo.
   readonly noFueAPaciente = signal<Record<string, boolean>>({});
   readonly motivoFaltante = signal('');
+  // Pacientes que ya se registraron en otras cajas en las últimas 24 h (primero los de la misma sala): para elegir sin buscar.
+  readonly pacientesRecientes = signal<PacienteReciente[]>([]);
+  // Lo que ya se le dio a cada paciente asignado en las últimas 24 h (Hospitalización, Ventanilla, otra caja…): posible doble surtido.
+  readonly previasPacientes = signal<(EntregaPrevia & { paciente: string })[]>([]);
+  // Sugerencias sin los pacientes que ya tienen algo asignado en esta caja.
+  readonly sugeridos = computed(() => {
+    const ya = new Set(this.usos().map((u) => u.expediente.toUpperCase()));
+    return this.pacientesRecientes().filter((p) => !ya.has(p.expediente.toUpperCase())).slice(0, 6);
+  });
+  /** Nombre del movimiento en palabras (CAMBIO_LISTADO → Cambio de listado). */
+  accionTexto(accion: string): string {
+    const nombres: Record<string, string> = {
+      ALTA: 'Alta', ARMADO: 'Armado', REPOSICION: 'Reposición', ENTREGA: 'Entrega', DEVOLUCION: 'Devolución',
+      CAMBIO_LISTADO: 'Cambio de listado', SACADO: 'Regresó piezas al estante', SACADO_DESHECHO: 'Deshizo: volvieron a la caja', BAJA: 'Baja', REACTIVACION: 'Reactivación',
+    };
+    const t = accion.replace(/_/g, ' ').toLowerCase();
+    return nombres[accion] ?? t.charAt(0).toUpperCase() + t.slice(1);
+  }
+  elegirReciente(p: PacienteReciente): void {
+    this.elegirPaciente({ expediente: p.expediente, nombre: p.nombre, curp: null });
+  }
 
   readonly resumenVale = computed(() =>
     this.renglones().map((r) => {
@@ -217,6 +267,29 @@ export class OperacionCaja {
   readonly porRegresar = computed(() =>
     this.cajas.cajas().filter((c) => c.estado === 'ENTREGADA' && c.valeAbierto)
       .sort((a, b) => a.valeAbierto!.entregadoEn.localeCompare(b.valeAbierto!.entregadoEn)));
+
+  // El vale vale durante la jornada del turno: si la caja sigue afuera después, se avisa en el tablero.
+  // Horas que puede estar afuera según el turno con que salió (el turno más una hora de tolerancia).
+  private static readonly HORAS_TURNO: Record<string, number> = { MATUTINO: 8, VESPERTINO: 8, NOCTURNO: 12, FIN_DE_SEMANA: 13 };
+  // Se recalcula cada minuto para que el aviso salga aunque no se recargue la página.
+  private readonly ahora = signal(Date.now());
+  private readonly reloj = setInterval(() => this.ahora.set(Date.now()), 60_000);
+
+  /** Horas que lleva afuera y si ya pasó su turno (null si no está afuera). */
+  tiempoFuera(c: CajaQuirofano): { horas: number; vencida: boolean } | null {
+    const v = c.valeAbierto;
+    if (!v) return null;
+    const horas = (this.ahora() - new Date(v.entregadoEn).getTime()) / 3_600_000;
+    return { horas, vencida: horas > (OperacionCaja.HORAS_TURNO[v.turno] ?? 8) };
+  }
+
+  readonly vencidas = computed(() => this.porRegresar().filter((c) => this.tiempoFuera(c)?.vencida).length);
+
+  textoHoras(horas: number): string {
+    if (horas < 1) return `${Math.max(1, Math.round(horas * 60))} min`;
+    if (horas < 48) return `${Math.floor(horas)} h`;
+    return `${Math.floor(horas / 24)} días`;
+  }
   readonly regresaronHoy = computed(() =>
     this.cajas.cajas().map((c) => ({ caja: c, vale: c.vales.find((v) => v.recibidoEn?.startsWith(this.hoy)) }))
       .filter((x) => x.vale && x.caja.estado !== 'ENTREGADA'));
@@ -248,8 +321,39 @@ export class OperacionCaja {
   private readonly restaurando = signal(true);
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => clearInterval(this.reloj));
     this.seguridad.cargar();
     this.cargarBajaDia();
+    this.cajas.anestesiologos().subscribe({ next: (lista) => this.anestesiologos.set(lista), error: () => this.anestesiologos.set([]) });
+
+    // Al abrir una caja que está en quirófano: los pacientes operados hace poco, primero los de su sala.
+    effect(() => {
+      const c = this.caja();
+      const sala = c?.estado === 'ENTREGADA' ? c.valeAbierto?.sala ?? '' : null;
+      untracked(() => {
+        if (sala === null) return this.pacientesRecientes.set([]);
+        this.cajas.pacientesRecientes(sala).subscribe({ next: (l) => this.pacientesRecientes.set(l), error: () => this.pacientesRecientes.set([]) });
+      });
+    });
+
+    // Doble surtido: si al paciente ya se le dio lo mismo hoy en otra área (o en otra caja), se avisa antes de recibir.
+    effect(() => {
+      const porPaciente = new Map<string, { nombre: string; claves: Set<string> }>();
+      for (const u of this.usos()) {
+        if (u.expediente === PACIENTE_NO_IDENTIFICADO.expediente) continue;
+        const g = porPaciente.get(u.expediente.toUpperCase()) ?? { nombre: u.nombre, claves: new Set<string>() };
+        g.claves.add(u.clave);
+        porPaciente.set(u.expediente.toUpperCase(), g);
+      }
+      untracked(() => {
+        if (!porPaciente.size) return this.previasPacientes.set([]);
+        const desde = Date.now() - 24 * 3600_000;
+        forkJoin([...porPaciente].map(([exp, g]) => this.api.entregasPrevias(exp, [...g.claves]).pipe(
+          map((l) => l.filter((p) => new Date(p.fecha).getTime() >= desde).map((p) => ({ ...p, paciente: g.nombre }))),
+          catchError(() => of([])),
+        ))).subscribe((listas) => this.previasPacientes.set(listas.flat()));
+      });
+    });
     this.cajas.cargar().subscribe({ error: () => undefined });
 
     // Si quedó una caja a medias, se vuelve a abrir sola con lo que se llevaba capturado.
@@ -319,6 +423,7 @@ export class OperacionCaja {
     this.justificacion.set('');
     this.medicoUsuario.set(null);
     this.medicosSugeridos.set([]);
+    this.medicoOtro.set(false);
     this.regreso.set({});
     this.noFueAPaciente.set({});
     this.motivoFaltante.set('');
@@ -490,16 +595,37 @@ export class OperacionCaja {
       next: (actualizada) => {
         this.ocupado.set(false);
         this.caja.set(actualizada);
+        this.ultimoSacado.set({ codigo: caja.codigo, clave: this.sacarClave(), lote: this.sacarLote(), piezas });
         this.sacarClave.set('');
         this.sacarLote.set('');
         this.sacarPiezas.set(null);
         this.sacarMotivo.set('');
         this.cargarGuia();
-        this.mostrar('Las piezas regresaron al estante de Farmacia.', 'info');
       },
       error: (e) => {
         this.ocupado.set(false);
         this.mostrar(mensajeDeError(e), 'error');
+      },
+    });
+  }
+
+  /** Vuelve a meter a la caja lo último que se regresó al estante (mismo lote y piezas). */
+  deshacerSacado(): void {
+    const u = this.ultimoSacado();
+    if (!u || this.ocupado()) return;
+    this.ocupado.set(true);
+    this.cajas.deshacerSacado(u.codigo, u.clave, u.lote, u.piezas).subscribe({
+      next: (actualizada) => {
+        this.ocupado.set(false);
+        this.caja.set(actualizada);
+        this.ultimoSacado.set(null);
+        this.cargarGuia();
+        this.mostrar(`Listo: ${u.piezas} pz de ${u.clave} (lote ${u.lote}) volvieron a la caja.`, 'info');
+      },
+      error: (e) => {
+        this.ocupado.set(false);
+        this.ultimoSacado.set(null);
+        this.mostrar(mensajeDeError(e, 'No se pudo deshacer.'), 'error');
       },
     });
   }
@@ -563,6 +689,31 @@ export class OperacionCaja {
     this.medico.set(medico.nombre);
     this.medicoUsuario.set(medico.usuario);
     this.medicosSugeridos.set([]);
+  }
+
+  llaveMedico(m: MedicoIntelisis): string {
+    return m.usuario || `nombre:${m.nombre}`;
+  }
+
+  /** Elegir de la lista; "Otro" abre el campo para escribir el nombre (y buscar en Intelisis). */
+  elegirDeLista(llave: string): void {
+    this.medicosSugeridos.set([]);
+    if (llave === '__otro') {
+      this.medicoOtro.set(true);
+      this.medico.set('');
+      this.medicoUsuario.set(null);
+      setTimeout(() => document.getElementById('medico')?.focus());
+      return;
+    }
+    this.medicoOtro.set(false);
+    const m = this.anestesiologos().find((x) => this.llaveMedico(x) === llave);
+    if (!m) {
+      this.medico.set('');
+      this.medicoUsuario.set(null);
+      return;
+    }
+    this.medico.set(m.nombre);
+    this.medicoUsuario.set(m.usuario);
   }
 
   // ---------- Recibir ----------

@@ -210,6 +210,59 @@ public class ServicioCajasQuirofano {
                 "%" + texto + "%", texto + "%");
     }
 
+    /**
+     * Lista para elegir quién recibe la caja: los anestesiólogos de Intelisis guardados en SICOMED y, después,
+     * los médicos que ya recibieron cajas antes y no están en esa lista (escritos a mano o de otra especialidad).
+     */
+    public List<MedicoResponse> anestesiologos() {
+        List<MedicoResponse> lista = new ArrayList<>(haero.query("""
+                SELECT usuario, nombre, especialidad, cedula FROM hosp_medico
+                WHERE especialidad LIKE '%ANESTE%' AND nombre IS NOT NULL
+                ORDER BY nombre
+                """, (rs, n) -> new MedicoResponse(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4))));
+        Set<String> vistos = new HashSet<>();
+        lista.forEach(m -> vistos.add(normalizarNombre(m.nombre())));
+        haero.query("""
+                SELECT v.medico, MAX(v.medico_usuario), MAX(h.especialidad), MAX(h.cedula), COUNT(*) FROM quirofano_vale v
+                LEFT JOIN hosp_medico h ON h.usuario = v.medico_usuario
+                WHERE v.medico IS NOT NULL GROUP BY v.medico ORDER BY COUNT(*) DESC, v.medico
+                """, rs -> {
+            String nombre = rs.getString(1);
+            if (nombre != null && !nombre.isBlank() && vistos.add(normalizarNombre(nombre))) {
+                lista.add(new MedicoResponse(rs.getString(2), nombre.trim(), rs.getString(3), rs.getString(4)));
+            }
+        });
+        return lista;
+    }
+
+    /** Paciente al que ya se le aplicó algo de una caja en las últimas horas (para sugerirlo al recibir otra). */
+    public record PacienteReciente(String expediente, String nombre, String sala, LocalDateTime fecha, String caja) {
+    }
+
+    /**
+     * Pacientes operados hace poco: los que ya se registraron en otras cajas en las últimas 24 horas. Intelisis no
+     * trae la programación de cirugías, así que esto es lo más cercano: primero los de la misma sala, luego los demás.
+     */
+    @Transactional(readOnly = true)
+    public List<PacienteReciente> pacientesRecientes(String sala) {
+        String s = sala == null ? "" : sala.trim();
+        return haero.query("""
+                SELECT TOP 15 u.paciente_expediente, MAX(u.paciente_nombre), MAX(v.sala), MAX(v.recibido_en), MAX(c.codigo)
+                FROM quirofano_vale_uso u
+                JOIN quirofano_vale v ON v.id = u.vale_id
+                JOIN quirofano_caja c ON c.id = v.caja_id
+                WHERE v.recibido_en >= DATEADD(HOUR, -24, SYSDATETIME()) AND u.paciente_expediente <> 'NO-IDENTIFICADO'
+                GROUP BY u.paciente_expediente
+                ORDER BY MAX(CASE WHEN UPPER(LTRIM(RTRIM(v.sala))) = UPPER(?) THEN 1 ELSE 0 END) DESC, MAX(v.recibido_en) DESC
+                """, (rs, n) -> new PacienteReciente(rs.getString(1), rs.getString(2), rs.getString(3),
+                rs.getTimestamp(4) == null ? null : rs.getTimestamp(4).toLocalDateTime(), rs.getString(5)), s);
+    }
+
+    /** Para no repetir a un médico por espacios dobles o mayúsculas. */
+    private static String normalizarNombre(String nombre) {
+        return nombre == null ? "" : nombre.trim().replaceAll("\\s+", " ").toUpperCase(Locale.ROOT);
+    }
+
     public record Indicacion(String nombre, byte[] contenido) {
     }
 
@@ -556,6 +609,42 @@ public class ServicioCajasQuirofano {
         sumarPieza(caja.id, lote.getId(), -piezas);
         inventario.mover(lote, MOVIMIENTO_CAJA, piezas, caja.id, usuario);
         evento(caja.id, "SACADO", clave + " lote " + lote.getNumeroLote() + " (" + piezas + ") al estante · " + motivo, usuario);
+        return detalle(caja.codigo);
+    }
+
+    /**
+     * Deshace la última vez que se regresaron piezas al estante: las mismas piezas del mismo lote vuelven a la caja
+     * (sin la regla de "el que caduca primero", porque es el lote que ya traía). Solo si es lo último que se le hizo.
+     */
+    @Transactional
+    public CajaResponse deshacerSacado(String codigo, SacarRequest request, String nombreUsuario) {
+        Usuario usuario = inventario.usuario(nombreUsuario);
+        Caja caja = caja(codigo, true);
+        if (valeAbierto(caja.id) != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "La caja está en quirófano");
+        }
+        String clave = obligatorio(request.clave(), "Indica la clave");
+        String numeroLote = obligatorio(request.lote(), "Indica el lote");
+        int piezas = request.piezas() == null ? 0 : request.piezas();
+        List<Map<String, Object>> ultimo = haero.queryForList(
+                "SELECT TOP 1 accion, detalle FROM quirofano_caja_evento WHERE caja_id = ? ORDER BY fecha DESC, id DESC", caja.id);
+        String esperado = clave + " lote ";
+        boolean coincide = !ultimo.isEmpty() && "SACADO".equals(ultimo.get(0).get("accion"))
+                && String.valueOf(ultimo.get(0).get("detalle")).toUpperCase(Locale.ROOT)
+                .startsWith((esperado + numeroLote + " (" + piezas + ")").toUpperCase(Locale.ROOT));
+        if (!coincide) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Ya no se puede deshacer: a la caja se le hizo otro movimiento después");
+        }
+        LoteFarmacia lote = loteFarmaciaRepository.findByMedicamentoClave(clave).stream()
+                .filter(l -> l.getNumeroLote().equalsIgnoreCase(numeroLote)).findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "El lote " + numeroLote + " ya no está en Farmacia"));
+        if (lote.getPiezas() < piezas) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Del lote " + numeroLote + " ya solo quedan " + lote.getPiezas()
+                    + " piezas en el estante: se usaron mientras tanto");
+        }
+        inventario.mover(lote, MOVIMIENTO_CAJA, -piezas, caja.id, usuario);
+        sumarPieza(caja.id, lote.getId(), piezas);
+        evento(caja.id, "SACADO_DESHECHO", clave + " lote " + lote.getNumeroLote() + " (" + piezas + ") regresó a la caja", usuario);
         return detalle(caja.codigo);
     }
 

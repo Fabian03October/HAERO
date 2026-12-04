@@ -147,6 +147,12 @@
                     @if (s.motivoReprogramacion) {
                       <small class="reprogramada">Reprogramada del {{ s.fechaOriginal | date: 'dd/MM' }} · {{ s.motivoReprogramacion }}</small>
                     }
+                    @if (s.sinNota) {
+                      <small class="nota-cambio">Sin nota: no trae medicamentos escritos</small>
+                    }
+                    @if (s.cambiosNota?.length) {
+                      <small class="nota-cambio" [title]="(s.cambiosNota ?? []).join('\n')">⚠ La nota cambió después de surtir ({{ s.cambiosNota!.length }})</small>
+                    }
                   </div>
                   <div class="ts-paciente">
                     <strong>{{ s.paciente ?? 'Expediente sin paciente en Intelisis' }}</strong>
@@ -254,32 +260,29 @@
           </ol>
         }
 
-        <!-- Surtir: el paciente y la nota del médico en una columna fija a la izquierda; los pasos a la derecha -->
+        <!-- Surtir: el paciente en una tira arriba (siempre a la vista); la nota se abre con "Ver nota" -->
         @if (detalle() || capturaManual()) {
         <div class="surtir-layout">
-          <aside class="surtir-paciente" aria-label="Paciente y solicitud">
-            <button class="link" type="button" title="Regresa a la lista; lo que llevas se guarda para continuarlo" (click)="volverALista()">← Ver todas las solicitudes</button>
-            <div class="sp-cabeza">
-              <span class="eyebrow">Solicitud {{ folio() || '—' }} · sesión {{ (sesiones()?.sesiones?.length ?? 0) + 1 }}</span>
+          <header class="tira-paciente" aria-label="Paciente y solicitud">
+            <button class="btn-volver" type="button" title="Regresa a la lista; lo que llevas se guarda para continuarlo" (click)="volverALista()"><span aria-hidden="true">←</span> Solicitudes</button>
+            <div class="tp-nombre">
               <strong>{{ paciente()?.nombre || nombreSolicitud() || 'Paciente por confirmar' }}</strong>
-              <small>Exp. {{ paciente()?.expediente || expediente() || '—' }}{{ pacienteListo() ? ' · confirmado en Intelisis' : ' · por confirmar' }}</small>
+              <small>Exp. <b>{{ paciente()?.expediente || expediente() || '—' }}</b> · Solicitud <b>{{ folio() || '—' }}</b> · Sesión {{ (sesiones()?.sesiones?.length ?? 0) + 1 }}{{ pacienteListo() ? '' : ' · por confirmar' }}</small>
             </div>
             @if (detalle(); as d) {
-              <dl>
-                <dt>Diagnóstico</dt><dd>{{ d.diagnostico ?? '—' }}</dd>
-                <dt>Médico</dt><dd>{{ d.solicitud.medico ?? '—' }}</dd>
-                <dt>Se requiere</dt><dd>{{ d.solicitud.fechaRequerida ? (d.solicitud.fechaRequerida | date: 'dd/MM/yyyy') : '—' }}</dd>
-                <dt>Solicita</dt><dd>{{ d.solicitud.servicioSolicita ?? '—' }}</dd>
-              </dl>
-              <div class="sp-nota">
-                <span>Nota del médico</span>
-                <pre class="nota-medico">{{ notaMedico() || 'La solicitud no trae nota.' }}</pre>
-              </div>
+              <span class="tp-dato tp-dx" [title]="d.diagnostico ?? ''">Dx <b>{{ d.diagnostico ?? '—' }}</b></span>
+              <span class="tp-dato">Médico <b>{{ d.solicitud.medico ?? '—' }}</b></span>
+              <span class="tp-dato">Se requiere <b>{{ d.solicitud.fechaRequerida ? (d.solicitud.fechaRequerida | date: 'dd/MM/yyyy') : '—' }}</b></span>
+            }
+            @if (notaMedico()) {
+              <button class="btn secondary tp-ver-nota" type="button" title="Abre la nota del médico completa, con los medicamentos marcados" (click)="notaAbierta.set(true)">📄 Ver nota</button>
             }
             @if (pacienteListo() && !corrigiendo()) {
-              <button class="link" type="button" (click)="paso1Abierto.set(!paso1Abierto())">{{ paso1Abierto() ? 'Ocultar datos de la solicitud' : 'Ver solicitud o cambiar paciente' }}</button>
+              <span class="tp-acciones">
+                <button class="link" type="button" (click)="paso1Abierto.set(!paso1Abierto())">{{ paso1Abierto() ? 'Ocultar solicitud' : 'Ver solicitud / cambiar paciente' }}</button>
+              </span>
             }
-          </aside>
+          </header>
           <div class="surtir-principal">
 
         <!-- 1. Solicitud y paciente (se esconde cuando el paciente ya está confirmado) -->
@@ -290,7 +293,7 @@
               <p class="eyebrow">Paso 1</p>
               <h2>Solicitud de procedimiento y paciente</h2>
             </div>
-            <button class="link" type="button" title="Regresa a la lista; lo que llevas se guarda para continuarlo" (click)="volverALista()">← Ver todas las solicitudes</button>
+            <button class="btn-volver" type="button" title="Regresa a la lista; lo que llevas se guarda para continuarlo" (click)="volverALista()"><span aria-hidden="true">←</span> Ver todas las solicitudes</button>
           </div>
 
           @if (detalle(); as d) {
@@ -430,9 +433,58 @@
             </div>
           }
 
+          @if (otrasEntregas().length) {
+            <!-- Oncología hace un folio por sesión y a veces dos para el mismo día: que no se surta dos veces. -->
+            <div class="banner warn otras-entregas" [class.error]="otraConMismaNota()">
+              <strong>{{ otraConMismaNota() ? '⚠ Ya se le surtió quimio con la MISMA nota en otro folio' : '⚠ Ya se le surtió quimio con otro folio en los últimos 7 días' }}</strong>
+              <ul>
+                @for (o of otrasEntregas(); track o.folioEntrega) {
+                  <li>
+                    Solicitud <b>{{ o.folioSolicitud }}</b> · sesión {{ o.sesion }} · {{ o.fecha | date: 'dd/MM HH:mm' }} · entrega <b>{{ o.folioEntrega }}</b>{{ o.mismaNota ? ' · misma nota' : '' }}
+                    @if (o.medicamentos.length) { <small>{{ o.medicamentos.join(' · ') }}</small> }
+                  </li>
+                }
+              </ul>
+              <small>Revisa con Oncología que no sea la misma quimio en dos folios antes de entregar.</small>
+            </div>
+          }
+
+          @if (detalle()?.porRevisar?.length) {
+            <div class="por-revisar">
+              @for (r of detalle()!.porRevisar!; track $index) {
+                <div class="por-revisar-linea" [title]="r.texto + ' — ' + r.motivo">
+                  <span class="por-revisar-icono">⚠ Revisa en la nota:</span>
+                  <span class="por-revisar-texto">{{ r.texto }}</span>
+                  <span class="por-revisar-motivo">{{ r.motivo }}</span>
+                </div>
+              }
+            </div>
+          }
+
+          @if (detalle()?.cambioNota; as cn) {
+            <!-- El médico cambió la nota en Intelisis después de que Farmacia ya surtió. -->
+            <div class="banner warn cambio-nota">
+              <strong>⚠ La nota cambió después de surtir (sesión {{ cn.sesion }}, {{ cn.surtidoEn | date: 'dd/MM HH:mm' }})</strong>
+              <ul>
+                @for (c of cn.cambios; track c) { <li>{{ c }}</li> }
+              </ul>
+              <small>
+                Lo que ya se entregó sigue en la baja. Si algo regresó sin usar, regístralo en <b>Ventanilla › Devoluciones</b> con el folio
+                <b>{{ cn.folioEntrega }}</b> y regresa al inventario. Lo que se agregó sale abajo para surtirlo en esta sesión.
+              </small>
+              <div class="en-linea revisar-nota">
+                <select [ngModel]="decisionNota()" (ngModelChange)="decisionNota.set($event)" aria-label="Qué se hizo">
+                  <option value="">¿Qué se hizo?</option>
+                  @for (d of decisionesNota; track d) { <option [value]="d">{{ d }}</option> }
+                </select>
+                <button class="btn" type="button" [disabled]="!decisionNota() || revisandoNota()" (click)="revisarNota()">Ya lo revisé</button>
+              </div>
+            </div>
+          }
+
           <!-- Tabla de 1 clic: un renglón por medicamento de la nota; clic en la clave = se agrega. -->
           @if (detalle()?.medicamentos?.length) {
-            <p class="eyebrow titulo-tabla">Medicamentos en la nota · da clic en la clave correcta y se agrega</p>
+            <p class="eyebrow titulo-tabla">Medicamentos de la nota</p>
             @if (resumenSesiones(); as rs) {
               <!-- Sesión 2 en adelante: lo que ya se surtió de esta misma solicitud y lo que falta. -->
               <div class="resumen-sesiones">
@@ -440,103 +492,194 @@
                 @if (rs.faltan.length) { <span><b>Falta:</b> {{ rs.faltan.join(', ') }}</span> } @else { <span><b>Ya se entregó todo lo de la nota en sesiones anteriores.</b> Solo se libera lo que el paciente devuelva.</span> }
               </div>
             }
-            <div class="table-wrap">
-              <table class="tabla-nota">
-                <thead><tr><th>En la nota</th><th>Clave</th><th class="number">Pz</th></tr></thead>
-                <tbody>
-                  @for (m of medicamentosNota(); track m.farmaco + m.soloSiNoHay; let i = $index) {
-                    @if (m.solucion && !m.soloSiNoHay && (i === 0 || !medicamentosNota()[i - 1].solucion)) {
-                      <!-- Soluciones: diluyente de cada mezcla y lavados, juntas por volumen (Farmacia también las entrega) -->
-                      <tr class="separador-soluciones"><td colspan="3">
-                        <strong>Soluciones (diluyentes y lavados)</strong>
-                        <small>Juntas por tipo y volumen: las piezas son las bolsas que pide la nota. Elige la clave de la presentación correcta.</small>
-                      </td></tr>
-                    }
-                    @if (m.soloSiNoHay && (i === 0 || !medicamentosNota()[i - 1].soloSiNoHay)) {
-                      <!-- Alternativas por desabasto: solo se agregan si falta lo indicado -->
-                      <tr class="separador-alternativas"><td colspan="3">
-                        <strong>En caso de desabasto{{ m.siNoHayDe ? " de " + nombreBonito(m.siNoHayDe) : "" }}</strong>
-                        <small>El médico indicó estas alternativas: agrégalas solo si no hay lo indicado (y marca ese como «No se surte» en el paso 3).</small>
-                      </td></tr>
-                    }
+            <div class="nota-dos-paneles">
+              <!-- Izquierda: los medicamentos de la nota como checklist; clic = se abre a la derecha. -->
+              <nav class="checklist-nota" aria-label="Medicamentos de la nota">
+                @let av = avanceNota();
+                <div class="cl-cabeza">
+                  <span><b>{{ av.resueltos }} de {{ av.total }}</b> resueltos</span>
+                  @if (av.noSurte || av.revisar) {
+                    <span>{{ av.noSurte ? av.noSurte + ' no se surte' : '' }}{{ av.noSurte && av.revisar ? ' · ' : '' }}{{ av.revisar ? av.revisar + ' por revisar' : '' }}</span>
+                  }
+                </div>
+                <div class="cl-progreso"><div [style.width.%]="av.total ? (av.resueltos * 100) / av.total : 0"></div></div>
+                @for (m of medicamentosNota(); track m.farmaco + m.soloSiNoHay; let i = $index) {
+                  @if (m.solucion && !m.soloSiNoHay && (i === 0 || !medicamentosNota()[i - 1].solucion)) {
+                    <div class="cl-grupo">Soluciones</div>
+                  }
+                  @if (m.tableta && (i === 0 || !medicamentosNota()[i - 1].tableta)) {
+                    <div class="cl-grupo" title="Tabletas, cápsulas, aprepitant, netupitant/palonosetrón: no se agregan a la indicación ni cuentan como pendientes.">No se surten en Quimioterapia</div>
+                  }
+                  @if (m.soloSiNoHay && !m.tableta && (i === 0 || !medicamentosNota()[i - 1].soloSiNoHay)) {
+                    <div class="cl-grupo">Si no hay{{ m.siNoHayDe ? ' ' + nombreBonito(m.siNoHayDe) : '' }}</div>
+                  }
+                  @let est = estadoNota(m);
+                  <button type="button" class="cl-fila" [class.sel]="seleccionNota() === claveNota(m)" [class.apagada]="est === 'tableta' || est === 'no' || est === 'alternativa'"
+                          [title]="m.texto" (click)="seleccionarNota(m)">
+                    <span class="cl-ic" [class]="'cl-ic ' + est" aria-hidden="true">{{ est === 'ok' ? '✓' : est === 'no' ? '✕' : est === 'parcial' ? '½' : '' }}</span>
+                    <span class="cl-txt">{{ m.farmaco }}<small>{{ resumenFilaNota(m) }}</small></span>
+                    <span class="cl-pz">{{ piezasFilaNota(m) }}</span>
+                  </button>
+                }
+                @for (r of detalle()?.porRevisar ?? []; track $index) {
+                  <div class="cl-fila apagada" [title]="r.texto + ' — ' + r.motivo">
+                    <span class="cl-ic revisar" aria-hidden="true">!</span>
+                    <span class="cl-txt">Renglón por revisar<small>{{ r.texto }}</small></span>
+                    <span class="cl-pz"></span>
+                  </div>
+                }
+              </nav>
+
+              <!-- Derecha: solo el medicamento que se está resolviendo. -->
+              <div class="panel-nota">
+                @for (m of medicamentosNota(); track m.farmaco + m.soloSiNoHay) {
+                  @if (seleccionNota() === claveNota(m)) {
                     @let agregados = renglonesDe(m);
                     @let pidePiezas = pendientePiezas()?.farmaco === claveNota(m);
                     @let historial = historialDe(m);
                     @let bloqueo = bloqueoDe(m);
-                    <tr [class.hecho]="agregados.length" [class.activo]="pidePiezas" [class.ya-surtido]="!!bloqueo && !agregados.length" [class.fila-alternativa]="m.soloSiNoHay && !agregados.length">
-                      <td class="en-nota" [title]="m.texto">
-                        <strong>{{ m.farmaco }}</strong>
-                        @if (m.dosisCantidad) { <span>{{ m.dosisCantidad }} {{ m.dosisUnidad }}{{ m.solucion ? " · " + m.veces + (m.veces === 1 ? " bolsa" : " bolsas") : "" }}</span> }
-                        @if (m.claves.length > 1) { <small class="cuantas-claves">{{ m.claves.length }} claves posibles · puedes sumar varias del mismo laboratorio</small> }
-                        @for (h of historial.surtido; track $index) {
-                          <small class="historial" [class.ok]="!h.devuelto" [class.pendiente]="h.devuelto">{{ h.devuelto ? '↩ Devuelto' : '✓ Ya entregado' }} en sesión {{ h.sesion }} ({{ h.fecha | date: 'dd/MM' }}): {{ h.clave }} · {{ h.piezas }} pz{{ h.devuelto ? ' · se puede volver a surtir' : '' }}</small>
+                    @let noSurte = soloNoSurtido(m);
+                    @let cob = cobertura(m);
+                    <div class="pn-cabeza">
+                      <h3>{{ m.farmaco }}</h3>
+                      <span>{{ posicionNota(m) }}</span>
+                    </div>
+                    @if (m.soloSiNoHay) {
+                      <p class="pn-aviso">Alternativa en caso de desabasto{{ m.siNoHayDe ? ' de ' + nombreBonito(m.siNoHayDe) : '' }}: agrégala solo si no hay lo indicado (y marca ese como «No se surte» en el paso 3).</p>
+                    }
+                    <div class="pn-linea-nota">{{ m.texto }}</div>
+
+                    @if (m.tableta) {
+                      <p class="pn-aviso">{{ m.motivoNoSurte || 'No se surte en Quimioterapia' }}: no se agrega a la indicación ni cuenta como pendiente.</p>
+                    } @else {
+                      <div class="pn-calc">
+                        @if (m.dosisCantidad) {
+                          <span>Dosis<b>{{ m.dosisCantidad }} {{ m.dosisUnidad }}{{ m.solucion ? ' · ' + m.veces + (m.veces === 1 ? ' bolsa' : ' bolsas') : '' }}</b></span>
                         }
-                        @for (h of historial.noSurtido; track $index) {
-                          <small class="historial pendiente">No se surtió en sesión {{ h.sesion }}{{ h.motivo ? ': ' + h.motivo : '' }}</small>
+                        @if (noSurte) {
+                          <span>Piezas<b>0</b></span>
+                        } @else if (agregados.length) {
+                          <span>Piezas<b>{{ sumaPiezas(agregados) }}</b></span>
+                          @if (cob) {
+                            <span>{{ cob.faltan ? 'Faltan' : 'Llevas' }}<b>{{ cob.faltan ? cob.faltan : cob.llevas }} {{ cob.unidad }}</b></span>
+                            <span>Sobrante<b>{{ cob.sobran || 0 }} {{ cob.unidad }}</b></span>
+                          } @else if (m.dosisCantidad) {
+                            <span class="pn-calc-aviso">No se sabe cuánto trae cada pieza: revisa que alcancen los {{ dosisTotal(m) }} {{ m.dosisUnidad }}.</span>
+                          }
+                        } @else if (m.claves.length > 1) {
+                          <span class="pn-calc-nota">{{ m.claves.length }} claves posibles · puedes sumar varias, aunque sean de otro laboratorio</span>
                         }
-                      </td>
-                      <td>
-                        @if (bloqueo && !agregados.length) {
-                          <!-- Ya entregado en otra sesión de esta solicitud y sin devolver: no se vuelve a dar. -->
-                          <div class="bloqueado">
-                            <strong>Ya se entregó ({{ bloqueo.piezas }} pz de {{ bloqueo.clave }}, sesión {{ bloqueo.sesion }}).</strong>
-                            <small>Si se recetó mal y el paciente lo regresó, registra la devolución en Ventanilla › Devoluciones con el folio <b>{{ bloqueo.folioEntrega }}</b>; después se libera aquí.</small>
-                          </div>
-                        } @else {
+                      </div>
+
+                      @for (h of historial.surtido; track $index) {
+                        <small class="historial" [class.ok]="!h.devuelto" [class.pendiente]="h.devuelto">{{ h.devuelto ? '↩ Devuelto' : '✓ Ya entregado' }} en sesión {{ h.sesion }} ({{ h.fecha | date: 'dd/MM' }}): {{ h.clave }} · {{ h.piezas }} pz{{ h.devuelto ? ' · se puede volver a surtir' : '' }}</small>
+                      }
+                      @for (h of historial.noSurtido; track $index) {
+                        <small class="historial pendiente">No se surtió en sesión {{ h.sesion }}{{ h.motivo ? ': ' + h.motivo : '' }}</small>
+                      }
+
+                      @if (noSurte) {
+                        <!-- Ninguna clave tenía existencia: queda como no surtido, sin clave elegida. -->
+                        <div class="no-surte-nota">
+                          <strong>✕ No se surte: {{ noSurte.motivoNoSurtido || 'Sin existencia en Farmacia' }}</strong>
+                          <small>Queda pendiente para la siguiente sesión; lo demás de la nota sí se entrega.</small>
+                          <button class="link" type="button" (click)="deshacerNoSurtido(m)">Deshacer</button>
+                        </div>
+                      } @else if (bloqueo && !agregados.length) {
+                        <!-- Ya entregado en otra sesión de esta solicitud y sin devolver: no se vuelve a dar. -->
+                        <div class="bloqueado">
+                          <strong>Ya se entregó ({{ bloqueo.piezas }} pz de {{ bloqueo.clave }}, sesión {{ bloqueo.sesion }}).</strong>
+                          <small>Si se recetó mal y el paciente lo regresó, registra la devolución en Ventanilla › Devoluciones con el folio <b>{{ bloqueo.folioEntrega }}</b>; después se libera aquí.</small>
+                        </div>
+                      } @else {
                         <div class="claves-sugeridas">
-                          @for (c of m.claves; track c.clave) {
+                          @for (c of clavesVisibles(m); track c.clave) {
                             @let enLista = claveAgregadaEn(agregados, c.clave);
                             @let esperando = pidePiezas && pendientePiezas()?.clave === c.clave;
-                            <button type="button" class="clave-sugerida" [class.agregada]="enLista" [class.seleccionada]="esperando" [class.sin-piezas]="c.existencia <= 0"
-                                    [attr.aria-pressed]="enLista" [title]="(enLista ? 'Clic para quitar esta clave: ' : agregados.length ? 'Sumar esta clave (solo si es del mismo laboratorio): ' : '') + c.nombre + (c.forma ? ' · ' + c.forma : '') + (c.concentracion ? ' · ' + c.concentracion : '')"
-                                    (click)="elegirClave(m, c)">
-                              <span class="ficha-linea"><strong>{{ enLista ? '✓ ' : '' }}{{ c.clave }}</strong>@if (enLista) { <small class="quitar-clave">✕ quitar</small> }
-                                <small>{{ c.existencia > 0 ? c.existencia + ' pz en Farmacia' : 'sin existencia' }}{{ c.usadaAntes ? ' · usada en el ciclo anterior' : '' }}</small></span>
-                              <span class="ficha-nombre">{{ c.nombre }}</span>
-                              @if (c.forma || c.concentracion) {
-                                <span class="ficha-detalle">{{ c.forma ?? '' }}{{ c.forma && c.concentracion ? ' · ' : '' }}{{ c.concentracion ?? '' }}</span>
-                              }
-                              @if (c.proveedores?.length) {
-                                <span class="ficha-detalle ficha-lab">Lab.: {{ (c.proveedores ?? []).join(' / ') }}</span>
-                              } @else if (m.claves.length > 1) {
-                                <span class="ficha-detalle ficha-lab">Lab. sin registrar (no se puede combinar)</span>
-                              }
-                            </button>
+                            @let sinExistencia = c.existencia <= 0 && !enLista && !esperando;
+                            @if (enLista) {
+                              <div class="clave-elegida-tira" [title]="c.nombre + (c.forma ? ' · ' + c.forma : '') + (c.concentracion ? ' · ' + c.concentracion : '')">
+                                <span class="tira-check">✓</span>
+                                <span class="tira-texto">
+                                  <strong>{{ c.clave }}</strong> {{ c.nombre }}
+                                  <small>{{ c.existencia > 0 ? c.existencia + ' pz en Farmacia' : 'sin existencia' }}{{ m.solucion && c.contenidoPorPieza ? ' · bolsa de ' + c.contenidoPorPieza + ' ' + c.unidadContenido : '' }}{{ c.proveedores?.length ? ' · Lab.: ' + (c.proveedores ?? []).join(' / ') : '' }}</small>
+                                </span>
+                                @if (agregados.length === 1) {
+                                  <label class="tira-pz">Pz
+                                    <input class="pz-editar" type="number" min="1" step="1" aria-label="Corregir piezas" title="Corrige las piezas si hace falta"
+                                           [value]="agregados[0].piezas" (change)="corregirPiezas(agregados[0].id, $any($event.target))" (keyup.enter)="$any($event.target).blur()" />
+                                  </label>
+                                }
+                                <button class="tira-quitar" type="button" title="Quitar esta clave" (click)="elegirClave(m, c)">✕ Quitar</button>
+                              </div>
+                            } @else {
+                              <button type="button" class="clave-sugerida" [class.seleccionada]="esperando" [class.sin-piezas]="c.existencia <= 0"
+                                      [disabled]="sinExistencia"
+                                      [title]="(sinExistencia ? 'Sin existencia en Farmacia, no se puede elegir: ' : esperando ? 'Clic para quitar esta clave: ' : agregados.length ? 'Sumar esta clave a la dosis (cubre lo que falta): ' : 'Usar esta clave: ') + c.nombre + (c.forma ? ' · ' + c.forma : '') + (c.concentracion ? ' · ' + c.concentracion : '')"
+                                      (click)="elegirClave(m, c)">
+                                <span class="ficha-linea"><strong>{{ c.clave }}</strong>@if (esperando) { <small class="quitar-clave">✕ quitar</small> }
+                                  <small>{{ c.existencia > 0 ? c.existencia + ' pz en Farmacia' : 'sin existencia' }}{{ c.usadaAntes ? ' · usada en el ciclo anterior' : '' }}</small></span>
+                                <span class="ficha-nombre">{{ c.nombre }}</span>
+                                @if (m.solucion && c.contenidoPorPieza) {
+                                  <span class="ficha-detalle"><b>Bolsa de {{ c.contenidoPorPieza }} {{ c.unidadContenido }}</b></span>
+                                }
+                                @if (c.forma || c.concentracion) {
+                                  <span class="ficha-detalle">{{ c.forma ?? '' }}{{ c.forma && c.concentracion ? ' · ' : '' }}{{ c.concentracion ?? '' }}</span>
+                                }
+                                @if (c.proveedores?.length) {
+                                  <span class="ficha-detalle ficha-lab">Lab.: {{ (c.proveedores ?? []).join(' / ') }}</span>
+                                } @else if (m.claves.length > 1) {
+                                  <span class="ficha-detalle ficha-lab">Lab. sin registrar</span>
+                                }
+                              </button>
+                            }
                           } @empty {
                             <small class="sub">Sin claves: usa "+ Agregar otro medicamento".</small>
                           }
                         </div>
+                        @if (m.claves.length > clavesVisibles(m).length) {
+                          <button class="link ver-otras-claves" type="button" (click)="verOtrasClaves(m)">Ver las otras {{ m.claves.length - clavesVisibles(m).length }} claves ▾</button>
+                        } @else if (clavesAbiertas().has(claveNota(m)) && dosisResuelta(m)) {
+                          <button class="link ver-otras-claves" type="button" (click)="verOtrasClaves(m)">Ocultar las otras claves ▴</button>
                         }
-                        @if (claveEsperando(m); as sel) {
-                          <div class="elegida-completa">
-                            <strong>{{ sel.clave }}</strong> {{ sel.nombre }}{{ sel.forma ? ' · ' + sel.forma : '' }}{{ sel.concentracion ? ' · ' + sel.concentracion : '' }}
-                            <small>SICOMED no sabe cuánto trae cada pieza de esta clave: escribe las piezas a la derecha y da Enter.</small>
-                          </div>
-                        }
-                      </td>
-                      <td class="number pz-celda">
                         @if (pidePiezas) {
-                          <div class="pz-captura">
+                          @if (claveEsperando(m); as sel) {
+                            <div class="elegida-completa">
+                              <strong>{{ sel.clave }}</strong> {{ sel.nombre }}{{ sel.forma ? ' · ' + sel.forma : '' }}{{ sel.concentracion ? ' · ' + sel.concentracion : '' }}
+                              <small>SICOMED no sabe cuánto trae cada pieza de esta clave: escribe las piezas y da Enter.</small>
+                            </div>
+                          }
+                          <div class="pz-captura pn-pz">
                             <app-cantidad-piezas idCampo="pz-fila" placeholder="Pz" etiqueta="Piezas a surtir" [clave]="pendientePiezas()?.clave"
                                                  [(piezas)]="piezasFila" (enter)="confirmarPiezas(m)" />
-                            <button class="btn" type="button" (click)="confirmarPiezas(m)">✓</button>
+                            <button class="btn" type="button" (click)="confirmarPiezas(m)">✓ Agregar</button>
+                            <button class="btn secondary" type="button" title="Cancelar: no agregar esta clave" (click)="cancelarPiezas(m)">Cancelar</button>
                           </div>
-                        } @else if (agregados.length === 1) {
-                          <!-- Piezas calculadas o escritas; se pueden corregir aquí. -->
-                          <input class="pz-editar" type="number" min="1" step="1" aria-label="Corregir piezas" title="Corrige las piezas si hace falta"
-                                 [value]="agregados[0].piezas" (change)="corregirPiezas(agregados[0].id, $any($event.target))" (keyup.enter)="$any($event.target).blur()" />
-                        } @else if (agregados.length) {
-                          <strong title="Varias presentaciones: corrígelas en la tabla de Indicación">{{ sumaPiezas(agregados) }}</strong>
-                        } @else {
-                          <span class="sub">–</span>
                         }
-                      </td>
-                    </tr>
+                      }
+
+                      <div class="pn-pie">
+                        <span class="pn-pie-izq">
+                          @if (agregados.length && !noSurte && !bloqueo) {
+                            <button class="link" type="button" (click)="sumarPresentacion(m)">+ Sumar otra presentación</button>
+                          }
+                          @if (ningunaConExistencia(m)) {
+                            <span class="sin-existencia-todas">Ninguna clave tiene existencia.</span>
+                          }
+                        </span>
+                        <span class="pn-pie-der">
+                          @if (ningunaConExistencia(m)) {
+                            <button class="btn secondary" type="button" (click)="registrarSinExistencia(m)">No se surte (sin existencia)</button>
+                          }
+                          <button class="btn secondary" type="button" (click)="siguienteNota()">Siguiente medicamento →</button>
+                        </span>
+                      </div>
+                    }
                   }
-                </tbody>
-              </table>
+                }
+              </div>
             </div>
-            <p class="nota">Pasa el mouse sobre el medicamento para ver el renglón de la nota y sobre la clave para ver su nombre completo. Si SICOMED no puede calcular las piezas, te las pide en el renglón (Enter agrega). Cada medicamento lleva una clave: si eliges otra, se cambia; para combinar presentaciones usa "+ Agregar otro medicamento".</p>
+            <p class="nota">Da clic en un medicamento de la lista para verlo a la derecha; al completar su dosis se abre solo el siguiente que falta. Para completar una dosis con varias presentaciones (otro laboratorio u otro tamaño), da clic en otra clave o en "+ Sumar otra presentación".</p>
           }
 
           <!-- Lo que ya va en la indicación -->
@@ -545,16 +688,21 @@
               <thead><tr><th>Indicación</th><th>Laboratorio</th><th>Dosis</th><th class="number">Piezas</th><th></th></tr></thead>
               <tbody>
                 @for (r of renglones(); track r.id) {
-                  <tr>
+                  <tr [class.renglon-no-surte]="r.noSurtido">
                     <td class="nombre" [title]="r.textoMedico">
                       <strong>{{ r.principal.clave }}</strong> {{ r.principal.nombre }} <app-marca-seguridad [clave]="r.principal.clave" />
                       @if (r.alternativa) { <span class="alternativa">Si no hay: {{ r.alternativa.clave }} {{ r.alternativa.nombre }}</span> }
+                      @if (r.noSurtido) { <span class="etiqueta-no-surte">✕ No se surte: {{ r.motivoNoSurtido || 'Sin existencia en Farmacia' }}</span> }
                     </td>
                     <td>{{ laboratorioDe(r.principal.clave) || '—' }}</td>
-                    <td>{{ r.dosis }}</td>
+                    <td>{{ textoDosis(r) }}</td>
                     <td class="number">
-                      <input class="pz-editar" type="number" min="1" step="1" aria-label="Corregir piezas"
-                             [value]="r.piezas" (change)="corregirPiezas(r.id, $any($event.target))" (keyup.enter)="$any($event.target).blur()" />
+                      @if (r.noSurtido) {
+                        <strong class="pz-no-surte" title="No se entrega: no se descuenta nada del inventario">0</strong>
+                      } @else {
+                        <input class="pz-editar" type="number" min="1" step="1" aria-label="Corregir piezas"
+                               [value]="r.piezas" (change)="corregirPiezas(r.id, $any($event.target))" (keyup.enter)="$any($event.target).blur()" />
+                      }
                     </td>
                     <td><button class="link danger" type="button" (click)="quitarRenglon(r.id)">Quitar</button></td>
                   </tr>
@@ -576,6 +724,26 @@
               </div>
             }
             <div>
+              @if (notasParaSumar().length) {
+                <div class="field">
+                  <label for="para-nota">¿Para cuál medicamento de la nota?</label>
+                  <select id="para-nota" [ngModel]="paraNota() ?? ''" (ngModelChange)="elegirParaNota($event)">
+                    <option value="">Ninguno (medicamento aparte, lo lleno a mano)</option>
+                    @for (m of notasParaSumar(); track claveNota(m)) {
+                      <option [value]="claveNota(m)">{{ m.farmaco }}{{ m.dosisCantidad ? ' · ' + dosisTotal(m) + ' ' + m.dosisUnidad : '' }}{{ m.soloSiNoHay ? ' (si no hay)' : '' }}</option>
+                    }
+                  </select>
+                  @if (resumenFormulario(); as rf) {
+                    @if (rf.completa) {
+                      <small class="cobertura completa">La dosis ya está completa{{ rf.cob ? ' (' + rf.cob.llevas + ' de ' + rf.cob.total + ' ' + rf.cob.unidad + ')' : '' }}: para sumar otra presentación, baja primero las piezas de la que ya está.</small>
+                    } @else if (rf.plan?.recorte) {
+                      <small class="cobertura incompleta">Ya lleva {{ rf.cob?.llevas }} de {{ rf.cob?.total }} {{ rf.cob?.unidad }}: a la presentación anterior se le baja a {{ rf.plan!.recorte!.piezas }} pz y esta cubre los {{ rf.plan!.faltan }} {{ rf.cob?.unidad }} que faltan.</small>
+                    } @else if (rf.cob && rf.cob.faltan) {
+                      <small class="cobertura incompleta">Ya lleva {{ rf.cob.llevas }} de {{ rf.cob.total }} {{ rf.cob.unidad }}: esta presentación cubre los {{ rf.cob.faltan }} {{ rf.cob.unidad }} que faltan.</small>
+                    }
+                  }
+                </div>
+              }
               <div class="field">
                 <label for="texto-renglon">Renglón de la nota (opcional)</label>
                 <input id="texto-renglon" [ngModel]="textoRenglon()" (ngModelChange)="textoRenglon.set($event)" placeholder="Copia el renglón que estás transcribiendo" />
@@ -610,10 +778,10 @@
               </div>
               <div class="en-linea">
                 <div class="field">
-                  <label for="dosis-cantidad">Dosis a preparar (opcional)</label>
+                  <label for="dosis-cantidad">{{ notaDelFormulario() ? 'Dosis que cubre (lo que falta)' : 'Dosis a preparar (opcional)' }}</label>
                   <div class="en-linea">
                     <input id="dosis-cantidad" type="number" min="0" step="any" [ngModel]="dosisCantidad()" (ngModelChange)="dosisCantidad.set($event === null || $event === '' ? null : +$event)" placeholder="280" />
-                    <select [ngModel]="dosisUnidad()" (ngModelChange)="dosisUnidad.set($event)" aria-label="Unidad">
+                    <select [ngModel]="dosisUnidad()" (ngModelChange)="dosisUnidad.set($event)" aria-label="Unidad" [disabled]="!!notaDelFormulario()">
                       @for (u of unidades; track u) { <option [value]="u">{{ u }}</option> }
                     </select>
                   </div>
@@ -621,6 +789,13 @@
                 <div class="field">
                   <label for="por-pieza">Contenido por frasco ({{ dosisUnidad() }})</label>
                   <input id="por-pieza" type="number" min="0" step="any" [ngModel]="contenidoPorPieza()" (ngModelChange)="contenidoPorPieza.set($event === null || $event === '' ? null : +$event)" placeholder="300" />
+                  @if (leyendoFicha()) {
+                    <small class="sub">Leyendo lo que trae cada pieza…</small>
+                  } @else if (principal() && notaDelFormulario() && contenidoPorPieza()) {
+                    <small class="sub">Leído de la descripción de {{ principal()!.clave }}; corrígelo si no es así.</small>
+                  } @else if (principal() && notaDelFormulario()) {
+                    <small class="sub">SICOMED no sabe cuánto trae cada pieza de esta clave: escríbelo y se calculan las piezas.</small>
+                  }
                 </div>
                 <div class="field">
                   <label for="piezas">Piezas a surtir</label>
@@ -649,9 +824,12 @@
                 <p class="eyebrow">Paso 3</p>
                 <h2>Surtir</h2>
               </div>
-              <span class="estado" [class.ok]="renglones().length && escaneoCompleto()">
-                {{ renglones().length && escaneoCompleto() ? '✓ Todo escaneado' : 'Escanea las cajas' }}
-              </span>
+              @if (renglones().length) {
+                @let av3 = avanceSurtido();
+                <span class="avance-surtido" [class.ok]="escaneoCompleto()">
+                  @if (escaneoCompleto()) { ✓ Todo escaneado } @else { <b>{{ av3.hechas }} de {{ av3.total }}</b> piezas escaneadas }
+                </span>
+              }
             </div>
 
             <!-- Escaneo continuo: cualquier caja, en cualquier orden; SICOMED sabe de qué medicamento es. -->
@@ -663,16 +841,27 @@
                 }
               </div>
             }
-            <div class="escaner-grande" [class.listo]="renglones().length && escaneoCompleto()">
-              <label for="escaner-surtido">Escanea las cajas de todos los medicamentos, en cualquier orden: SICOMED reconoce cada caja y la acomoda en su medicamento de la nota</label>
-              <div class="scanner">
-                <input id="escaner-surtido" [(ngModel)]="codigoFrasco" (keyup.enter)="escanearFrasco()" autocomplete="off"
-                       placeholder="Da clic aquí y pasa las cajas por el lector" />
-                <button type="button" title="Leer lo escrito" (click)="escanearFrasco()">▣</button>
-                <button type="button" title="Escanear con la cámara" aria-label="Escanear con la cámara" (click)="camara.set(true)">📷</button>
+            <div class="surtir-caja">
+              <div class="escaner-linea" [class.listo]="renglones().length && escaneoCompleto()">
+                <label class="escaner-campo" for="escaner-surtido">
+                  <svg width="22" height="16" viewBox="0 0 22 16" aria-hidden="true"><g fill="currentColor"><rect x="0" y="0" width="2" height="16"/><rect x="4" y="0" width="1" height="16"/><rect x="7" y="0" width="3" height="16"/><rect x="12" y="0" width="1" height="16"/><rect x="15" y="0" width="2" height="16"/><rect x="19" y="0" width="1" height="16"/></g></svg>
+                  <input id="escaner-surtido" [(ngModel)]="codigoFrasco" (keyup.enter)="escanearFrasco()" autocomplete="off"
+                         placeholder="Pasa las cajas por el lector, en cualquier orden" aria-label="Escanear cajas" />
+                </label>
+                <button class="escaner-boton" type="button" title="Leer lo escrito" (click)="escanearFrasco()">⏎</button>
+                <button class="escaner-boton" type="button" title="Escanear con la cámara" aria-label="Escanear con la cámara" (click)="camara.set(true)">📷</button>
+                <button class="escaner-ayuda" type="button" [class.abierta]="ayudaSurtir()" title="Cómo funciona el escaneo" (click)="ayudaSurtir.set(!ayudaSurtir())">?</button>
               </div>
+              @if (ayudaSurtir()) {
+                <ul class="ayuda-surtir">
+                  <li>Cada caja escaneada cuenta lo que falta, hasta una caja completa (ej. una caja de 3 ampolletas cuenta hasta 3). Si diste menos, quita piezas en su lote (−).</li>
+                  <li>Si el código trae lote (GS1) se toma ese lote; si no, el que caduca primero (marcado con *).</li>
+                  <li>Un lote vencido no se surte. Los de red fría se sacan del refrigerador al final.</li>
+                  <li>En <b>⋯</b> de cada medicamento: surtir parcial, no se surte, o caja sin código.</li>
+                </ul>
+              }
               @if (ultimoEscaneo(); as u) {
-                <p [class]="'resultado-escaneo ' + u.tipo" role="status">{{ u.texto }}</p>
+                <p [class]="'resultado-escaneo linea ' + u.tipo" role="status">{{ u.texto }}</p>
               }
               @if (codigoSinClave()) {
                 <div class="codigo-nuevo">
@@ -685,137 +874,157 @@
                   <button class="link" type="button" (click)="codigoSinClave.set(null)">Ninguno</button>
                 </div>
               }
-            </div>
-            @if (camara()) {
-              <app-escaner-camara [continuo]="true" (leido)="frascoDesdeCamara($event)" (cerrar)="camara.set(false)" />
-            }
+              @if (camara()) {
+                <app-escaner-camara [continuo]="true" (leido)="frascoDesdeCamara($event)" (cerrar)="camara.set(false)" />
+              }
 
-            <div class="surtido-lista">
-              @for (r of renglones(); track r.id) {
-                @let falta = existenciaDe(r) < r.piezas;
-                @let hechas = escaneadas(r);
-                @let completo = !r.sinEscaneo && hechas === r.piezas;
-                <article class="surtido-item" [class.listo]="completo || r.sinEscaneo" [class.falta]="falta && !completo && !r.noSurtido" [class.no-surtida]="r.noSurtido">
-                  <div class="surtido-cabeza">
-                    <div class="surtido-medicamento">
-                      @if (r.alternativa) {
-                        <select class="celda" [ngModel]="r.usar" (ngModelChange)="cambiarRenglon(r.id, { usar: $event })" aria-label="Medicamento que se surte">
-                          <option value="PRINCIPAL">{{ r.principal.clave }} · {{ r.principal.nombre }}</option>
-                          <option value="ALTERNATIVA">{{ r.alternativa.clave }} · {{ r.alternativa.nombre }} (alternativa)</option>
-                        </select>
-                      } @else {
-                        <div class="surtido-nombre" [title]="r.principal.nombre">
-                          <strong>{{ r.principal.clave }}</strong> {{ r.principal.nombre }}
-                        </div>
-                      }
-                      <div class="surtido-datos">
-                        <span>Dosis <strong>{{ r.dosis }}</strong></span>
-                        <app-marca-seguridad [clave]="claveSurtida(r)" />
-                      </div>
-                    </div>
-                    @if (r.noSurtido) {
-                      <span class="estado mal">No se surte</span>
-                    } @else if (r.sinEscaneo) {
-                      <span class="contador">Sin escaneo</span>
-                    } @else {
-                      <span class="contador" [class.ok]="completo" [class.mal]="hechas > r.piezas">{{ hechas }} <small>de {{ r.piezas }}</small></span>
-                    }
-                  </div>
-
-                  @if (r.noSurtido) {
-                    <!-- No se entrega este medicamento; lo demás de la indicación sí. -->
-                    <div class="no-surtido">
-                      <span>¿Por qué no se surte?</span>
-                      <div class="segmentado" role="group" aria-label="Motivo de no surtir">
-                        @for (m of motivosNoSurtido; track m) {
-                          <button type="button" [class.elegido]="r.motivoNoSurtido === m" (click)="cambiarRenglon(r.id, { motivoNoSurtido: m })">{{ m }}</button>
-                        }
-                      </div>
-                      <input class="celda" [ngModel]="r.motivoNoSurtido" (ngModelChange)="cambiarRenglon(r.id, { motivoNoSurtido: $event })"
-                             maxlength="200" placeholder="U otro motivo (escríbelo)" aria-label="Motivo de no surtir" />
-                      <button class="link" type="button" (click)="marcarNoSurtido(r, false)">Sí se surte</button>
-                    </div>
-                  } @else {
-                    @if (!r.sinEscaneo) {
-                      <div class="barra" aria-hidden="true">
-                        @for (i of cuadros(r.piezas); track $index) {
-                          <span [class.lleno]="$index < hechas"></span>
-                        }
-                      </div>
-                      @if (lotesEscaneados(r).length) {
-                        <div class="lotes-escaneados">
-                          @for (l of lotesEscaneados(r); track l.lote) {
-                            <span class="lote-chip" [title]="'Caduca ' + (l.caducidad | date: 'dd/MM/yyyy') + (l.fefo ? ' · la caja no trae lote: se tomó el que caduca primero' : '')">
-                              Lote <strong>{{ l.lote }}</strong> × {{ l.piezas }}{{ l.fefo ? ' *' : '' }}
-                              <button type="button" aria-label="Quitar una pieza de este lote" title="Quitar una pieza" (click)="quitarEscaneo(r, l.lote)">−</button>
-                            </span>
-                          }
-                        </div>
-                      }
-                      @if (falta && !completo) {
-                        <p class="aviso mal">
-                          En Farmacia hay {{ existenciaDe(r) }} de {{ r.piezas }} {{ r.piezas === 1 ? 'pieza' : 'piezas' }}.
-                          {{ r.alternativa && r.usar === 'PRINCIPAL' ? 'Surte la alternativa' : 'Pide a Almacén' }} o márcalo como «No se surte» para entregar lo demás.
-                        </p>
-                      }
-                      @if (r.parcial) {
-                        <div class="no-surtido">
-                          <span>Se surte incompleto: {{ escaneadas(r) }} de {{ r.piezas }} piezas. Lo que falta queda pendiente. ¿Por qué?</span>
-                          <div class="segmentado" role="group" aria-label="Motivo del surtido parcial">
-                            @for (m of motivosParcial; track m) {
-                              <button type="button" [class.elegido]="r.motivoParcial === m" (click)="cambiarRenglon(r.id, { motivoParcial: m })">{{ m }}</button>
+              @if (renglones().length) {
+                <div class="table-wrap tabla-surtir-wrap">
+                  <table class="tabla-surtir">
+                    <thead><tr><th>Medicamento</th><th class="ts-pz">Piezas</th><th class="ts-lote">Lote</th><th class="ts-estado">Estado</th><th class="ts-mas"></th></tr></thead>
+                    <tbody>
+                      @for (r of renglones(); track r.id) {
+                        @let falta = existenciaDe(r) < r.piezas;
+                        @let hechas = escaneadas(r);
+                        @let completo = !r.sinEscaneo && hechas === r.piezas;
+                        @let sob = sobrante(r);
+                        @let detalleVisible = r.noSurtido || r.parcial || r.sinEscaneo || (falta && !completo) || (sob !== null && sob !== 0) || pideMotivoAlternativa(r);
+                        <tr class="ts-fila" [class.ts-con-detalle]="detalleVisible" [class.ts-no]="r.noSurtido">
+                          <td class="ts-med">
+                            @if (r.alternativa && !r.noSurtido) {
+                              <select class="celda" [ngModel]="r.usar" (ngModelChange)="cambiarRenglon(r.id, { usar: $event })" aria-label="Medicamento que se surte">
+                                <option value="PRINCIPAL">{{ r.principal.clave }} · {{ r.principal.nombre }}</option>
+                                <option value="ALTERNATIVA">{{ r.alternativa.clave }} · {{ r.alternativa.nombre }} (alternativa)</option>
+                              </select>
+                            } @else {
+                              <span [title]="r.principal.nombre"><strong>{{ r.principal.clave }}</strong> {{ r.principal.nombre }}</span>
                             }
-                          </div>
-                          <input class="celda" [ngModel]="r.motivoParcial" (ngModelChange)="cambiarRenglon(r.id, { motivoParcial: $event })"
-                                 maxlength="200" placeholder="U otro motivo (escríbelo)" aria-label="Motivo del surtido parcial" />
-                          <button class="link" type="button" (click)="marcarParcial(r, false)">Se surte completo</button>
-                        </div>
-                      } @else {
-                        <button class="link" type="button" (click)="marcarParcial(r, true)">Se surte incompleto (parcial)</button>
-                      }
-                      <button class="link sin-escaneo" type="button" (click)="cambiarSinEscaneo(r, true)">No se puede escanear (caja sin código)</button>
-                    } @else {
-                      <div class="surtido-acciones">
-                        <label class="surtido-lote">
-                          <span>Lote</span>
-                          <select class="celda" [ngModel]="r.lote" (ngModelChange)="cambiarRenglon(r.id, { lote: $event })">
-                            <option value="">Automático: el que caduca primero</option>
-                            @for (l of lotesDe(r); track l.id) {
-                              <option [value]="l.lote">{{ l.lote }} · cad. {{ l.caducidad | date: 'dd/MM/yyyy' }} · {{ l.piezas }} pz</option>
+                            <small>Dosis {{ r.dosis }}{{ sob !== null && sob > 0 && !r.noSurtido ? ' · sobran ' + sob + ' ' + r.dosisUnidad : '' }} <app-marca-seguridad [clave]="claveSurtida(r)" /></small>
+                          </td>
+                          <td class="ts-pz">
+                            @if (r.noSurtido) {
+                              <span class="ts-tenue">0</span>
+                            } @else if (r.sinEscaneo) {
+                              <span class="ts-tenue">{{ r.piezas }} sin escanear</span>
+                            } @else {
+                              <span class="ts-barra" [class.mal]="hechas > r.piezas"><span class="ts-relleno" [style.width.%]="r.piezas ? (Math.min(hechas, r.piezas) * 100) / r.piezas : 0"></span></span>
+                              <b [class.ts-mal]="hechas > r.piezas">{{ hechas }} / {{ r.piezas }}</b>
                             }
-                          </select>
-                        </label>
-                        <button class="link" type="button" (click)="cambiarSinEscaneo(r, false)">Volver a escanear</button>
-                      </div>
-                    }
-  
-                    @if (pideMotivoAlternativa(r)) {
-                      <input class="celda motivo" [ngModel]="r.motivoAlternativa" (ngModelChange)="cambiarRenglon(r.id, { motivoAlternativa: $event })"
-                             placeholder="Sí hay de {{ r.principal.clave }}: ¿por qué se surte la alternativa?" />
-                    }
-                    @if (sobrante(r) !== null) {
-                      @if (sobrante(r)! < 0) {
-                        <p class="aviso mal">No alcanza: faltan {{ -sobrante(r)! }} {{ r.dosisUnidad }} para la dosis de {{ r.dosisCantidad }} {{ r.dosisUnidad }}. Corrige las piezas en el paso 2.</p>
-                      } @else if (sobrante(r)! > 0) {
-                        <div class="aviso sobra">
-                          <span>Sobran <strong>{{ sobrante(r) }} {{ r.dosisUnidad }}</strong> del último frasco. ¿Qué se hace?</span>
-                          <div class="segmentado" role="group" aria-label="Destino del sobrante">
-                            <button type="button" [class.elegido]="r.destinoSobrante === 'MERMA'" (click)="cambiarRenglon(r.id, { destinoSobrante: 'MERMA' })">Se desecha (merma)</button>
-                            <button type="button" [class.elegido]="r.destinoSobrante === 'RESGUARDO'" (click)="cambiarRenglon(r.id, { destinoSobrante: 'RESGUARDO' })">Se guarda (estabilidad)</button>
-                          </div>
-                        </div>
+                          </td>
+                          <td class="ts-lote">
+                            @if (r.noSurtido) {
+                              <span class="ts-tenue">—</span>
+                            } @else if (r.sinEscaneo) {
+                              <select class="celda" [ngModel]="r.lote" (ngModelChange)="cambiarRenglon(r.id, { lote: $event })" aria-label="Lote">
+                                <option value="">Automático: el que caduca primero</option>
+                                @for (l of lotesDe(r); track l.id) {
+                                  <option [value]="l.lote">{{ l.lote }} · cad. {{ l.caducidad | date: 'MM/yyyy' }} · {{ l.piezas }} pz</option>
+                                }
+                              </select>
+                            } @else if (lotesEscaneados(r).length) {
+                              @for (l of lotesEscaneados(r); track l.lote) {
+                                <span class="ts-lote-chip" [title]="'Caduca ' + (l.caducidad | date: 'dd/MM/yyyy') + (l.fefo ? ' · la caja no trae lote: se tomó el que caduca primero' : '')">
+                                  {{ l.lote }}{{ l.fefo ? '*' : '' }} · {{ l.caducidad | date: 'MM/yy' }} × {{ l.piezas }}
+                                  <button type="button" aria-label="Quitar una pieza de este lote" title="Quitar una pieza" (click)="quitarEscaneo(r, l.lote)">−</button>
+                                </span>
+                              }
+                            } @else {
+                              <span class="ts-tenue">—</span>
+                            }
+                          </td>
+                          <td class="ts-estado">
+                            @if (r.noSurtido) {
+                              <span class="ts-est no">✕ No se surte</span>
+                            } @else if (r.parcial) {
+                              <span class="ts-est parcial">½ Parcial</span>
+                            } @else if (r.sinEscaneo) {
+                              <span class="ts-est ok">● Sin escaneo</span>
+                            } @else if (completo) {
+                              <span class="ts-est ok">● Listo</span>
+                            } @else if (hechas > r.piezas) {
+                              <span class="ts-est no">Sobran cajas</span>
+                            } @else if (falta) {
+                              <span class="ts-est no">No alcanza</span>
+                            } @else {
+                              <span class="ts-est">○ Falta {{ r.piezas - hechas }}</span>
+                            }
+                          </td>
+                          <td class="ts-mas">
+                            <button class="ts-menu-boton" type="button" title="Más opciones" [attr.aria-expanded]="menuSurtido() === r.id" (click)="menuSurtido.set(menuSurtido() === r.id ? null : r.id)">⋯</button>
+                            @if (menuSurtido() === r.id) {
+                              <div class="ts-menu" role="menu">
+                                @if (!r.noSurtido) {
+                                  @if (!r.sinEscaneo) {
+                                    <button type="button" role="menuitem" (click)="marcarParcial(r, !r.parcial); menuSurtido.set(null)">{{ r.parcial ? 'Se surte completo' : 'Surtir parcial (incompleto)' }}</button>
+                                  }
+                                  <button type="button" role="menuitem" (click)="cambiarSinEscaneo(r, !r.sinEscaneo); menuSurtido.set(null)">{{ r.sinEscaneo ? 'Volver a escanear' : 'No se puede escanear (caja sin código)' }}</button>
+                                }
+                                <button type="button" role="menuitem" [class.peligro]="!r.noSurtido" (click)="marcarNoSurtido(r, !r.noSurtido); menuSurtido.set(null)">{{ r.noSurtido ? 'Sí se surte' : 'No se surte este medicamento' }}</button>
+                              </div>
+                            }
+                          </td>
+                        </tr>
+                        @if (detalleVisible) {
+                          <tr class="ts-detalle" [class.ts-no]="r.noSurtido">
+                            <td colspan="5">
+                              @if (r.noSurtido) {
+                                <div class="ts-motivo">
+                                  <span>¿Por qué no se surte?</span>
+                                  <div class="segmentado" role="group" aria-label="Motivo de no surtir">
+                                    @for (m of motivosNoSurtido; track m) {
+                                      <button type="button" [class.elegido]="r.motivoNoSurtido === m" (click)="cambiarRenglon(r.id, { motivoNoSurtido: m })">{{ m }}</button>
+                                    }
+                                  </div>
+                                  <input class="celda" [ngModel]="r.motivoNoSurtido" (ngModelChange)="cambiarRenglon(r.id, { motivoNoSurtido: $event })"
+                                         maxlength="200" placeholder="U otro motivo" aria-label="Motivo de no surtir" />
+                                </div>
+                              } @else {
+                                @if (falta && !completo) {
+                                  <p class="ts-aviso mal">En Farmacia hay {{ existenciaDe(r) }} de {{ r.piezas }} {{ r.piezas === 1 ? 'pieza' : 'piezas' }}. {{ r.alternativa && r.usar === 'PRINCIPAL' ? 'Surte la alternativa' : 'Pide a Almacén' }}, surte parcial o márcalo como «No se surte» (en ⋯).</p>
+                                }
+                                @if (r.parcial) {
+                                  <div class="ts-motivo">
+                                    <span>Parcial: {{ hechas }} de {{ r.piezas }}; lo que falta queda pendiente. ¿Por qué?</span>
+                                    <div class="segmentado" role="group" aria-label="Motivo del surtido parcial">
+                                      @for (m of motivosParcial; track m) {
+                                        <button type="button" [class.elegido]="r.motivoParcial === m" (click)="cambiarRenglon(r.id, { motivoParcial: m })">{{ m }}</button>
+                                      }
+                                    </div>
+                                    <input class="celda" [ngModel]="r.motivoParcial" (ngModelChange)="cambiarRenglon(r.id, { motivoParcial: $event })"
+                                           maxlength="200" placeholder="U otro motivo" aria-label="Motivo del surtido parcial" />
+                                  </div>
+                                }
+                                @if (r.sinEscaneo) {
+                                  <p class="ts-aviso">Sin escanear: elige el lote en la columna Lote (o deja el automático).</p>
+                                }
+                                @if (pideMotivoAlternativa(r)) {
+                                  <input class="celda motivo" [ngModel]="r.motivoAlternativa" (ngModelChange)="cambiarRenglon(r.id, { motivoAlternativa: $event })"
+                                         placeholder="Sí hay de {{ r.principal.clave }}: ¿por qué se surte la alternativa?" />
+                                }
+                                @if (sob !== null && sob < 0) {
+                                  <p class="ts-aviso mal">No alcanza: faltan {{ -sob }} {{ r.dosisUnidad }} para {{ dosisDelRenglon(r) }} {{ r.dosisUnidad }}. Sube las piezas o suma otra presentación en el paso 2.</p>
+                                } @else if (sob !== null && sob > 0) {
+                                  <div class="ts-motivo">
+                                    <span>Sobran <b>{{ sob }} {{ r.dosisUnidad }}</b> del último frasco:</span>
+                                    <div class="segmentado" role="group" aria-label="Destino del sobrante">
+                                      <button type="button" [class.elegido]="r.destinoSobrante === 'MERMA'" (click)="cambiarRenglon(r.id, { destinoSobrante: 'MERMA' })">Se desecha (merma)</button>
+                                      <button type="button" [class.elegido]="r.destinoSobrante === 'RESGUARDO'" (click)="cambiarRenglon(r.id, { destinoSobrante: 'RESGUARDO' })">Se guarda (estabilidad)</button>
+                                    </div>
+                                  </div>
+                                }
+                              }
+                            </td>
+                          </tr>
+                        }
                       }
-                    }
-                    <button class="link no-surtir" type="button" (click)="marcarNoSurtido(r, true)">No se surte este medicamento (no hay o no se maneja)</button>
-                  }
-                </article>
+                    </tbody>
+                  </table>
+                </div>
+                @if (menuSurtido() !== null) {
+                  <div class="ts-menu-fondo" (click)="menuSurtido.set(null)"></div>
+                }
               }
             </div>
-            <ul class="nota recordatorios">
-              <li>Cada caja escaneada cuenta lo que falta, hasta una caja completa (ej. una caja de 3 ampolletas cuenta hasta 3). Si diste menos, quita piezas en su lote.</li>
-              <li>Si el código trae lote (GS1) se toma ese lote; si no, el que caduca primero (marcado con *).</li>
-              <li>Un lote vencido no se surte. Los de red fría se sacan del refrigerador al final.</li>
-            </ul>
           </section>
 
           <!-- 4. Registrar: barra fija abajo; antes de registrar se confirma con el resumen -->
@@ -831,6 +1040,21 @@
         </div>
         }
 
+        @if (notaAbierta()) {
+          <!-- La nota flotante: no tapa la pantalla, se mueve arrastrando su barra y se puede seguir eligiendo claves. -->
+          <div class="nota-flotante" role="dialog" aria-labelledby="titulo-nota" (keydown.escape)="notaAbierta.set(false)"
+               [style.left.px]="posNota()?.x" [style.top.px]="posNota()?.y" [class.movida]="!!posNota()">
+            <div class="nf-barra" title="Arrastra para moverla" (pointerdown)="empezarArrastreNota($event)">
+              <strong id="titulo-nota">📄 Nota del médico · {{ folio() || '—' }}</strong>
+              <span class="nf-botones">
+                <button type="button" class="nf-boton" [title]="notaChica() ? 'Letra normal' : 'Letra más chica'" (pointerdown)="$event.stopPropagation()" (click)="notaChica.set(!notaChica())">{{ notaChica() ? 'A+' : 'A−' }}</button>
+                <button type="button" class="nf-boton" title="Cerrar" (pointerdown)="$event.stopPropagation()" (click)="notaAbierta.set(false)">✕</button>
+              </span>
+            </div>
+            <pre class="nota-medico nf-texto" [class.chica]="notaChica()">@for (p of notaResaltada(); track $index) {@if (p.clase) {<mark [class]="'med-' + p.clase" [title]="p.titulo">{{ p.texto }}</mark>} @else {<span>{{ p.texto }}</span>}} @empty {<span>La solicitud no trae nota.</span>}</pre>
+            <small class="leyenda-nota nf-leyenda"><mark class="med-agregado">Ya tiene clave</mark> <mark class="med-pendiente">Falta</mark> <mark class="med-no-surte">No se surte</mark>@if (detalle()?.porRevisar?.length) { <mark class="med-revisar">Revisa</mark>}</small>
+          </div>
+        }
         @if (confirmando()) {
           <div class="fondo-dialogo" (click)="confirmando.set(false)">
             <div class="dialogo" role="dialog" aria-modal="true" aria-labelledby="titulo-confirmar" (click)="$event.stopPropagation()">
@@ -846,12 +1070,28 @@
                 }
               </ul>
               <p class="sub">Se descuenta del inventario de Farmacia y entra a la baja del día de Quimioterapia.</p>
+              @if (otrasEntregas().length) {
+                <div class="banner warn otras-entregas" [class.error]="otraConMismaNota()">
+                  <strong>{{ otraConMismaNota() ? '⚠ Con la MISMA nota ya se le entregó quimio en otro folio' : '⚠ Ya se le entregó quimio con otro folio en estos días' }}</strong>
+                  <ul>
+                    @for (o of otrasEntregas(); track o.folioEntrega) {
+                      <li>Solicitud {{ o.folioSolicitud }} · sesión {{ o.sesion }} · {{ o.fecha | date: 'dd/MM HH:mm' }} · entrega {{ o.folioEntrega }}{{ o.mismaNota ? ' · misma nota' : '' }}</li>
+                    }
+                  </ul>
+                  @if (otraConMismaNota()) {
+                    <label class="check-confirmar">
+                      <input type="checkbox" [ngModel]="confirmadoOtraEntrega()" (ngModelChange)="confirmadoOtraEntrega.set($event)" />
+                      Ya revisé con Oncología: es otra sesión y sí se entrega
+                    </label>
+                  }
+                </div>
+              }
               <div class="acciones">
                 <label class="field fecha-surtido">Fecha del surtido
                   <input type="date" name="fechaSurtido" [min]="inicioAnio" [max]="hoySurtido" [ngModel]="fechaSurtido()" (ngModelChange)="fechaSurtido.set($event || hoySurtido)" />
                 </label>
                 <button class="btn secondary" type="button" (click)="confirmando.set(false)">Revisar</button>
-                <button class="btn" type="button" [disabled]="guardando()" (click)="registrar()">Sí, registrar</button>
+                <button class="btn" type="button" [disabled]="guardando() || (otraConMismaNota() && !confirmadoOtraEntrega())" (click)="registrar()">Sí, registrar</button>
               </div>
             </div>
           </div>

@@ -98,6 +98,12 @@ public class CajasQuirofanoController {
         return ResponseEntity.ok(servicio.sacar(codigo, request, authentication.getName()));
     }
 
+    // Deshacer lo último que se regresó al estante: vuelve a la caja del mismo lote.
+    @PostMapping("/cajas/{codigo}/deshacer-sacado")
+    public ResponseEntity<CajaResponse> deshacerSacado(@PathVariable String codigo, @RequestBody SacarRequest request, Authentication authentication) {
+        return ResponseEntity.ok(servicio.deshacerSacado(codigo, request, authentication.getName()));
+    }
+
     @PostMapping("/cajas/{codigo}/entregar")
     public ResponseEntity<CajaResponse> entregar(@PathVariable String codigo, @RequestBody EntregarRequest request,
                                                  Authentication authentication) {
@@ -115,6 +121,18 @@ public class CajasQuirofanoController {
     @GetMapping("/medicos")
     public ResponseEntity<List<com.example.backend.farmacia.dto.CajasQuirofanoDtos.MedicoResponse>> medicos(@RequestParam String nombre) {
         return ResponseEntity.ok(servicio.medicos(nombre));
+    }
+
+    // Lista para elegir al anestesiólogo que recibe la caja (sin escribir).
+    @GetMapping("/anestesiologos")
+    public ResponseEntity<List<com.example.backend.farmacia.dto.CajasQuirofanoDtos.MedicoResponse>> anestesiologos() {
+        return ResponseEntity.ok(servicio.anestesiologos());
+    }
+
+    // Pacientes registrados en otras cajas en las últimas 24 h (primero los de la misma sala), para sugerirlos al recibir.
+    @GetMapping("/pacientes-recientes")
+    public ResponseEntity<List<ServicioCajasQuirofano.PacienteReciente>> pacientesRecientes(@RequestParam(required = false) String sala) {
+        return ResponseEntity.ok(servicio.pacientesRecientes(sala));
     }
 
     // Piezas dentro de las cajas por lote (siguen siendo de Farmacia).

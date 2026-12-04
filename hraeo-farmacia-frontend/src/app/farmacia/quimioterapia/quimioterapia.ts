@@ -26,7 +26,7 @@ import { EntregaPrevia,
   SolicitudQuimioDetalle,
 } from '../farmacia-api';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { FARMACIA_MENU } from '../farmacia-nav';
 import { CajasQuirofano, EstadoBajaArea } from '../cajas-quirofano/cajas-quirofano';
 import { Paginacion, Paginador } from '../../shared/paginador/paginador';
@@ -101,6 +101,9 @@ export const UNIDADES_DOSIS = ['mg', 'mcg', 'g', 'UI', 'ml'];
 // Unidades de peso convertibles entre sí (en mg). UI y ml no se convierten.
 const EN_MG: Record<string, number> = { mcg: 0.001, mg: 1, g: 1000 };
 
+// A 3 decimales, para que 0.1 + 0.2 no deje "faltan 0.0000001 ml".
+const redondear = (n: number) => Math.round(n * 1000) / 1000;
+
 // Quita acentos, signos y espacios de más para comparar nombres de paciente.
 function palabras(nombre: string): string[] {
   return nombre
@@ -152,6 +155,7 @@ export class Quimioterapia {
   }
 
   private readonly router = inject(Router);
+  private readonly ruta = inject(ActivatedRoute);
 
   ejecutarAccion(aviso: Aviso): void {
     this.cerrarAviso(aviso.id);
@@ -217,6 +221,34 @@ export class Quimioterapia {
   readonly cargandoLista = signal(false);
   readonly detalle = signal<SolicitudQuimioDetalle | null>(null);
   readonly cargandoDetalle = signal(false);
+  // El médico cambió la nota después de surtir: qué hizo Farmacia con eso.
+  readonly decisionesNota = [
+    'Ya se le aplicó al paciente: se queda en la baja',
+    'Regresó a Farmacia: se registró la devolución',
+    'Revisado con el médico: lo entregado sí se usa',
+  ];
+  readonly decisionNota = signal('');
+  readonly revisandoNota = signal(false);
+
+  revisarNota(): void {
+    const folio = this.detalle()?.solicitud.folio;
+    const decision = this.decisionNota();
+    if (!folio || !decision) return;
+    this.revisandoNota.set(true);
+    this.api.revisarNotaQuimio(folio, decision).subscribe({
+      next: (d) => {
+        this.revisandoNota.set(false);
+        this.decisionNota.set('');
+        this.detalle.update((actual) => (actual ? { ...actual, cambioNota: d.cambioNota ?? null } : actual));
+        this.solicitudes.update((lista) => lista.map((s) => (s.folio === folio ? { ...s, cambiosNota: [] } : s)));
+        this.mostrar(`Solicitud ${folio}: el cambio de la nota quedó revisado.`, 'ok');
+      },
+      error: (e) => {
+        this.revisandoNota.set(false);
+        this.mostrar(mensajeDeError(e, 'No se pudo guardar la revisión.'), 'error');
+      },
+    });
+  }
   // Sin Intelisis (o una hoja que no aparece): se captura la solicitud a mano, como antes.
   readonly capturaManual = signal(false);
   // Farmacia dice que el paciente de la solicitud no es el correcto y busca otro.
@@ -294,7 +326,18 @@ export class Quimioterapia {
   readonly piezasSugeridas = computed(() => {
     const cantidad = this.dosisCantidad();
     const porPieza = this.contenidoPorPieza();
-    return cantidad && porPieza && cantidad > 0 && porPieza > 0 ? Math.ceil(cantidad / porPieza) : null;
+    return cantidad && porPieza && cantidad > 0 && porPieza > 0 ? Math.ceil(+(cantidad / porPieza).toFixed(6)) : null;
+  });
+  // "+ Agregar otro medicamento" ligado a un medicamento de la nota (claveNota): cuenta para su misma dosis
+  // y se llena solo con lo que falta. fichaManual = la clave buscada con lo que trae cada pieza.
+  readonly paraNota = signal<string | null>(null);
+  readonly fichaManual = signal<ClaveSugerida | null>(null);
+  readonly leyendoFicha = signal(false);
+  // Claves agregadas por nombre (no estaban entre las sugeridas): para saber su laboratorio.
+  private readonly clavesExtra = new Map<string, ClaveSugerida>();
+  readonly notaDelFormulario = computed(() => {
+    const llave = this.paraNota();
+    return llave ? this.medicamentosNota().find((m) => this.claveNota(m) === llave) ?? null : null;
   });
   readonly renglones = signal<RenglonQuimio[]>([]);
   // Tabla de 1 clic: si no se pueden calcular las piezas de la clave elegida, se piden en su renglón.
@@ -336,7 +379,13 @@ export class Quimioterapia {
       if (entregada) faltan.push(`quitar ${this.claveSurtida(r)}: ya se entregó en la sesión ${entregada.sesion} y no se ha devuelto`);
       if (this.pideMotivoAlternativa(r) && !r.motivoAlternativa.trim()) faltan.push(`el motivo de surtir la alternativa de ${r.principal.clave}`);
       if ((this.sobrante(r) ?? 0) > 0 && !r.destinoSobrante) faltan.push(`qué se hace con el sobrante de ${this.claveSurtida(r)}`);
-      if (this.sobrante(r) !== null && this.sobrante(r)! < 0) faltan.push(`más piezas de ${this.claveSurtida(r)} (no alcanza la dosis)`);
+      if (this.sobrante(r) !== null && this.sobrante(r)! < 0) {
+        const nota = this.notaDe(r);
+        const cob = nota && this.cobertura(nota);
+        faltan.push(cob && cob.faltan > 0
+          ? `completar la dosis de ${nota.farmaco}: faltan ${cob.faltan} ${cob.unidad} (más piezas o "Sumar otra presentación")`
+          : `más piezas de ${this.claveSurtida(r)} (no alcanza la dosis)`);
+      }
       if (r.parcial && !r.sinEscaneo) {
         if (!r.escaneos.length) faltan.push(`escanear al menos una pieza de ${this.claveSurtida(r)} (o márcalo como «No se surte»)`);
         if (r.escaneos.length < r.piezas && !r.motivoParcial?.trim()) faltan.push(`por qué ${this.claveSurtida(r)} se surte incompleto`);
@@ -454,8 +503,42 @@ export class Quimioterapia {
     this.cargarResumen();
     this.api.medicosQuimio().subscribe({ next: (lista) => this.medicos.set(lista), error: () => this.medicos.set([]) });
     this.restaurarBorrador();
+    // Al recargar (F5) se queda donde estaba: la solicitud abierta va en la dirección (?folio=…).
+    this.abrirDesdeDireccion();
     // Cada cambio de la solicitud abierta se guarda en la pestaña para no perderlo al recargar.
     effect(() => this.guardarBorrador());
+    effect(() => {
+      const folio = this.detalle()?.solicitud.folio;
+      const manual = this.capturaManual() && !folio;
+      if (this.cargandoDetalle()) return; // mientras se lee la solicitud no se toca la dirección
+      untracked(() => this.ponerEnDireccion(folio ? String(folio) : null, manual));
+    });
+  }
+
+  /** Pone (o quita) la solicitud abierta en la dirección, sin agregar pasos al botón "atrás". */
+  private ponerEnDireccion(folio: string | null, manual: boolean): void {
+    const actual = this.ruta.snapshot.queryParamMap;
+    const captura = manual ? 'manual' : null;
+    if ((actual.get('folio') ?? null) === folio && (actual.get('captura') ?? null) === captura) return;
+    this.router.navigate([], { relativeTo: this.ruta, queryParams: { folio, captura }, replaceUrl: true });
+  }
+
+  /** La dirección trae una solicitud (se recargó la página): se vuelve a abrir con lo que se llevaba. */
+  private abrirDesdeDireccion(): void {
+    const parametros = this.ruta.snapshot.queryParamMap;
+    const folio = parametros.get('folio');
+    const abierta = this.leerBorrador(this.claveBorrador());
+    if (folio && /^\d{1,9}$/.test(folio)) {
+      if (this.enPausa()?.folioIntelisis === folio) this.enPausa.set(this.leerBorrador(`${this.claveBorrador()}.pausa`));
+      this.restaurando = abierta?.folioIntelisis === folio ? abierta : null;
+      this.abrirSolicitud(folio);
+    } else if (parametros.get('captura') === 'manual' && abierta?.capturaManual) {
+      // Captura a mano (sin Intelisis): se retoma igual que "Continuar"; la otra a medias, si había, se conserva.
+      const pausa = this.leerBorrador(`${this.claveBorrador()}.pausa`);
+      this.enPausa.set(abierta);
+      this.continuarPausada();
+      this.enPausa.set(pausa);
+    }
   }
 
   // ---------- Avance guardado en la pestaña ----------
@@ -674,14 +757,125 @@ export class Quimioterapia {
     return de && a ? (c.contenidoPorPieza * de) / a : null;
   }
 
-  /** Frascos para la dosis de la nota: dosis ÷ lo que trae cada frasco, redondeado hacia arriba. */
-  piezasCalculadas(m: MedicamentoEnNota, c: ClaveSugerida): number | null {
-    // Soluciones: una bolsa por cada vez que aparece en la nota (diluyentes y lavados).
-    if (m.solucion) return m.veces || 1;
+  /**
+   * Frascos para la dosis de la nota: dosis ÷ lo que trae cada frasco, redondeado hacia arriba. cantidad = lo que
+   * falta cuando se combina con otra presentación (ej. faltan 50 ml → 1 bolsa de 50 ml); sin ella, la dosis completa.
+   */
+  piezasCalculadas(m: MedicamentoEnNota, c: ClaveSugerida, cantidad?: number): number | null {
     const porPieza = this.contenidoEnUnidadDeDosis(m, c);
-    if (!m.dosisCantidad || m.dosisCantidad <= 0 || !porPieza) return null;
+    const total = this.dosisTotal(m);
+    // Soluciones sin los ml de la bolsa: una bolsa por cada vez que aparece en la nota (diluyentes y lavados).
+    if (m.solucion && (!porPieza || !total)) return m.veces || 1;
+    const objetivo = cantidad ?? total;
+    if (!objetivo || objetivo <= 0 || !porPieza) return null;
     // toFixed evita que 1200 / 1000.0000001 se vuelva 2 por un error de decimales.
-    return Math.ceil(+(m.dosisCantidad / porPieza).toFixed(6));
+    return Math.ceil(+(objetivo / porPieza).toFixed(6));
+  }
+
+  /** Lo que pide la nota en total: la dosis, o en las soluciones el volumen de cada bolsa por las veces que se usa. */
+  dosisTotal(m: MedicamentoEnNota): number | null {
+    if (!m.dosisCantidad || m.dosisCantidad <= 0) return null;
+    return redondear(m.dosisCantidad * (m.solucion ? m.veces || 1 : 1));
+  }
+
+  /** Lo que cubre un renglón: piezas × lo que trae cada pieza (null si no se sabe lo que trae). */
+  cubreRenglon(r: RenglonQuimio): number | null {
+    return r.contenidoPorPieza && r.contenidoPorPieza > 0 ? redondear(r.contenidoPorPieza * r.piezas) : null;
+  }
+
+  /** El medicamento de la nota del que salió un renglón (null si se agregó suelto o viene del ciclo anterior). */
+  notaDe(r: RenglonQuimio): MedicamentoEnNota | null {
+    return r.deNota ? this.medicamentosNota().find((m) => this.claveNota(m) === r.deNota) ?? null : null;
+  }
+
+  /**
+   * Cuánto lleva un medicamento de la nota sumando todas sus presentaciones (ej. 2 × 100 ml + 1 × 50 ml = 250 ml).
+   * null si no tiene dosis en números, no tiene renglones o de alguna clave no se sabe lo que trae cada pieza.
+   */
+  cobertura(m: MedicamentoEnNota): { total: number; llevas: number; faltan: number; sobran: number; unidad: string } | null {
+    const total = this.dosisTotal(m);
+    const renglones = this.renglonesDe(m).filter((r) => !r.noSurtido);
+    if (!total || !renglones.length) return null;
+    let llevas = 0;
+    for (const r of renglones) {
+      const cubre = this.cubreRenglon(r);
+      if (cubre === null) return null;
+      llevas += cubre;
+    }
+    llevas = redondear(llevas);
+    return { total, llevas, faltan: Math.max(0, redondear(total - llevas)), sobran: Math.max(0, redondear(llevas - total)), unidad: m.dosisUnidad ?? '' };
+  }
+
+  /**
+   * Parte de la dosis que le toca a cada renglón cuando un medicamento de la nota se surte con varias presentaciones:
+   * en orden, cada una pone lo que trae hasta completar y la última pone lo que falte (su sobrante, o lo que no alcanza).
+   * Sin renglones combinables (no se sabe lo que trae alguna pieza) el renglón queda con la dosis que traía.
+   */
+  readonly porciones = computed(() => {
+    const mapa = new Map<number, number | null>();
+    for (const m of this.medicamentosNota()) {
+      const total = this.dosisTotal(m);
+      const renglones = this.renglonesDe(m).filter((r) => !r.noSurtido);
+      if (!total || !renglones.length || renglones.some((r) => this.cubreRenglon(r) === null)) continue;
+      let resta = total;
+      renglones.forEach((r, i) => {
+        const parte = i === renglones.length - 1 ? resta : Math.min(this.cubreRenglon(r)!, resta);
+        mapa.set(r.id, parte > 0 ? redondear(parte) : null);
+        resta = redondear(resta - Math.max(0, parte));
+      });
+    }
+    return mapa;
+  });
+
+  /** La dosis que cubre este renglón (su parte, si el medicamento va combinado). */
+  dosisDelRenglon(r: RenglonQuimio): number | null {
+    const porciones = this.porciones();
+    return porciones.has(r.id) ? porciones.get(r.id)! : r.dosisCantidad;
+  }
+
+  /** Texto de la columna Dosis: lo que cubre cada presentación ("200 ml (2 × 100 ml) de 250 ml"). */
+  textoDosis(r: RenglonQuimio): string {
+    const m = this.notaDe(r);
+    const cubre = this.cubreRenglon(r);
+    if (!m || cubre === null || !this.cobertura(m)) return r.dosis;
+    const unidad = m.dosisUnidad ?? '';
+    const parte = Math.min(cubre, this.dosisDelRenglon(r) ?? cubre);
+    return `${parte} ${unidad} (${r.piezas} × ${redondear(r.contenidoPorPieza!)} ${unidad}) de ${this.dosisTotal(m)} ${unidad}`;
+  }
+
+  /** Dosis que queda en la hoja: combinado, la parte de cada presentación ("200 ml de 250 ml"); si no, la de la nota. */
+  dosisParaRegistrar(r: RenglonQuimio): string {
+    const m = this.notaDe(r);
+    const parte = this.dosisDelRenglon(r);
+    const combinado = !!m && this.renglonesDe(m).filter((x) => !x.noSurtido).length > 1;
+    if (!m || !combinado || !parte || r.noSurtido) return r.dosis;
+    const cubre = this.cubreRenglon(r);
+    const unidad = m.dosisUnidad ?? '';
+    const suya = `${cubre === null ? parte : Math.min(cubre, parte)} ${unidad}`;
+    // El backend acepta hasta 100 caracteres de dosis.
+    const texto = `${suya} de ${r.dosis}`;
+    return texto.length <= 100 ? texto : `${suya} de ${this.dosisTotal(m)} ${unidad}`;
+  }
+
+  /**
+   * Antes de sumar otra presentación: lo que falta de la dosis. Si las claves que ya están la completan, se ve si
+   * quitándole piezas a la última queda un hueco que la nueva cubra (ej. 3 × 100 ml para 250 ml → 2 × 100 ml y faltan
+   * 50 ml). null = no se puede calcular; faltan 0 = ya está completa y no hay de dónde quitar.
+   */
+  planCombinar(m: MedicamentoEnNota): { faltan: number; recorte: { id: number; piezas: number } | null } | null {
+    const cob = this.cobertura(m);
+    if (!cob) return null;
+    if (cob.faltan > 0) return { faltan: cob.faltan, recorte: null };
+    const renglones = this.renglonesDe(m).filter((r) => !r.noSurtido);
+    const ultimo = renglones[renglones.length - 1];
+    const porPieza = ultimo.contenidoPorPieza!;
+    const otros = redondear(cob.llevas - this.cubreRenglon(ultimo)!);
+    const caben = Math.floor(+((cob.total - otros) / porPieza).toFixed(6));
+    const faltan = redondear(cob.total - otros - caben * porPieza);
+    if (caben >= 1 && caben < ultimo.piezas && faltan > 0 && ultimo.escaneos.length <= caben) {
+      return { faltan, recorte: { id: ultimo.id, piezas: caben } };
+    }
+    return { faltan: 0, recorte: null };
   }
 
   /**
@@ -732,20 +926,106 @@ export class Quimioterapia {
     return null;
   }
 
-  /** Medicamentos de la nota: primero los indicados y al final las alternativas por desabasto. */
+  /**
+   * Medicamentos de la nota: primero los indicados, luego las soluciones, las alternativas por desabasto y al final
+   * las tabletas (vía oral: no se surten en Quimioterapia, solo se informan).
+   */
   readonly medicamentosNota = computed(() => {
     const todos = this.detalle()?.medicamentos ?? [];
     return [
-      ...todos.filter((m) => !m.soloSiNoHay && !m.solucion),
+      ...todos.filter((m) => !m.soloSiNoHay && !m.solucion && !m.tableta),
       ...todos.filter((m) => m.solucion && !m.soloSiNoHay),
-      ...todos.filter((m) => m.soloSiNoHay),
+      ...todos.filter((m) => m.soloSiNoHay && !m.tableta),
+      ...todos.filter((m) => m.tableta),
     ];
+  });
+
+  // La nota en grande (para leerla completa y compararla con los medicamentos).
+  readonly notaAbierta = signal(false);
+  // Nota flotante: dónde se dejó (null = esquina de abajo a la derecha) y si va con letra chica.
+  readonly posNota = signal<{ x: number; y: number } | null>(null);
+  readonly notaChica = signal(false);
+
+  /** Arrastrar la nota flotante por su barra; no se sale de la ventana. */
+  empezarArrastreNota(e: PointerEvent): void {
+    const caja = (e.currentTarget as HTMLElement).parentElement;
+    if (!caja || e.button !== 0) return;
+    const r = caja.getBoundingClientRect();
+    const dx = e.clientX - r.left;
+    const dy = e.clientY - r.top;
+    const mover = (ev: PointerEvent) => {
+      const x = Math.min(Math.max(0, ev.clientX - dx), window.innerWidth - Math.min(r.width, 120));
+      const y = Math.min(Math.max(0, ev.clientY - dy), window.innerHeight - 40);
+      this.posNota.set({ x, y });
+    };
+    const soltar = () => {
+      window.removeEventListener('pointermove', mover);
+      window.removeEventListener('pointerup', soltar);
+    };
+    window.addEventListener('pointermove', mover);
+    window.addEventListener('pointerup', soltar);
+    e.preventDefault();
+  }
+
+  /** "010.000.3634.00 (2 pz) + 010.000.3633.00 (1 pz)": las claves que ya lleva un medicamento de la nota. */
+  resumenClaves(renglones: RenglonQuimio[]): string {
+    return renglones.map((r) => `${r.principal.clave} (${r.piezas} pz)`).join(' + ');
+  }
+
+  /**
+   * La nota partida en pedazos para resaltar cada medicamento que SICOMED encontró: agregado (ya va en la
+   * indicación), pendiente (falta pasarlo a clave) o no-surte (tabletas, aprepitant…). Se compara sin acentos
+   * ni mayúsculas, palabra completa (solo palabras de 5 letras o más del fármaco).
+   */
+  readonly notaResaltada = computed(() => {
+    const texto = this.notaMedico();
+    type Clase = 'agregado' | 'pendiente' | 'no-surte' | 'revisar';
+    const partes: { texto: string; clase: '' | Clase; titulo: string }[] = [];
+    if (!texto) return partes;
+    // Misma longitud que el original: cada letra pasa a su base sin acento, en mayúscula.
+    const plano = texto.split('').map((c) => (c.normalize('NFD')[0] ?? c).toUpperCase()[0] ?? c).join('');
+    const marcas: { inicio: number; fin: number; clase: Clase; titulo: string }[] = [];
+    // Primero lo que SICOMED no pudo leer bien (en rojo): manda sobre lo demás.
+    for (const r of this.detalle()?.porRevisar ?? []) {
+      if (!r.texto) continue;
+      for (let i = texto.indexOf(r.texto); i >= 0; i = texto.indexOf(r.texto, i + r.texto.length)) {
+        if (!marcas.some((x) => i < x.fin && i + r.texto.length > x.inicio)) {
+          marcas.push({ inicio: i, fin: i + r.texto.length, clase: 'revisar', titulo: `Revisa este renglón: ${r.motivo}` });
+        }
+      }
+    }
+    for (const m of this.medicamentosNota()) {
+      if (m.solucion) continue;
+      const clase = m.tableta ? 'no-surte' : this.renglonesDe(m).length || this.bloqueoDe(m) ? 'agregado' : 'pendiente';
+      const titulo = m.tableta ? `${m.farmaco}: ${m.motivoNoSurte || 'no se surte en Quimioterapia'}`
+        : clase === 'agregado' ? `${m.farmaco}: ya tiene clave` : `${m.farmaco}: falta pasarlo a clave`;
+      const farmaco = m.farmaco.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
+      for (const palabra of farmaco.split(/[^A-Z0-9]+/).filter((p) => p.length >= 5)) {
+        const re = new RegExp(`(?<![A-Z0-9])${palabra}(?![A-Z0-9])`, 'g');
+        for (const r of plano.matchAll(re)) {
+          const inicio = r.index ?? 0;
+          // Si la misma palabra ya quedó marcada (dos medicamentos la comparten), manda la primera.
+          if (!marcas.some((x) => inicio < x.fin && inicio + palabra.length > x.inicio)) {
+            marcas.push({ inicio, fin: inicio + palabra.length, clase, titulo });
+          }
+        }
+      }
+    }
+    marcas.sort((a, b) => a.inicio - b.inicio);
+    let desde = 0;
+    for (const x of marcas) {
+      if (x.inicio > desde) partes.push({ texto: texto.slice(desde, x.inicio), clase: '', titulo: '' });
+      partes.push({ texto: texto.slice(x.inicio, x.fin), clase: x.clase, titulo: x.titulo });
+      desde = x.fin;
+    }
+    if (desde < texto.length) partes.push({ texto: texto.slice(desde), clase: '', titulo: '' });
+    return partes;
   });
 
   /** Resumen para una sesión que no es la primera: qué ya se surtió y qué falta. */
   readonly resumenSesiones = computed(() => {
-    // (en resumenSesiones) Las alternativas por desabasto no cuentan como "falta".
-    const medicamentos = (this.detalle()?.medicamentos ?? []).filter((m) => !m.soloSiNoHay && !m.solucion);
+    // (en resumenSesiones) Las alternativas por desabasto y las tabletas no cuentan como "falta".
+    const medicamentos = (this.detalle()?.medicamentos ?? []).filter((m) => !m.soloSiNoHay && !m.solucion && !m.tableta);
     if (!this.sesiones()?.sesiones?.length || !medicamentos.length) return null;
     const surtidos: string[] = [];
     const faltan: string[] = [];
@@ -798,6 +1078,14 @@ export class Quimioterapia {
    * (ej. 100 mg = 70 mg + 30 mg), aunque sea de otro laboratorio.
    */
   elegirClave(m: MedicamentoEnNota, c: ClaveSugerida): void {
+    // Clic otra vez en la clave que espera sus piezas: se cancela (no se agrega nada).
+    const pendiente = this.pendientePiezas();
+    if (pendiente?.farmaco === this.claveNota(m) && pendiente.clave === c.clave) {
+      this.pendientePiezas.set(null);
+      this.piezasFila.set(null);
+      if (this.escaneoEnEspera()?.clave === c.clave) this.escaneoEnEspera.set(null);
+      return this.mostrar(`${m.farmaco}: se quitó ${c.clave}.`, 'info');
+    }
     const agregados = this.renglonesDe(m);
     if (this.claveAgregadaEn(agregados, c.clave)) {
       const quitar = new Set(agregados.filter((r) => r.principal.clave === c.clave).map((r) => r.id));
@@ -805,7 +1093,162 @@ export class Quimioterapia {
       if (this.pendientePiezas()?.clave === c.clave) this.pendientePiezas.set(null);
       return this.mostrar(`${m.farmaco}: se quitó ${c.clave}.`, 'info');
     }
+    // Sin existencia: se muestra para saber que no hay, pero no se puede elegir.
+    if (c.existencia <= 0) return this.mostrar(`${c.clave} no tiene existencia en Farmacia: elige otra clave que sí tenga.`, 'warn');
     this.agregarSugerencia(m, c);
+  }
+
+  // ---------- Paso 2 en dos paneles: checklist a la izquierda, el medicamento elegido a la derecha ----------
+  // El que eligió Farmacia en la lista; null = el primero que falta.
+  private readonly notaElegida = signal<string | null>(null);
+
+  /** Estado de un medicamento de la nota para el checklist. */
+  estadoNota(m: MedicamentoEnNota): 'ok' | 'parcial' | 'falta' | 'no' | 'tableta' | 'alternativa' {
+    if (m.tableta) return 'tableta';
+    if (this.soloNoSurtido(m)) return 'no';
+    if (this.dosisResuelta(m) || (this.bloqueoDe(m) && !this.renglonesDe(m).length)) return 'ok';
+    if (this.renglonesDe(m).length) return 'parcial';
+    return m.soloSiNoHay ? 'alternativa' : 'falta';
+  }
+
+  /** Los que cuentan para avanzar (las tabletas y las alternativas por desabasto no). */
+  private readonly notaPorResolver = computed(() => this.medicamentosNota().filter((m) => !m.tableta && !m.soloSiNoHay));
+
+  /** El medicamento abierto a la derecha: el elegido, o el primero que falta, o el primero de la lista. */
+  readonly seleccionNota = computed(() => {
+    const lista = this.medicamentosNota();
+    const elegido = this.notaElegida();
+    if (elegido && lista.some((m) => this.claveNota(m) === elegido)) return elegido;
+    const pendiente = this.notaPorResolver().find((m) => ['falta', 'parcial'].includes(this.estadoNota(m)));
+    const primero = pendiente ?? this.notaPorResolver()[0] ?? lista.find((m) => !m.tableta) ?? lista[0];
+    return primero ? this.claveNota(primero) : null;
+  });
+
+  readonly avanceNota = computed(() => {
+    const lista = this.notaPorResolver();
+    let listos = 0;
+    let noSurte = 0;
+    for (const m of lista) {
+      const e = this.estadoNota(m);
+      if (e === 'ok') listos++;
+      if (e === 'no') noSurte++;
+    }
+    return { total: lista.length, resueltos: listos + noSurte, listos, noSurte, revisar: this.detalle()?.porRevisar?.length ?? 0 };
+  });
+
+  seleccionarNota(m: MedicamentoEnNota): void {
+    this.notaElegida.set(this.claveNota(m));
+  }
+
+  /** "3 de 7": lugar del medicamento entre los que hay que resolver. */
+  posicionNota(m: MedicamentoEnNota): string {
+    const lista = this.notaPorResolver();
+    const i = lista.indexOf(m);
+    return i >= 0 ? `${i + 1} de ${lista.length}` : '';
+  }
+
+  /** Segunda línea del checklist: la dosis y cómo va. */
+  resumenFilaNota(m: MedicamentoEnNota): string {
+    const dosis = m.dosisCantidad ? `${m.dosisCantidad} ${m.dosisUnidad ?? ''}`.trim() : '';
+    const agregados = this.renglonesDe(m);
+    const bloqueo = this.bloqueoDe(m);
+    let estado: string;
+    switch (this.estadoNota(m)) {
+      case 'tableta': estado = m.motivoNoSurte || 'no se surte aquí'; break;
+      case 'no': estado = 'sin existencia'; break;
+      case 'ok': estado = agregados.length ? this.resumenClaves(agregados) : `ya entregado (sesión ${bloqueo?.sesion})`; break;
+      case 'parcial': {
+        const cob = this.cobertura(m);
+        estado = cob?.faltan ? `faltan ${cob.faltan} ${cob.unidad}` : 'revisa las piezas';
+        break;
+      }
+      case 'alternativa': estado = 'solo si no hay lo indicado'; break;
+      default: estado = this.ningunaConExistencia(m) ? 'ninguna clave con existencia' : 'falta elegir clave';
+    }
+    return [dosis, estado].filter(Boolean).join(' · ');
+  }
+
+  piezasFilaNota(m: MedicamentoEnNota): string {
+    if (m.tableta) return '';
+    if (this.soloNoSurtido(m)) return '0';
+    const agregados = this.renglonesDe(m).filter((r) => !r.noSurtido);
+    return agregados.length ? `${this.sumaPiezas(agregados)} pz` : '–';
+  }
+
+  /** Pasa al siguiente medicamento que falta (después del actual); si ya no falta ninguno, avisa. */
+  siguienteNota(): void {
+    const lista = this.notaPorResolver();
+    const actual = lista.findIndex((m) => this.claveNota(m) === this.seleccionNota());
+    const orden = [...lista.slice(actual + 1), ...lista.slice(0, Math.max(actual, 0))];
+    const siguiente = orden.find((m) => ['falta', 'parcial'].includes(this.estadoNota(m)));
+    if (siguiente) return this.notaElegida.set(this.claveNota(siguiente));
+    this.mostrar('Ya están todos los medicamentos de la nota: revisa la indicación abajo y pasa a surtir.', 'info');
+    setTimeout(() => document.querySelector('.table-wrap.indicacion')?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+  }
+
+  /** Al completar la dosis de un medicamento se abre solo el siguiente que falta. */
+  private avanzarSiResuelto(m: MedicamentoEnNota): void {
+    if (this.claveNota(m) !== this.seleccionNota()) return;
+    if (this.estadoNota(m) === 'ok' || this.estadoNota(m) === 'no') {
+      const hayOtro = this.notaPorResolver().some((x) => x !== m && ['falta', 'parcial'].includes(this.estadoNota(x)));
+      if (hayOtro) this.siguienteNota();
+    }
+  }
+
+  // Medicamentos (claveNota) a los que se les abrió "Ver las otras claves" aunque ya estén completos.
+  readonly clavesAbiertas = signal<Set<string>>(new Set());
+
+  /** Ya tiene clave y la dosis está completa: las demás claves se esconden para que la tabla no sea tan larga. */
+  dosisResuelta(m: MedicamentoEnNota): boolean {
+    if (!this.renglonesDe(m).length || this.pendientePiezas()?.farmaco === this.claveNota(m)) return false;
+    const cob = this.cobertura(m);
+    return !cob || !cob.faltan;
+  }
+
+  /** Las claves que se ven: todas, o solo las elegidas si la dosis ya está completa. */
+  clavesVisibles(m: MedicamentoEnNota): ClaveSugerida[] {
+    if (!this.dosisResuelta(m) || this.clavesAbiertas().has(this.claveNota(m))) return m.claves;
+    const agregados = this.renglonesDe(m);
+    return m.claves.filter((c) => this.claveAgregadaEn(agregados, c.clave));
+  }
+
+  verOtrasClaves(m: MedicamentoEnNota): void {
+    const clave = this.claveNota(m);
+    this.clavesAbiertas.update((s) => {
+      const nuevo = new Set(s);
+      if (nuevo.has(clave)) nuevo.delete(clave);
+      else nuevo.add(clave);
+      return nuevo;
+    });
+  }
+
+  /** El medicamento quedó solo como "no se surte" (todas sus claves sin existencia): su renglón, o null. */
+  soloNoSurtido(m: MedicamentoEnNota): RenglonQuimio | null {
+    const agregados = this.renglonesDe(m);
+    return agregados.length && agregados.every((r) => r.noSurtido) ? agregados[0] : null;
+  }
+
+  /** Quita el "no se surte" de la tabla: el medicamento vuelve a quedar sin clave. */
+  deshacerNoSurtido(m: MedicamentoEnNota): void {
+    const quitar = new Set(this.renglonesDe(m).map((r) => r.id));
+    this.renglones.update((lista) => lista.filter((r) => !quitar.has(r.id)));
+  }
+
+  /** Ninguna clave del medicamento tiene existencia (y no se ha agregado nada). */
+  ningunaConExistencia(m: MedicamentoEnNota): boolean {
+    return m.claves.length > 0 && m.claves.every((c) => c.existencia <= 0) && !this.renglonesDe(m).length;
+  }
+
+  /** Ninguna clave tiene existencia: queda en la indicación como "no se surte" (sin existencia) y se entrega lo demás. */
+  registrarSinExistencia(m: MedicamentoEnNota): void {
+    const c = m.claves[0];
+    if (!c || this.bloqueoDe(m)) return;
+    const id = this.siguienteId;
+    this.agregarDeNota(m, c, this.piezasCalculadas(m, c) || 1);
+    const r = this.renglones().find((x) => x.id === id);
+    if (r) this.marcarNoSurtido(r, true);
+    this.mostrar(`${m.farmaco}: queda como no surtido (sin existencia). Lo demás sí se entrega.`, 'info');
+    this.avanzarSiResuelto(m);
   }
 
   /**
@@ -815,7 +1258,10 @@ export class Quimioterapia {
   agregarSugerencia(m: MedicamentoEnNota, c: ClaveSugerida): void {
     const bloqueo = this.bloqueoDe(m);
     if (bloqueo) return this.mostrar(`${m.farmaco} ya se entregó en la sesión ${bloqueo.sesion} (${bloqueo.clave}). Si hay que cambiarlo, registra primero la devolución.`, 'error');
-    const piezas = this.piezasCalculadas(m, c);
+    // Otra presentación del mismo medicamento: sus piezas salen de lo que falta, no de la dosis completa.
+    const plan = this.renglonesDe(m).length ? this.planCombinar(m) : null;
+    if (plan && plan.faltan <= 0) return this.avisoDosisCompleta(m, c.clave);
+    const piezas = this.piezasCalculadas(m, c, plan?.faltan);
     if (!piezas) {
       this.pendientePiezas.set({ farmaco: this.claveNota(m), clave: c.clave });
       this.piezasFila.set(null);
@@ -823,7 +1269,21 @@ export class Quimioterapia {
       setTimeout(() => document.getElementById('pz-fila')?.focus());
       return;
     }
-    this.agregarDeNota(m, c, piezas);
+    this.agregarDeNota(m, c, piezas, { recorte: plan?.recorte ?? null });
+  }
+
+  /** La dosis ya está completa con lo que hay: para sumar otra presentación hay que bajar piezas primero. */
+  private avisoDosisCompleta(m: MedicamentoEnNota, clave: string): void {
+    const cob = this.cobertura(m);
+    const claves = this.renglonesDe(m).filter((r) => !r.noSurtido).map((r) => r.principal.clave).join(', ');
+    this.mostrar(`${m.farmaco}: la dosis ya está completa${cob ? ` (${cob.llevas} de ${cob.total} ${cob.unidad})` : ''} con ${claves}. `
+      + `Para sumar ${clave}, primero baja las piezas de ${claves}.`, 'warn');
+  }
+
+  /** Cancela la clave que esperaba sus piezas (no se agrega nada). */
+  cancelarPiezas(m: MedicamentoEnNota): void {
+    const c = this.claveEsperando(m);
+    if (c) this.elegirClave(m, c);
   }
 
   /** Piezas escritas en el renglón del medicamento (cuando SICOMED no las pudo calcular). */
@@ -857,7 +1317,7 @@ export class Quimioterapia {
       const c = m.claves.find((x) => x.clave === clave);
       if (c?.proveedores?.length) return c.proveedores.join(' / ');
     }
-    return '';
+    return this.clavesExtra.get(clave)?.proveedores?.join(' / ') ?? '';
   }
 
   /** Escanear la caja elige la clave: se agrega a su medicamento de la nota y la caja cuenta como pieza. */
@@ -872,21 +1332,36 @@ export class Quimioterapia {
     this.avisoEscaneo('aviso', `Esta caja es ${c.clave} ${c.nombre}: va en ${m.farmaco}. Escribe cuántas piezas se surten y da Enter.`);
   }
 
-  private agregarDeNota(m: MedicamentoEnNota, c: ClaveSugerida, piezas: number): void {
+  private agregarDeNota(
+    m: MedicamentoEnNota,
+    c: ClaveSugerida,
+    piezas: number,
+    opciones: {
+      // Piezas que se le bajan a la presentación anterior para que la nueva complete la dosis.
+      recorte?: { id: number; piezas: number } | null;
+      // Desde "+ Agregar otro medicamento": alternativa, renglón escrito y contenido corregido a mano.
+      alternativa?: { clave: string; nombre: string } | null;
+      textoMedico?: string;
+      contenido?: number | null;
+    } = {},
+  ): void {
     const dosisNota = m.dosisCantidad ? `${m.dosisCantidad} ${m.dosisUnidad ?? ''}`.trim() : '';
     const unidad = m.dosisUnidad && this.unidades.includes(m.dosisUnidad) ? m.dosisUnidad : 'mg';
-    // Otra clave del mismo medicamento se combina (ej. 100 mg = 70 mg + 30 mg), sea del laboratorio que sea.
+    // Otra clave del mismo medicamento se combina (ej. 250 ml = 2 × 100 ml + 1 × 50 ml), sea del laboratorio que sea.
     const anteriores = this.renglonesDe(m);
     const combinar = anteriores.length > 0 && anteriores.every((r) => r.principal.clave !== c.clave);
     const quitar = new Set(combinar ? [] : anteriores.map((r) => r.id));
+    const recorte = combinar ? opciones.recorte ?? null : null;
+    const texto = opciones.textoMedico?.trim() || m.texto;
+    const contenido = opciones.contenido !== undefined ? opciones.contenido : this.contenidoEnUnidadDeDosis(m, c);
     this.renglones.update((lista) => [
-      ...lista.filter((r) => !quitar.has(r.id)),
+      ...lista.filter((r) => !quitar.has(r.id)).map((r) => (recorte && r.id === recorte.id ? { ...r, piezas: recorte.piezas } : r)),
       {
         id: this.siguienteId++,
-        textoMedico: m.texto.length > 300 ? m.texto.slice(0, 300) : m.texto,
+        textoMedico: texto.length > 300 ? texto.slice(0, 300) : texto,
         deNota: this.claveNota(m),
         principal: { clave: c.clave, nombre: c.nombre },
-        alternativa: null,
+        alternativa: opciones.alternativa ?? null,
         // Sin dosis en números, queda el renglón de la nota (Farmacia lo revisa antes de registrar).
         dosis: dosisNota || (m.texto.length > 100 ? `${m.texto.slice(0, 100)}…` : m.texto),
         piezas,
@@ -895,7 +1370,7 @@ export class Quimioterapia {
         motivoAlternativa: '',
         dosisCantidad: m.dosisCantidad,
         dosisUnidad: unidad,
-        contenidoPorPieza: this.contenidoEnUnidadDeDosis(m, c),
+        contenidoPorPieza: contenido,
         destinoSobrante: null,
         escaneos: [],
         sinEscaneo: false,
@@ -906,14 +1381,21 @@ export class Quimioterapia {
     this.pendientePiezas.set(null);
     this.piezasFila.set(null);
     if (combinar) {
-      this.mostrar(`${m.farmaco}: se combinó ${c.clave} (${piezas} pz) con ${anteriores.map((r) => r.principal.clave).join(', ')}; `
-        + 'Si no querías combinarlas, da clic en la que sobra para quitarla.', 'info');
+      const cob = this.cobertura(m);
+      const bajada = recorte ? anteriores.find((r) => r.id === recorte.id) : null;
+      const suma = cob
+        ? ` Llevas ${cob.llevas} de ${cob.total} ${cob.unidad}${cob.faltan > 0 ? `; faltan ${cob.faltan} ${cob.unidad}` : ''}.`
+        : '';
+      this.mostrar(`${m.farmaco}: se combinó ${c.clave} (${piezas} pz) con ${anteriores.map((r) => r.principal.clave).join(', ')}`
+        + `${bajada ? ` (a ${bajada.principal.clave} se le bajó a ${recorte!.piezas} pz)` : ''}.${suma}`
+        + ' Si no querías combinarlas, da clic en la que sobra para quitarla.', 'info');
     } else if (anteriores.length) {
       const antes = anteriores.map((r) => r.principal.clave).join(', ');
       this.mostrar(`${m.farmaco}: se cambió ${antes} por ${c.clave} (${piezas} pz).`, 'info');
     } else {
       this.mensaje.set('');
     }
+    this.avanzarSiResuelto(m);
     const nuevo = this.codigoNuevoEnEspera();
     if (nuevo) {
       this.codigoNuevoEnEspera.set(null);
@@ -1103,7 +1585,85 @@ export class Quimioterapia {
   // ---------- 2. Indicación ----------
   elegirPrincipal(medicamento: Medicamento): void {
     this.principal.set(medicamento);
+    // ¿Para cuál medicamento de la nota es? Si no se ha dicho, el que tenga esta clave o este fármaco.
+    if (!this.paraNota()) {
+      const m = this.notaParaMedicamento(medicamento);
+      if (m) this.paraNota.set(this.claveNota(m));
+    }
+    this.leerFicha();
   }
+
+  /** Medicamentos de la nota a los que se les puede sumar otra presentación (los ya entregados no). */
+  readonly notasParaSumar = computed(() => this.medicamentosNota().filter((m) => !m.tableta && !this.bloqueoDe(m)));
+
+  private notaParaMedicamento(med: ClaveElegida): MedicamentoEnNota | null {
+    const candidatas = this.notasParaSumar();
+    const nombre = new Set(palabras(med.nombreGenerico));
+    const porClave = candidatas.filter((m) => m.claves.some((c) => c.clave === med.clave));
+    const porNombre = candidatas.filter((m) => {
+      const delFarmaco = palabras(m.farmaco);
+      return delFarmaco.length > 0 && delFarmaco.every((p) => nombre.has(p));
+    });
+    const lista = porClave.length ? porClave : porNombre;
+    // Primero al que le falta dosis, luego al que no tiene clave.
+    return lista.find((m) => (this.cobertura(m)?.faltan ?? 0) > 0) ?? lista.find((m) => !this.renglonesDe(m).length) ?? lista[0] ?? null;
+  }
+
+  /** Cambia el medicamento de la nota al que va lo que se agrega (vacío = suelto, se llena a mano). */
+  elegirParaNota(llave: string): void {
+    this.paraNota.set(llave || null);
+    this.llenarDesdeNota();
+  }
+
+  /** Lee lo que trae cada pieza de la clave buscada (para calcular sola las piezas). */
+  private leerFicha(): void {
+    const principal = this.principal();
+    this.fichaManual.set(null);
+    if (!principal) return;
+    const m = this.notaDelFormulario();
+    this.leyendoFicha.set(true);
+    this.api.claveQuimio(principal.clave, !!m?.solucion).subscribe({
+      next: (ficha) => {
+        this.leyendoFicha.set(false);
+        if (this.principal()?.clave !== ficha.clave) return;
+        this.fichaManual.set(ficha);
+        this.clavesExtra.set(ficha.clave, ficha);
+        this.llenarDesdeNota();
+      },
+      error: () => {
+        this.leyendoFicha.set(false);
+        this.llenarDesdeNota();
+      },
+    });
+  }
+
+  /**
+   * Llena el formulario con lo del medicamento de la nota: la dosis (lo que falta, si ya lleva otra presentación),
+   * su unidad, lo que trae cada frasco de la clave buscada y, con eso, las piezas.
+   */
+  private llenarDesdeNota(): void {
+    const m = this.notaDelFormulario();
+    if (!m) return;
+    const ficha = this.fichaManual();
+    const plan = this.renglonesDe(m).length ? this.planCombinar(m) : null;
+    const falta = plan ? plan.faltan : this.dosisTotal(m);
+    const unidad = m.dosisUnidad && this.unidades.includes(m.dosisUnidad) ? m.dosisUnidad : this.dosisUnidad();
+    this.dosisUnidad.set(unidad);
+    this.dosisCantidad.set(falta && falta > 0 ? falta : null);
+    this.contenidoPorPieza.set(ficha ? this.contenidoEnUnidadDeDosis(m, ficha) : null);
+    this.piezas.set(null);
+    this.dosis.set(m.dosisCantidad ? `${m.dosisCantidad} ${m.dosisUnidad ?? ''}`.trim() : m.texto.slice(0, 100));
+    this.textoRenglon.set(m.texto.length > 300 ? m.texto.slice(0, 300) : m.texto);
+  }
+
+  /** En el formulario: cuánto lleva el medicamento de la nota elegido y qué hará la nueva presentación. */
+  readonly resumenFormulario = computed(() => {
+    const m = this.notaDelFormulario();
+    if (!m) return null;
+    const cob = this.cobertura(m);
+    const plan = this.renglonesDe(m).length ? this.planCombinar(m) : null;
+    return { cob, plan, completa: !!plan && plan.faltan <= 0 };
+  });
 
   elegirAlternativa(medicamento: Medicamento): void {
     this.alternativa.set(medicamento);
@@ -1117,6 +1677,31 @@ export class Quimioterapia {
     if (!this.dosis().trim()) return this.mostrar('Escribe la dosis tal como la indicó el médico.', 'error');
     if (!piezas || piezas <= 0 || !Number.isInteger(piezas)) return this.mostrar('Escribe las piezas (frascos o ampolletas) a surtir.', 'error');
     const alternativa = this.alternativa();
+    // Ligado a un medicamento de la nota: cuenta para su misma dosis (se suma con lo que ya lleva).
+    const m = this.notaDelFormulario();
+    if (m) {
+      const bloqueo = this.bloqueoDe(m);
+      if (bloqueo) return this.mostrar(`${m.farmaco} ya se entregó en la sesión ${bloqueo.sesion} (${bloqueo.clave}).`, 'error');
+      if (this.renglonesDe(m).some((r) => r.principal.clave === principal.clave)) {
+        return this.mostrar(`${principal.clave} ya está en ${m.farmaco}: corrige sus piezas en la tabla de Indicación.`, 'warn');
+      }
+      const plan = this.renglonesDe(m).length ? this.planCombinar(m) : null;
+      if (plan && plan.faltan <= 0) return this.avisoDosisCompleta(m, principal.clave);
+      const ficha = this.fichaManual();
+      const c: ClaveSugerida = ficha?.clave === principal.clave
+        ? ficha
+        : { clave: principal.clave, nombre: principal.nombreGenerico, forma: null, concentracion: null, contenidoPorPieza: null,
+            unidadContenido: null, existencia: 0, usadaAntes: false };
+      this.agregarDeNota(m, c, piezas, {
+        recorte: plan?.recorte ?? null,
+        alternativa: alternativa ? { clave: alternativa.clave, nombre: alternativa.nombreGenerico } : null,
+        textoMedico: this.textoRenglon(),
+        contenido: this.contenidoPorPieza(),
+      });
+      this.limpiarFormulario();
+      this.formularioAbierto.set(false);
+      return;
+    }
     this.renglones.update((lista) => [
       ...lista,
       {
@@ -1139,6 +1724,11 @@ export class Quimioterapia {
         motivoNoSurtido: '',
       },
     ]);
+    this.limpiarFormulario();
+    this.mensaje.set('');
+  }
+
+  private limpiarFormulario(): void {
     this.textoRenglon.set('');
     this.principal.set(null);
     this.alternativa.set(null);
@@ -1147,7 +1737,17 @@ export class Quimioterapia {
     this.piezas.set(null);
     this.dosisCantidad.set(null);
     this.contenidoPorPieza.set(null);
-    this.mensaje.set('');
+    this.paraNota.set(null);
+    this.fichaManual.set(null);
+  }
+
+  /** "Sumar otra presentación" desde un medicamento de la nota: abre el formulario ya ligado a él. */
+  sumarPresentacion(m: MedicamentoEnNota): void {
+    this.limpiarFormulario();
+    this.paraNota.set(this.claveNota(m));
+    this.formularioAbierto.set(true);
+    this.llenarDesdeNota();
+    setTimeout(() => document.querySelector<HTMLElement>('.formulario-manual')?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
   }
 
   quitarRenglon(id: number): void {
@@ -1187,8 +1787,12 @@ export class Quimioterapia {
 
   /** Lo que sobra del último frasco (en la unidad de la dosis); null si no se capturó la dosis. */
   sobrante(r: RenglonQuimio): number | null {
-    if (!r.dosisCantidad || !r.contenidoPorPieza) return null;
-    return Math.round((r.contenidoPorPieza * r.piezas - r.dosisCantidad) * 1000) / 1000;
+    // Con varias presentaciones, cada una se compara con su parte de la dosis (la última, con lo que falte).
+    const dosis = this.dosisDelRenglon(r);
+    if (!dosis || !r.contenidoPorPieza) return null;
+    const sobra = redondear(r.contenidoPorPieza * r.piezas - dosis);
+    // Lo que queda en una bolsa de solución no se registra como merma ni resguardo (solo importa que alcance).
+    return sobra > 0 && this.notaDe(r)?.solucion ? 0 : sobra;
   }
 
   // ---------- Escaneo continuo ----------
@@ -1391,6 +1995,23 @@ export class Quimioterapia {
     return lista.map((p) => ({ ...p, actual: p.n === actual }));
   });
 
+  // ---------- Paso 3: escáner en una línea + tabla ----------
+  protected readonly Math = Math;
+  readonly ayudaSurtir = signal(false);
+  // Renglón con el menú "⋯" abierto (parcial, no se surte, sin escaneo).
+  readonly menuSurtido = signal<number | null>(null);
+  /** Piezas escaneadas contra las que hay que escanear (sin contar no surtidos ni los que van sin escaneo). */
+  readonly avanceSurtido = computed(() => {
+    let hechas = 0;
+    let total = 0;
+    for (const r of this.renglones()) {
+      if (r.noSurtido || r.sinEscaneo) continue;
+      total += r.piezas;
+      hechas += Math.min(this.escaneadas(r), r.piezas);
+    }
+    return { hechas, total };
+  });
+
   readonly confirmando = signal(false);
   // El paso 1 se esconde cuando el paciente ya está confirmado; se puede volver a abrir desde la columna.
   readonly paso1Abierto = signal(false);
@@ -1398,8 +2019,15 @@ export class Quimioterapia {
   /** Antes de registrar se muestra el resumen de lo que se entrega. */
   pedirConfirmacion(): void {
     if (this.faltanParaEntregar().length || this.guardando()) return;
+    this.confirmadoOtraEntrega.set(false);
     this.confirmando.set(true);
   }
+
+  /** Quimio que ya se le entregó al paciente con otro folio en los últimos días. */
+  readonly otrasEntregas = computed(() => this.detalle()?.otrasEntregas ?? []);
+  /** Alguna con la misma nota: puede ser la misma quimio en dos folios; hay que confirmarlo antes de entregar. */
+  readonly otraConMismaNota = computed(() => this.otrasEntregas().some((o) => o.mismaNota));
+  readonly confirmadoOtraEntrega = signal(false);
 
   // Día en que de verdad se surtió: de inicio hoy; si se captura después, se pone el día real (queda registrado).
   readonly hoySurtido = new Date().toLocaleDateString('en-CA');
@@ -1410,6 +2038,7 @@ export class Quimioterapia {
     this.confirmando.set(false);
     const paciente = this.paciente();
     if (!paciente || this.faltanParaEntregar().length || this.guardando()) return;
+    if (this.otraConMismaNota() && !this.confirmadoOtraEntrega()) return;
     this.guardando.set(true);
     const pestana = pestanaParaImprimir();
     this.api
@@ -1427,7 +2056,7 @@ export class Quimioterapia {
           alternativa: r.alternativa?.clave ?? null,
           usarAlternativa: r.usar === 'ALTERNATIVA',
           motivoAlternativa: r.usar === 'ALTERNATIVA' ? r.motivoAlternativa.trim() || null : null,
-          dosis: r.dosis,
+          dosis: this.dosisParaRegistrar(r),
           piezas: r.piezas,
           lote: r.sinEscaneo && !r.noSurtido ? r.lote || null : null,
           noSurtido: r.noSurtido,
@@ -1435,9 +2064,11 @@ export class Quimioterapia {
           grupo: r.deNota ?? null,
           motivoParcial: r.parcial && !r.noSurtido && !r.sinEscaneo && this.escaneadas(r) < r.piezas ? r.motivoParcial?.trim() || null : null,
           lotes: r.sinEscaneo || r.noSurtido ? null : this.lotesEscaneados(r).map((l) => ({ lote: l.lote, piezas: l.piezas, codigo: l.codigo || null })),
-          dosisCantidad: r.dosisCantidad,
-          dosisUnidad: r.dosisCantidad ? r.dosisUnidad : null,
-          contenidoPorPieza: r.contenidoPorPieza,
+          // Combinado: cada presentación lleva su parte de la dosis. En las soluciones no se manda lo que trae la
+          // bolsa (lo que sobra de una bolsa no es merma ni resguardo).
+          dosisCantidad: this.dosisDelRenglon(r),
+          dosisUnidad: this.dosisDelRenglon(r) ? r.dosisUnidad : null,
+          contenidoPorPieza: this.notaDe(r)?.solucion ? null : r.contenidoPorPieza,
           destinoSobrante: (this.sobrante(r) ?? 0) > 0 ? r.destinoSobrante : null,
         })),
         justificacionSinIntelisis: this.sinIntelisis() ? this.justificacionSinIntelisis().trim() : null,
@@ -1487,6 +2118,8 @@ export class Quimioterapia {
     this.renglones.set([]);
     this.pendientePiezas.set(null);
     this.formularioAbierto.set(false);
+    this.limpiarFormulario();
+    this.clavesExtra.clear();
     this.paso1Abierto.set(false);
     this.confirmando.set(false);
     this.ultimoEscaneo.set(null);

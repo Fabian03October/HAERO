@@ -595,6 +595,10 @@ export interface SolicitudQuimio {
   // Si Oncología dio otra fecha: la de Intelisis (fechaRequerida ya es la nueva) y el motivo.
   fechaOriginal: string | null;
   motivoReprogramacion: string | null;
+  // Lo que cambió el médico en la nota después del último surtido (vacío si nada o ya se revisó).
+  cambiosNota?: string[];
+  // La solicitud no trae nota: no hay medicamentos que leer.
+  sinNota?: boolean;
 }
 
 // Números del día para los recuadros y las pastillas de filtro.
@@ -631,6 +635,17 @@ export interface MedicamentoEnNota {
   // Diluyente o lavado (cloruro de sodio, glucosa…) junto por volumen; veces = bolsas.
   solucion: boolean;
   veces: number;
+  // Farmacia no lo surte en Quimioterapia (vía oral, o aprepitant, palonosetrón…): solo se informa, viene sin claves.
+  tableta?: boolean;
+  motivoNoSurte?: string | null;
+}
+
+// El médico cambió la nota después del último surtido: qué cambió y contra qué sesión.
+export interface CambioNotaQuimio {
+  cambios: string[];
+  sesion: number;
+  folioEntrega: string;
+  surtidoEn: string;
 }
 
 export interface SolicitudQuimioDetalle {
@@ -640,6 +655,22 @@ export interface SolicitudQuimioDetalle {
   medicamentos: MedicamentoEnNota[];
   // Lo último que se le surtió de quimioterapia al paciente (para repetir el ciclo).
   cicloAnterior: QuimioRegistrada | null;
+  // null si la nota no cambió después de surtir (o Farmacia ya lo revisó).
+  cambioNota?: CambioNotaQuimio | null;
+  // Pedazos de la nota que SICOMED no pudo leer bien (dosis sin medicamento, mg/m2 sin dosis total).
+  porRevisar?: { texto: string; motivo: string }[];
+  // Quimio entregada al mismo paciente en los últimos días con otro folio (para no surtirla dos veces).
+  otrasEntregas?: OtraEntregaQuimio[];
+}
+
+export interface OtraEntregaQuimio {
+  folioSolicitud: string;
+  sesion: number;
+  folioEntrega: string;
+  fecha: string;
+  // La nota es igual a la de la solicitud que se está surtiendo.
+  mismaNota: boolean;
+  medicamentos: string[];
 }
 
 export interface EstadoQuimio {
@@ -1049,6 +1080,17 @@ export class FarmaciaApi {
 
   solicitudQuimio(folio: string | number): Observable<SolicitudQuimioDetalle> {
     return this.http.get<SolicitudQuimioDetalle>(`${this.base}/quimioterapia/intelisis/${encodeURIComponent(String(folio))}`, this.cabeceras());
+  }
+
+  /** El médico cambió la nota después de surtir: Farmacia dice qué se hizo y el aviso se quita. */
+  revisarNotaQuimio(folio: string | number, decision: string): Observable<SolicitudQuimioDetalle> {
+    return this.http.post<SolicitudQuimioDetalle>(`${this.base}/quimioterapia/solicitudes/${encodeURIComponent(String(folio))}/nota-revisada`,
+      { decision }, this.cabeceras());
+  }
+
+  /** Una clave con lo que trae cada pieza ("+ Agregar otro medicamento"); solucion = bolsa de la nota (en ml). */
+  claveQuimio(clave: string, solucion: boolean): Observable<ClaveSugerida> {
+    return this.http.get<ClaveSugerida>(`${this.base}/quimioterapia/claves/${encodeURIComponent(clave)}?solucion=${solucion}`, this.cabeceras());
   }
 
   estadoQuimio(): Observable<EstadoQuimio> {

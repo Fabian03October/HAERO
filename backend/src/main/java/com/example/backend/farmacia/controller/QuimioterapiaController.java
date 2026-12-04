@@ -1,9 +1,11 @@
 package com.example.backend.farmacia.controller;
 
+import com.example.backend.farmacia.dto.QuimioterapiaDtos.ClaveSugerida;
 import com.example.backend.farmacia.dto.QuimioterapiaDtos.EstadoQuimio;
 import com.example.backend.farmacia.dto.QuimioterapiaDtos.QuimioResponse;
 import com.example.backend.farmacia.dto.QuimioterapiaDtos.RegistrarQuimioRequest;
 import com.example.backend.farmacia.dto.QuimioterapiaDtos.ReprogramarQuimioRequest;
+import com.example.backend.farmacia.dto.QuimioterapiaDtos.RevisarNotaRequest;
 import com.example.backend.farmacia.dto.QuimioterapiaDtos.SolicitudQuimio;
 import com.example.backend.farmacia.dto.QuimioterapiaDtos.ResumenQuimio;
 import com.example.backend.farmacia.dto.QuimioterapiaDtos.SesionesSolicitud;
@@ -43,6 +45,13 @@ public class QuimioterapiaController {
     public ResponseEntity<SolicitudQuimio> reprogramar(@PathVariable String folio, @RequestBody ReprogramarQuimioRequest request,
                                                        Authentication authentication) {
         return ResponseEntity.ok(servicio.reprogramar(folio, request, authentication.getName()));
+    }
+
+    // El médico cambió la nota después de surtir: Farmacia lo revisó (se aplicó, se devolvió…) y el aviso se quita.
+    @PostMapping("/solicitudes/{folio}/nota-revisada")
+    public ResponseEntity<SolicitudQuimioDetalle> revisarNota(@PathVariable String folio, @RequestBody RevisarNotaRequest request,
+                                                              Authentication authentication) {
+        return ResponseEntity.ok(servicio.revisarNota(folio, request, authentication.getName()));
     }
 
     // Sesiones ya surtidas de una solicitud (una solicitud puede cubrir varios ciclos).
@@ -92,6 +101,12 @@ public class QuimioterapiaController {
     @GetMapping("/intelisis/{folio}")
     public ResponseEntity<SolicitudQuimioDetalle> solicitud(@PathVariable String folio, Authentication authentication) {
         return ResponseEntity.ok(servicio.solicitud(folio, authentication.getName()));
+    }
+
+    // Una clave con lo que trae cada pieza (para "+ Agregar otro medicamento"); solucion = es para una bolsa (ml).
+    @GetMapping("/claves/{clave}")
+    public ResponseEntity<ClaveSugerida> clave(@PathVariable String clave, @RequestParam(defaultValue = "false") boolean solucion) {
+        return ResponseEntity.ok(servicio.clave(clave, solucion));
     }
 
     @GetMapping("/estado")

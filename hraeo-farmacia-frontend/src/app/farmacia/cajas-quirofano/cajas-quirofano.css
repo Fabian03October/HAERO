@@ -143,3 +143,124 @@ details.vale[open] summary { margin-bottom: 4px; }
 .guia col.c-estante { width: 130px; }
 .guia td { vertical-align: middle; white-space: normal; overflow-wrap: anywhere; }
 .guia .nombre-corto { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* ================= Rediseño (mismo estilo que Quimioterapia) =================
+   Blanco y gris; guinda solo para lo que se toca; verde = listo; rojo = problema; sin fondos de color grandes. */
+.hero-compacto .hero-text { max-width: 820px; font-size: 14px; }
+.qx-barra { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; margin-bottom: 14px; }
+.qx-escanear, .qx-baja { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid #e6e1d9; border-radius: 12px; background: #fff; }
+.escaner-campo { display: flex; flex: 1; align-items: center; gap: 10px; padding: 0 12px; border: 2px solid var(--color-guinda); border-radius: 10px; background: #fff; color: var(--color-guinda); }
+.escaner-campo input { flex: 1; min-width: 0; padding: 10px 0; border: 0; outline: none; background: transparent; color: var(--color-text); font: inherit; font-size: 14px; }
+.escaner-boton { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border: 1px solid #d8d2c8; border-radius: 8px; background: #fff; color: var(--color-text); font-size: 15px; cursor: pointer; }
+.escaner-boton:hover { border-color: var(--color-guinda); }
+.qx-baja { flex-wrap: wrap; justify-content: flex-end; }
+.qx-baja-texto { display: grid; flex: 1 1 180px; gap: 1px; min-width: 0; font-size: 13px; }
+.qx-baja-texto b { color: var(--color-success-text); }
+.qx-baja-texto b.pendiente { color: var(--color-text); }
+.qx-baja-texto small { color: var(--color-text-tenue); font-size: 11.5px; }
+.qx-baja .btn { padding: 7px 12px; }
+
+.qx-tablero { padding: 14px 18px; }
+.qx-tablero-cab { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; margin-bottom: 8px; }
+.qx-tablero-cab h2 { margin: 0; font-size: 16px; }
+.qx-tablero-cab .sub b { color: var(--color-text); }
+.qx-tabla { width: 100%; font-size: 13px; }
+.qx-tabla th { color: var(--color-text-tenue); font-size: 11px; letter-spacing: .05em; text-transform: uppercase; }
+.qx-tabla td small.sub { color: var(--color-text-tenue); font-size: 11.5px; }
+.qx-tabla .qx-accion { text-align: right; }
+.qx-vacio { margin: 4px 0; }
+.qx-regresaron { margin-top: 8px; font-size: 12.5px; }
+.qx-regresaron summary { color: var(--color-guinda); font-weight: 600; cursor: pointer; }
+.qx-regresaron .historial { margin-top: 8px; }
+
+.qx-caja { padding: 14px 18px; }
+.qx-caja-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.qx-caja-cab .codigo-caja { border-color: #cfc8bd; }
+.qx-caja-nombre { display: grid; gap: 1px; }
+.qx-caja-nombre strong { font-size: 15px; }
+.qx-caja-nombre small { color: var(--color-text-tenue); font-size: 12px; }
+.qx-estado { color: var(--color-text-muted); font-size: 13px; font-weight: 600; }
+.qx-estado.ok { color: var(--color-success-text); }
+.qx-estado.aviso { color: var(--color-warn-strong); }
+.qx-estado.fuera { color: var(--color-guinda); }
+.qx-caja-acciones { margin-left: auto; }
+.qx-pasos { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 12px 0 10px; padding: 0; list-style: none; color: var(--color-text-tenue); font-size: 13px; }
+.qx-pasos li { display: flex; align-items: center; gap: 6px; }
+.qx-pasos li span { display: inline-grid; place-items: center; width: 22px; height: 22px; border: 1.5px solid #cfc8bd; border-radius: 50%; font-size: 11px; font-weight: 700; }
+.qx-pasos li.hecho span { border-color: var(--color-success-text); background: var(--color-success-text); color: #fff; }
+.qx-pasos li.actual { color: var(--color-text); font-weight: 700; }
+.qx-pasos li.actual span { border-color: var(--color-guinda); color: var(--color-guinda); }
+.qx-aviso { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin: 6px 0; padding: 7px 12px; border-left: 3px solid #cfc8bd; border-radius: 6px; background: #faf8f4; color: var(--color-text-secundario); font-size: 12.5px; }
+.qx-aviso.ok { border-left-color: var(--color-success-text); }
+.qx-aviso.mal { border-left-color: var(--color-error-text); color: var(--color-error-text); }
+.qx-contenido { margin-top: 10px; }
+.qx-contenido > summary { padding: 6px 0; color: var(--color-text); font-weight: 700; cursor: pointer; }
+.qx-contenido > summary small { color: var(--color-text-tenue); font-weight: 400; }
+.qx-caja .qx-tabla tr.falta td { background: transparent; }
+.qx-nombre { display: block; overflow: hidden; max-width: 420px; text-overflow: ellipsis; white-space: nowrap; }
+.qx-est { color: var(--color-text-muted); font-size: 12.5px; white-space: nowrap; }
+.qx-est.ok { color: var(--color-success-text); }
+.qx-est.falta { color: var(--color-warn-strong); }
+
+/* Pasos 2 a 4 más tranquilos: sin fondos de color en renglones ni recuadros llamativos. */
+tr.falta td { background: transparent; }
+.sale-incompleta { border-color: #e6d3b0; background: #fffcf6; }
+.checklist tr.ok td { background: transparent; }
+.checklist tr.ok td:first-child { box-shadow: inset 3px 0 0 var(--color-success-text); }
+.checklist tr.falta td:first-child { box-shadow: inset 3px 0 0 var(--color-warn-accent); }
+.paso-paciente { background: #fff; }
+.medico-otro { margin-top: 6px; }
+@media (max-width: 900px) { .qx-barra { grid-template-columns: 1fr; } }
+/* Caja que sigue en quirófano después de su turno. */
+.qx-fuera { display: block; color: var(--color-text-tenue); font-size: 11.5px; }
+.qx-vencida { color: var(--color-error-text) !important; font-weight: 700; }
+.qx-tabla tr.qx-fila-vencida td:first-child { box-shadow: inset 3px 0 0 var(--color-error-text); }
+/* Pacientes operados hace poco: para elegir sin buscar. */
+.qx-sugeridos { margin: 4px 0 10px; }
+.qx-sugeridos-lista { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.qx-sugerido { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 10px; border: 1px solid var(--color-border, #d9d9d9); border-radius: 8px; background: #fff; cursor: pointer; text-align: left; font: inherit; max-width: 280px; }
+.qx-sugerido:hover { border-color: #611232; }
+.qx-sugerido strong { font-size: 13px; }
+.qx-sugerido small { color: var(--color-text-tenue); font-size: 11.5px; }
+/* Posible doble surtido con otra área. */
+.qx-doble { margin-top: 10px; }
+.qx-doble ul { margin: 4px 0 0; padding-left: 18px; font-size: 12.5px; }
+/* Vales e historial: plegado dentro de la tarjeta de la caja. */
+.qx-historial { margin-top: 8px; }
+.qx-historial-cuerpo { display: grid; gap: 6px; padding: 8px 2px 2px; }
+.qx-historial-titulo { display: block; margin-top: 6px; }
+.qx-historial .historial { margin: 0; }
+/* Sacar algo de la caja: opcional, plegado y tranquilo. */
+.qx-sacar { margin-top: 14px; border: 1px solid var(--color-border, #e3e3e3); border-radius: 10px; background: #fff; }
+.qx-sacar > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 10px 14px; cursor: pointer; list-style: none; }
+.qx-sacar > summary::-webkit-details-marker { display: none; }
+.qx-sacar > summary::before { content: '▸'; color: #611232; font-size: 12px; }
+.qx-sacar[open] > summary::before { content: '▾'; }
+.qx-sacar-titulo { font-weight: 700; color: #611232; font-size: 14px; }
+.qx-sacar > summary small { color: var(--color-text-tenue); font-size: 12px; }
+.qx-sacar-form { display: grid; grid-template-columns: minmax(0, 1fr) 110px; gap: 10px 12px; padding: 4px 14px 0; border-top: 1px solid var(--color-border, #eee); padding-top: 12px; }
+.qx-campo { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.qx-campo > span { font-size: 12px; font-weight: 600; color: var(--color-text-tenue); }
+.qx-campo select, .qx-campo input { width: 100%; min-width: 0; }
+.qx-campo-ancho { grid-column: 1 / -1; }
+.qx-motivos { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.qx-chip { padding: 4px 10px; border: 1px solid var(--color-border, #d9d9d9); border-radius: 999px; background: #fff; font: inherit; font-size: 12.5px; cursor: pointer; }
+.qx-chip:hover { border-color: #611232; }
+.qx-chip.activo { border-color: #611232; background: #61123210; color: #611232; font-weight: 600; }
+.qx-sacar-pie { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 12px 14px; }
+.qx-deshacer { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
+/* Pasos 2 y 3 a lo ancho, uno debajo del otro (sin huecos). */
+.qx-entregar-campos { display: grid; grid-template-columns: 200px minmax(0, 1fr) minmax(0, 1.4fr); gap: 12px 14px; align-items: start; }
+.qx-entregar-campos .en-linea { display: contents; }
+.qx-entregar-campos .field { margin: 0; min-width: 0; }
+.qx-entregar-campos .field select, .qx-entregar-campos .field input { width: 100%; min-width: 0; }
+.qx-entregar .sale-incompleta { margin-top: 14px; }
+.qx-entregar .sale-incompleta ul { columns: 2; column-gap: 28px; margin: 6px 0 10px; }
+.qx-entregar .sale-incompleta li { break-inside: avoid; }
+.qx-entregar .sale-incompleta .field { max-width: 560px; }
+.qx-entregar .card-foot { align-items: center; }
+@media (max-width: 1000px) {
+  .qx-entregar-campos { grid-template-columns: 1fr 1fr; }
+  .qx-entregar-campos .field:last-child { grid-column: 1 / -1; }
+  .qx-entregar .sale-incompleta ul { columns: 1; }
+}

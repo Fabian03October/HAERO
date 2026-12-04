@@ -92,7 +92,13 @@ final class LectorNotaQuimio {
     // Lo que no es una pieza: volumen o peso ("ML", "100 G"), el envase o la caja, o una dosis de inhalador.
     private static final Pattern NO_ES_PIEZA = Pattern.compile(
             "^(\\d+(?:[.,]\\d+)?\\s*)?(ML|MILILITROS?|L|LITROS?|G|GR|GRAMOS?|MG|ENVASE|CAJA|DOSIS|DISPARO|ATOMIZACION|GOTA|GOTAS|CM|CENTIMETROS?)\\b.*");
-    private static final Pattern DOSIS = Pattern.compile("(\\d+(?:[.,]\\d+)?)\\s*(MCG|MG|GRAMOS|GRAMO|GR|G|UI|ML)(\\s*/\\s*M2|\\s*/\\s*KG)?\\b");
+    // La unidad puede venir abreviada (MG) o escrita completa, como la pone Intelisis ("1200 MILIGRAMO").
+    private static final Pattern DOSIS = Pattern.compile(
+            "(\\d+(?:[.,]\\d+)?)\\s*(MILIGRAMOS?|MICROGRAMOS?|MILILITROS?|MCG|MG|GRAMOS|GRAMO|GR|G|UI|ML)(\\s*/\\s*M2|\\s*/\\s*KG)?\\b");
+    // "SI NO HAY REACCION, CONTINUAR…" es una indicación clínica, no un desabasto: no abre alternativas.
+    private static final Pattern NO_ES_DESABASTO = Pattern.compile(
+            "^\\W*(DE\\s+)?(REACCION(ES)?|MEJORIA|RESPUESTA|TOLERANCIA|EFECTOS?|DATOS|SINTOMAS?|DOLOR|FIEBRE|NAUSEAS?|VOMITOS?"
+                    + "|COMPLICACION(ES)?|CAMBIOS?|ALERGIAS?|EVENTOS?|INCIDENTES?|PROBLEMAS?|CONTRAINDICACION(ES)?)\\b");
 
     /** Dónde está un fármaco en las palabras de un segmento. exacta = sin errores de escritura. */
     private record Coincidencia(String farmaco, int inicio, int fin, boolean exacta) {
@@ -112,6 +118,50 @@ final class LectorNotaQuimio {
             return List.of(palabras.get(0), palabras.get(1));
         }
         return List.of(palabras.get(0));
+    }
+
+    /** Un pedazo de la nota que Farmacia debe revisar a mano: el texto tal cual (para resaltarlo) y por qué. */
+    record PorRevisar(String texto, String motivo) {
+    }
+
+    // Una dosis de peso o de unidades (no de volumen: "50 ML/HR" es velocidad, no dosis).
+    private static final Pattern DOSIS_DE_PESO = Pattern.compile(
+            "\\b\\d+(?:[.,]\\d+)?\\s*(MILIGRAMOS?|MICROGRAMOS?|MCG|MG|GRAMOS|GRAMO|GR|G|UI)\\b");
+    // Dosis por superficie corporal o por peso, escrita tal cual en la nota original (sin pasarla a mayúsculas).
+    private static final Pattern DOSIS_POR_SUPERFICIE = Pattern.compile(
+            "\\d+(?:[.,]\\d+)?\\s*(?:miligramos?|microgramos?|mcg|mg|gramos?|gr|g|ui)\\s*/\\s*(?:m2|m²|kg)", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * Lo que SICOMED no pudo leer bien y no debe pasarse: un renglón con dosis pero sin ningún medicamento
+     * reconocido ("600 MILIGRAMO VIA INTRAVENOSA EN 500 CC…") y una dosis por superficie o peso ("175 MG/M2")
+     * de un medicamento que no trae la dosis total.
+     */
+    static List<PorRevisar> porRevisar(String nota, List<Farmaco> catalogo) {
+        List<PorRevisar> revisar = new ArrayList<>();
+        if (nota == null || nota.isBlank()) {
+            return revisar;
+        }
+        for (String original : nota.split("\\r?\\n")) {
+            String renglon = original.strip();
+            if (renglon.isEmpty()) {
+                continue;
+            }
+            String linea = normalizar(renglon);
+            // "Administrar 1 g IV" es la dosis del medicamento del renglón de arriba.
+            if (SOLO_DOSIS.matcher(linea).matches() || !DOSIS_DE_PESO.matcher(linea).find()) {
+                continue;
+            }
+            List<Hallazgo> hallados = leer(renglon, catalogo);
+            if (hallados.stream().allMatch(Hallazgo::solucion)) {
+                revisar.add(new PorRevisar(renglon, "Trae dosis pero SICOMED no reconoce el medicamento: revisa qué es"));
+                continue;
+            }
+            Matcher superficie = DOSIS_POR_SUPERFICIE.matcher(renglon);
+            if (superficie.find() && hallados.stream().anyMatch(h -> !h.solucion() && h.dosisUnidad() == null)) {
+                revisar.add(new PorRevisar(superficie.group(), "Dosis por superficie o peso, sin la dosis total: calcula las piezas"));
+            }
+        }
+        return revisar;
     }
 
     /** Los fármacos que aparecen en la nota, en el orden en que los escribió el médico. */
@@ -144,7 +194,12 @@ final class LectorNotaQuimio {
             }
             String linea = normalizar(original);
             Matcher marca = MARCA_ALTERNATIVA.matcher(linea);
-            if (marca.find()) {
+            boolean hayMarca = marca.find();
+            // "SI NO HAY REACCION…": se busca otra marca más adelante en el mismo renglón; si no hay, no es alternativa.
+            while (hayMarca && NO_ES_DESABASTO.matcher(linea.substring(marca.end())).find()) {
+                hayMarca = marca.find();
+            }
+            if (hayMarca) {
                 // Desde aquí lo que sigue es la alternativa; en este mismo renglón, solo lo que va después de "DAR".
                 enAlternativas = true;
                 Matcher falta = FALTA_DE.matcher(linea);
@@ -406,12 +461,33 @@ final class LectorNotaQuimio {
         return unidad;
     }
 
+    // "ENVASE CON 100 ML", "BOLSA CON 250 ML", "ENVASE CON BOLSA DE 1000 ML", "FRASCO CON 1 L".
+    private static final Pattern VOLUMEN_ENVASE = Pattern.compile(
+            "\\b(?:ENVASES?|BOLSAS?|FRASCOS?)\\s+(?:CON|DE)\\s+(?:(?:UNA?|1)\\s+)?(?:(?:BOLSA|FRASCO|ENVASE)\\s+(?:CON|DE)\\s+)?(\\d+(?:[.,]\\d+)?)\\s*(ML|MILILITROS?|L|LITROS?)\\b");
+
+    /**
+     * Lo que trae cada bolsa de una solución (cloruro de sodio, glucosa…) en ml, leído de la descripción:
+     * "… ENVASE CON 100 ML Y ADAPTADOR" → 100 ml. null si no lo dice.
+     */
+    static String volumenDeEnvase(String descripcion, BigDecimal[] cantidad) {
+        if (descripcion == null) {
+            return null;
+        }
+        Matcher m = VOLUMEN_ENVASE.matcher(normalizar(descripcion));
+        if (!m.find()) {
+            return null;
+        }
+        BigDecimal valor = new BigDecimal(m.group(1).replace(',', '.'));
+        cantidad[0] = m.group(2).startsWith("L") ? valor.multiply(BigDecimal.valueOf(1000)) : valor;
+        return "ml";
+    }
+
     private static String unidad(String escrita) {
         return switch (escrita) {
-            case "MCG" -> "mcg";
+            case "MCG", "MICROGRAMO", "MICROGRAMOS" -> "mcg";
             case "G", "GR", "GRAMO", "GRAMOS" -> "g";
             case "UI" -> "UI";
-            case "ML" -> "ml";
+            case "ML", "MILILITRO", "MILILITROS" -> "ml";
             default -> "mg";
         };
     }

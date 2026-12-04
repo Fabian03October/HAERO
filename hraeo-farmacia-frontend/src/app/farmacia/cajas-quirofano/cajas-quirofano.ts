@@ -29,6 +29,14 @@ export interface ContenidoCaja {
   descripcion?: string | null;
 }
 
+export interface PacienteReciente {
+  expediente: string;
+  nombre: string;
+  sala: string;
+  fecha: string;
+  caja: string;
+}
+
 export interface MedicoIntelisis {
   usuario: string;
   nombre: string;
@@ -314,6 +322,12 @@ export class CajasQuirofano {
       .pipe(tap((caja) => this.poner(caja)));
   }
 
+  /** Deshace lo último que se regresó al estante: las mismas piezas del mismo lote vuelven a la caja. */
+  deshacerSacado(codigo: string, clave: string, lote: string, piezas: number): Observable<CajaQuirofano> {
+    return this.http.post<CajaQuirofano>(`${this.base}/cajas/${encodeURIComponent(codigo)}/deshacer-sacado`, { clave, lote, piezas }, this.cabeceras())
+      .pipe(tap((caja) => this.poner(caja)));
+  }
+
   /**
    * medicoUsuario: el usuario de Intelisis si se eligió de la lista; si no, solo el nombre escrito.
    * motivoIncompleta: obligatorio si la caja sale sin algo de su listado.
@@ -332,6 +346,16 @@ export class CajasQuirofano {
     cuerpo.append('datos', new Blob([JSON.stringify({ usos, justificacion, devueltos, motivoFaltante })], { type: 'application/json' }));
     return this.http.post<CajaQuirofano>(`${this.base}/cajas/${encodeURIComponent(codigo)}/recibir`, cuerpo, this.cabeceras())
       .pipe(tap((caja) => this.poner(caja)));
+  }
+
+  /** Anestesiólogos de Intelisis y médicos que ya recibieron cajas: para elegir de una lista. */
+  anestesiologos(): Observable<MedicoIntelisis[]> {
+    return this.http.get<MedicoIntelisis[]>(`${this.base}/anestesiologos`, this.cabeceras());
+  }
+
+  /** Pacientes registrados en otras cajas en las últimas 24 h (primero los de esa sala). */
+  pacientesRecientes(sala: string): Observable<PacienteReciente[]> {
+    return this.http.get<PacienteReciente[]>(`${this.base}/pacientes-recientes`, { ...this.cabeceras(), params: { sala } });
   }
 
   medicos(nombre: string): Observable<MedicoIntelisis[]> {

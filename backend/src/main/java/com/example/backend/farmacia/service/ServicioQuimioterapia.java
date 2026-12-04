@@ -19,7 +19,11 @@ import com.example.backend.farmacia.dto.EntregaResponse;
 import com.example.backend.farmacia.dto.PacienteRequest;
 import com.example.backend.farmacia.dto.PacienteResponse;
 import com.example.backend.farmacia.dto.PartidaEntregadaResponse;
+import com.example.backend.farmacia.dto.QuimioterapiaDtos.CambioNota;
 import com.example.backend.farmacia.dto.QuimioterapiaDtos.ClaveSugerida;
+import com.example.backend.farmacia.dto.QuimioterapiaDtos.RevisarNotaRequest;
+import com.example.backend.farmacia.dto.QuimioterapiaDtos.OtraEntregaQuimio;
+import com.example.backend.farmacia.dto.QuimioterapiaDtos.RenglonPorRevisar;
 import com.example.backend.farmacia.dto.QuimioterapiaDtos.EstadoQuimio;
 import com.example.backend.farmacia.dto.QuimioterapiaDtos.LoteEscaneado;
 import com.example.backend.farmacia.dto.QuimioterapiaDtos.ReprogramarQuimioRequest;
@@ -311,14 +315,115 @@ public class ServicioQuimioterapia {
     private volatile List<LectorNotaQuimio.Farmaco> farmacosEnMemoria;
     private volatile long farmacosLeidosEn;
 
+    private volatile Set<String> clavesOralesEnMemoria = Set.of();
+
     private List<LectorNotaQuimio.Farmaco> farmacos() {
         if (farmacosEnMemoria == null || System.currentTimeMillis() - farmacosLeidosEn > 10 * 60 * 1000) {
-            farmacosEnMemoria = haero.query("SELECT clave, nombre_generico FROM medicamento WHERE estatus IS NULL OR estatus <> 'BAJA'",
-                    (rs, n) -> new LectorNotaQuimio.Farmaco(rs.getString(1), LectorNotaQuimio.palabrasFarmaco(rs.getString(2))));
+            Set<String> orales = new HashSet<>();
+            farmacosEnMemoria = haero.query("SELECT clave, nombre_generico, forma_farmaceutica FROM medicamento WHERE estatus IS NULL OR estatus <> 'BAJA'",
+                    (rs, n) -> {
+                        if (esOral(rs.getString(2), rs.getString(3))) {
+                            orales.add(rs.getString(1));
+                        }
+                        return new LectorNotaQuimio.Farmaco(rs.getString(1), LectorNotaQuimio.palabrasFarmaco(rs.getString(2)));
+                    });
+            clavesOralesEnMemoria = orales;
             farmacosLeidosEn = System.currentTimeMillis();
             notasLeidas.clear();
+            cambiosCalculados.clear();
         }
         return farmacosEnMemoria;
+    }
+
+    // Forma oral sólida: Farmacia no surte tabletas ni cápsulas en Quimioterapia (el paciente las recibe por otro lado).
+    private static final java.util.regex.Pattern FORMA_ORAL = java.util.regex.Pattern.compile(
+            "\\b(TABLETAS?|CAPSULAS?|GRAGEAS?|COMPRIMIDOS?)\\b");
+    // La nota dice que va por boca: "VO", "VIA ORAL", "1 TAB C/12 H".
+    private static final java.util.regex.Pattern NOTA_ORAL = java.util.regex.Pattern.compile(
+            "\\b(VO|V\\.O|VIA ORAL|ORAL|TABLETAS?|TABS?|CAPSULAS?|CAPS)\\b");
+
+    // Presentaciones que no se ponen por vena ni inyectadas: crema, ungüento, gotas, óvulos, parches, jarabe…
+    private static final java.util.regex.Pattern FORMA_NO_INYECTABLE = java.util.regex.Pattern.compile(
+            "\\b(CREMA|UNGUENTO|POMADA|GEL|LOCION|PASTA|OVULOS?|SUPOSITORIOS?|GOTAS|COLIRIO|OFTALMICA|OTICA|NASAL|PARCHES?|"
+                    + "TRANSDERMICO|AEROSOL|SPRAY|INHALADOR|JARABE|ELIXIR|ENEMA|SHAMPOO|TOPICA|TOPICO|VAGINAL|RECTAL|ORAL)\\b");
+    // La nota dice que va inyectado: "VIA INTRAVENOSA", "IV", "SC", "en infusión".
+    private static final java.util.regex.Pattern NOTA_INYECTABLE = java.util.regex.Pattern.compile(
+            "\\b(IV|I\\.V|INTRAVENOSA|INTRAVENOSO|ENDOVENOSA|ENDOVENOSO|EV|IM|INTRAMUSCULAR|SC|SUBCUTANEA|SUBCUTANEO|"
+                    + "INYECTABLE|INFUSION|INFUNDIR|PERFUSION|BOLO)\\b");
+
+    /** La clave es crema, ungüento, gotas, óvulos, parche, jarabe… (no se inyecta). */
+    static boolean esNoInyectable(String... textos) {
+        StringBuilder sb = new StringBuilder();
+        for (String t : textos) {
+            sb.append(' ').append(t == null ? "" : t);
+        }
+        return FORMA_NO_INYECTABLE.matcher(LectorNotaQuimio.normalizar(sb.toString())).find();
+    }
+
+    /** El renglón de la nota dice que el medicamento va inyectado (intravenoso, subcutáneo, intramuscular…). */
+    static boolean notaInyectable(String texto) {
+        return texto != null && NOTA_INYECTABLE.matcher(LectorNotaQuimio.normalizar(texto)).find();
+    }
+
+    /** La clave es tableta, cápsula, gragea o comprimido (por su forma farmacéutica o su nombre). */
+    static boolean esOral(String nombre, String forma) {
+        String texto = LectorNotaQuimio.normalizar((forma == null ? "" : forma) + " " + (nombre == null ? "" : nombre));
+        return FORMA_ORAL.matcher(texto).find();
+    }
+
+    /**
+     * El medicamento de la nota es tableta (no se surte en Quimioterapia): todas sus claves son orales, o hay
+     * claves orales y la nota dice que va por boca. Si la nota dice oral pero solo hay inyectables, no se adivina.
+     */
+    /**
+     * Fármacos que Farmacia no surte en Quimioterapia (los antieméticos que el paciente recibe por otro lado).
+     * Cuentan si son el fármaco de la nota o van pegados a él: "NETUPITANT/PALONOSETRON" no se surte, pero
+     * PALONOSETRON solo (inyectable) sí. Palabra completa: APREPITANT no incluye FOSAPREPITANT.
+     * Se cambia con quimioterapia.no-se-surten en la configuración.
+     */
+    @org.springframework.beans.factory.annotation.Value("${quimioterapia.no-se-surten:APREPITANT,NETUPITANT}")
+    private Set<String> noSeSurten = Set.of();
+
+    /** Por qué un medicamento de la nota no se surte en Quimioterapia (null = sí se surte). */
+    static String motivoNoSurte(LectorNotaQuimio.Hallazgo h, Set<String> clavesOrales, Set<String> noSeSurten) {
+        if (h.solucion()) {
+            return null;
+        }
+        String farmaco = LectorNotaQuimio.normalizar(h.farmaco() == null ? "" : h.farmaco());
+        Set<String> palabras = Set.of(farmaco.split("[^A-Z0-9]+"));
+        String texto = h.texto() == null ? "" : LectorNotaQuimio.normalizar(h.texto());
+        for (String excluido : noSeSurten) {
+            String w = LectorNotaQuimio.normalizar(excluido.trim());
+            if (w.isEmpty()) {
+                continue;
+            }
+            if (palabras.contains(w)) {
+                return "Farmacia no lo surte en Quimioterapia";
+            }
+            // Combinado en la nota con el fármaco: "NETUPITANT/ PALONOSETRON", "PALONOSETRON + NETUPITANT".
+            for (String p : palabras) {
+                if (!p.isEmpty() && java.util.regex.Pattern.compile("\\b(" + w + "[^A-Z0-9]{1,4}" + p + "|" + p + "[^A-Z0-9]{1,4}" + w + ")\\b")
+                        .matcher(texto).find()) {
+                    return "Farmacia no lo surte en Quimioterapia";
+                }
+            }
+        }
+        return esTableta(h, clavesOrales) ? "Vía oral (tableta o cápsula)" : null;
+    }
+
+    private boolean noSeSurte(LectorNotaQuimio.Hallazgo h, Set<String> clavesOrales) {
+        return motivoNoSurte(h, clavesOrales, noSeSurten) != null;
+    }
+
+    static boolean esTableta(LectorNotaQuimio.Hallazgo h, Set<String> clavesOrales) {
+        if (h.solucion() || h.claves().isEmpty()) {
+            return false;
+        }
+        long orales = h.claves().stream().filter(clavesOrales::contains).count();
+        if (orales == 0) {
+            return false;
+        }
+        return orales == h.claves().size() || (h.texto() != null && NOTA_ORAL.matcher(LectorNotaQuimio.normalizar(h.texto())).find());
     }
 
     private List<LectorNotaQuimio.Hallazgo> hallazgos(int folio, String nota) {
@@ -357,6 +462,21 @@ public class ServicioQuimioterapia {
                 }
             }, conSesiones.toArray());
         }
+        // La nota con la que se surtió la última vez y la que Farmacia ya revisó, para avisar si el médico la cambió.
+        Map<String, String> notaSurtida = new HashMap<>();
+        Map<String, Set<Integer>> revisadas = new HashMap<>();
+        if (!conSesiones.isEmpty()) {
+            String marcas = String.join(",", java.util.Collections.nCopies(conSesiones.size(), "?"));
+            haero.query("SELECT p.folio_solicitud, p.nota_medico FROM quimio_preparacion p WHERE p.folio_solicitud IN (" + marcas + ") "
+                    + "AND p.sesion = (SELECT MAX(p2.sesion) FROM quimio_preparacion p2 WHERE p2.folio_solicitud = p.folio_solicitud)", rs -> {
+                notaSurtida.put(rs.getString(1), rs.getString(2));
+            }, conSesiones.toArray());
+            haero.query("SELECT folio_solicitud, nota_hash FROM quimio_nota_revisada WHERE folio_solicitud IN (" + marcas + ")", rs -> {
+                revisadas.computeIfAbsent(rs.getString(1), k -> new HashSet<>()).add(rs.getInt(2));
+            }, conSesiones.toArray());
+        }
+        farmacos(); // carga el catálogo y las claves orales
+        Set<String> orales = clavesOralesEnMemoria;
         List<SolicitudQuimio> resultado = new ArrayList<>();
         for (SolicitudQuimio s : lista) {
             String folio = String.valueOf(s.folio());
@@ -365,8 +485,8 @@ public class ServicioQuimioterapia {
             List<MedicamentoLista> medicamentos = new ArrayList<>();
             int pendientes = 0;
             for (LectorNotaQuimio.Hallazgo h : hallazgos(s.folio(), notas.get(s.folio()))) {
-                if (h.soloSiNoHay() || h.solucion()) {
-                    continue; // Las alternativas por desabasto y las soluciones no cuentan como medicamento de la lista.
+                if (h.soloSiNoHay() || h.solucion() || noSeSurte(h, orales)) {
+                    continue; // Alternativas por desabasto, soluciones y lo que no se surte aquí no cuentan en la lista.
                 }
                 String estado = h.claves().stream().anyMatch(entregado::contains) ? "ENTREGADO"
                         : h.claves().stream().anyMatch(pendiente::contains) ? "PENDIENTE" : "POR_SURTIR";
@@ -375,11 +495,135 @@ public class ServicioQuimioterapia {
                 }
                 medicamentos.add(new MedicamentoLista(h.farmaco(), estado));
             }
+            List<String> cambios = cambiosNota(notaSurtida.get(folio), notas.get(s.folio()), revisadas.getOrDefault(folio, Set.of()));
             resultado.add(new SolicitudQuimio(s.folio(), s.fecha(), s.fechaRequerida(), s.estatus(), s.expediente(), s.paciente(),
                     s.servicioSolicita(), s.medico(), s.sesionesSurtidas(), s.ultimaSesion(), medicamentos, pendientes,
-                    s.fechaOriginal(), s.motivoReprogramacion()));
+                    s.fechaOriginal(), s.motivoReprogramacion(), cambios,
+                    notas.get(s.folio()) == null || notas.get(s.folio()).isBlank()));
         }
         return resultado;
+    }
+
+    // ---------- La nota cambió después de surtir ----------
+
+    /** Huella de la nota sin importar espacios, acentos ni mayúsculas (un espacio de más no es un cambio). */
+    static int huella(String nota) {
+        return nota == null ? 0 : LectorNotaQuimio.normalizar(nota).replaceAll("\\s+", " ").trim().hashCode();
+    }
+
+    /**
+     * Lo que cambió el médico entre la nota con la que se surtió y la actual: medicamentos que quitó, que agregó o
+     * a los que les cambió la dosis. Vacío si no cambió nada de medicamentos o si Farmacia ya revisó esta nota.
+     */
+    private List<String> cambiosNota(String notaSurtida, String notaActual, Set<Integer> revisadas) {
+        if (notaSurtida == null || notaSurtida.isBlank() || notaActual == null || notaActual.isBlank()) {
+            return List.of();
+        }
+        int actual = huella(notaActual);
+        int surtida = huella(notaSurtida);
+        if (actual == surtida || revisadas.contains(actual)) {
+            return List.of();
+        }
+        // Leer una nota cuesta (se compara contra todo el catálogo): cada par de notas se compara una sola vez.
+        List<LectorNotaQuimio.Farmaco> catalogo = farmacos();
+        return cambiosCalculados.computeIfAbsent(surtida + "|" + actual, k -> cambiosEntreNotas(
+                LectorNotaQuimio.leer(notaSurtida, catalogo), LectorNotaQuimio.leer(notaActual, catalogo),
+                h -> noSeSurte(h, clavesOralesEnMemoria)));
+    }
+
+    private final Map<String, List<String>> cambiosCalculados = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Compara los medicamentos de dos notas (sin los que no se surten aquí: tabletas, aprepitant…). */
+    static List<String> cambiosEntreNotas(List<LectorNotaQuimio.Hallazgo> antes, List<LectorNotaQuimio.Hallazgo> ahora,
+                                          java.util.function.Predicate<LectorNotaQuimio.Hallazgo> noSurte) {
+        Map<String, LectorNotaQuimio.Hallazgo> a = porLlave(antes, noSurte);
+        Map<String, LectorNotaQuimio.Hallazgo> b = porLlave(ahora, noSurte);
+        List<String> cambios = new ArrayList<>();
+        a.forEach((llave, h) -> {
+            LectorNotaQuimio.Hallazgo nuevo = b.get(llave);
+            if (nuevo == null) {
+                cambios.add("Se quitó " + describir(h));
+            } else if (!mismaDosis(h, nuevo)) {
+                cambios.add("Cambió " + h.farmaco() + ": " + dosisTexto(h) + " → " + dosisTexto(nuevo));
+            }
+        });
+        b.forEach((llave, h) -> {
+            if (!a.containsKey(llave)) {
+                cambios.add("Se agregó " + describir(h));
+            }
+        });
+        return cambios;
+    }
+
+    // Las soluciones van por volumen (dos bolsas de distinto volumen son renglones distintos); las alternativas aparte.
+    private static Map<String, LectorNotaQuimio.Hallazgo> porLlave(List<LectorNotaQuimio.Hallazgo> hallazgos,
+                                                                  java.util.function.Predicate<LectorNotaQuimio.Hallazgo> noSurte) {
+        Map<String, LectorNotaQuimio.Hallazgo> mapa = new LinkedHashMap<>();
+        for (LectorNotaQuimio.Hallazgo h : hallazgos) {
+            if (noSurte.test(h)) {
+                continue;
+            }
+            String llave = h.farmaco() + "|" + (h.soloSiNoHay() ? "A" : "")
+                    + (h.solucion() ? "S" + (h.dosisCantidad() == null ? "" : h.dosisCantidad().stripTrailingZeros().toPlainString()) : "");
+            mapa.putIfAbsent(llave, h);
+        }
+        return mapa;
+    }
+
+    private static boolean mismaDosis(LectorNotaQuimio.Hallazgo a, LectorNotaQuimio.Hallazgo b) {
+        boolean cantidad = a.dosisCantidad() == null ? b.dosisCantidad() == null
+                : b.dosisCantidad() != null && a.dosisCantidad().compareTo(b.dosisCantidad()) == 0;
+        return cantidad && java.util.Objects.equals(a.dosisUnidad(), b.dosisUnidad()) && (!a.solucion() || a.veces() == b.veces());
+    }
+
+    private static String dosisTexto(LectorNotaQuimio.Hallazgo h) {
+        String dosis = h.dosisCantidad() == null ? "sin dosis" : h.dosisCantidad().stripTrailingZeros().toPlainString()
+                + (h.dosisUnidad() == null ? "" : " " + h.dosisUnidad());
+        return h.solucion() ? dosis + " · " + h.veces() + (h.veces() == 1 ? " bolsa" : " bolsas") : dosis;
+    }
+
+    private static String describir(LectorNotaQuimio.Hallazgo h) {
+        return h.farmaco() + (h.dosisCantidad() == null ? "" : " " + dosisTexto(h)) + (h.soloSiNoHay() ? " (alternativa si no hay)" : "");
+    }
+
+    /** El aviso para el detalle de la solicitud: qué cambió y contra qué sesión (null si no cambió o ya se revisó). */
+    private CambioNota cambioNota(String folio, String notaActual, SesionesSolicitud previas) {
+        if (previas.sesiones().isEmpty()) {
+            return null;
+        }
+        QuimioResponse ultima = previas.sesiones().get(previas.sesiones().size() - 1);
+        Set<Integer> revisadas = new HashSet<>(haero.queryForList(
+                "SELECT nota_hash FROM quimio_nota_revisada WHERE folio_solicitud = ?", Integer.class, folio));
+        farmacos(); // carga las claves orales
+        List<String> cambios = cambiosNota(ultima.notaMedico(), notaActual, revisadas);
+        return cambios.isEmpty() ? null : new CambioNota(cambios, ultima.sesion(), ultima.folioEntrega(), ultima.fecha());
+    }
+
+    /**
+     * Farmacia revisó el cambio de la nota (lo entregado ya se aplicó, o regresó y se registró la devolución):
+     * el aviso se quita hasta que el médico vuelva a cambiar la nota.
+     */
+    @Transactional
+    public SolicitudQuimioDetalle revisarNota(String folio, RevisarNotaRequest request, String nombreUsuario) {
+        int numero = numeroDeFolio(folio);
+        String decision = ServicioInventarioFarmacia.texto(request == null ? null : request.decision());
+        if (decision == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indica qué se hizo con lo que cambió en la nota");
+        }
+        if (decision.length() > 300) {
+            decision = decision.substring(0, 300);
+        }
+        List<String> notas = haero.queryForList("SELECT notas FROM quimio_solicitud WHERE folio = ?", String.class, numero);
+        String nota = notas.isEmpty() ? null : notas.get(0);
+        CambioNota cambio = cambioNota(String.valueOf(numero), nota, sesiones(String.valueOf(numero)));
+        if (cambio == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La nota de la solicitud " + numero + " no tiene cambios por revisar");
+        }
+        String cambios = String.join("; ", cambio.cambios());
+        haero.update("INSERT INTO quimio_nota_revisada (folio_solicitud, nota_hash, cambios, decision, usuario_id, fecha) VALUES (?, ?, ?, ?, ?, ?)",
+                String.valueOf(numero), huella(nota), cambios.length() > 2000 ? cambios.substring(0, 2000) : cambios, decision,
+                inventario.usuario(nombreUsuario).getId(), Timestamp.valueOf(LocalDateTime.now()));
+        return solicitud(String.valueOf(numero), nombreUsuario);
     }
 
     /**
@@ -410,8 +654,55 @@ public class ServicioQuimioterapia {
                 if (r.claveAlternativa() != null) usadasAntes.add(r.claveAlternativa());
             });
         }
+        List<RenglonPorRevisar> porRevisar = LectorNotaQuimio.porRevisar(encontrada.notas(), farmacos()).stream()
+                .map(p -> new RenglonPorRevisar(p.texto(), p.motivo())).toList();
         return new SolicitudQuimioDetalle(encontrada.solicitud(), encontrada.diagnostico(), encontrada.notas(),
-                medicamentosEnNota(encontrada.notas(), usadasAntes), anterior);
+                medicamentosEnNota(encontrada.notas(), usadasAntes), anterior,
+                cambioNota(String.valueOf(numero), encontrada.notas(), sesiones(String.valueOf(numero))), porRevisar,
+                otrasEntregas(numero, encontrada.solicitud().expediente(), encontrada.notas()));
+    }
+
+    // Días hacia atrás en que se avisa si al paciente ya se le surtió quimio con otro folio.
+    private static final int DIAS_OTRAS_ENTREGAS = 7;
+
+    /**
+     * Quimio entregada al mismo paciente en los últimos días con otro folio de solicitud: Oncología hace un folio
+     * por sesión y a veces dos para el mismo día con la misma nota, y sin este aviso se surtiría dos veces.
+     */
+    private List<OtraEntregaQuimio> otrasEntregas(int folio, String expediente, String nota) {
+        String exp = ServicioInventarioFarmacia.texto(expediente);
+        if (exp == null) {
+            return List.of();
+        }
+        Timestamp desde = Timestamp.valueOf(LocalDate.now().minusDays(DIAS_OTRAS_ENTREGAS).atStartOfDay());
+        Map<Long, Object[]> preparaciones = new LinkedHashMap<>();
+        Map<Long, String> folioEntrega = new HashMap<>();
+        haero.query("""
+                SELECT p.id, p.folio_solicitud, p.sesion, p.fecha, p.nota_medico, p.entrega_id
+                FROM quimio_preparacion p
+                WHERE (p.paciente_expediente = ? OR p.expediente_solicitud = ?) AND p.folio_solicitud <> ? AND p.fecha >= ?
+                ORDER BY p.fecha DESC
+                """, rs -> {
+            preparaciones.put(rs.getLong(1), new Object[]{rs.getString(2), rs.getInt(3), rs.getTimestamp(4), rs.getString(5)});
+            folioEntrega.put(rs.getLong(1), Entrega.folio(rs.getLong(6)));
+        }, exp, exp, String.valueOf(folio), desde);
+        if (preparaciones.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, List<String>> medicamentos = new HashMap<>();
+        String marcas = String.join(",", java.util.Collections.nCopies(preparaciones.size(), "?"));
+        haero.query("SELECT r.preparacion_id, r.clave_surtida, COALESCE(m.nombre_generico, ''), r.piezas FROM quimio_renglon r "
+                + "LEFT JOIN medicamento m ON m.clave = r.clave_surtida WHERE r.no_surtido = 0 AND r.preparacion_id IN (" + marcas + ")", rs -> {
+            String nombre = rs.getString(3);
+            medicamentos.computeIfAbsent(rs.getLong(1), k -> new ArrayList<>()).add(rs.getString(2) + " "
+                    + (nombre.length() > 40 ? nombre.substring(0, 40) + "…" : nombre) + " · " + rs.getInt(4) + " pz");
+        }, preparaciones.keySet().toArray());
+        int huellaNota = huella(nota);
+        List<OtraEntregaQuimio> lista = new ArrayList<>();
+        preparaciones.forEach((id, p) -> lista.add(new OtraEntregaQuimio((String) p[0], (Integer) p[1], folioEntrega.get(id),
+                ((Timestamp) p[2]).toLocalDateTime(), nota != null && !nota.isBlank() && huella((String) p[3]) == huellaNota,
+                medicamentos.getOrDefault(id, List.of()))));
+        return lista;
     }
 
     public EstadoQuimio estado() {
@@ -601,9 +892,10 @@ public class ServicioQuimioterapia {
             return List.of();
         }
         Map<String, Object[]> catalogo = new LinkedHashMap<>();
-        haero.query("SELECT clave, nombre_generico, forma_farmaceutica, concentracion FROM medicamento WHERE estatus IS NULL OR estatus <> 'BAJA'",
+        haero.query("SELECT clave, nombre_generico, forma_farmaceutica, concentracion, presentacion, descripcion_completa FROM medicamento "
+                        + "WHERE estatus IS NULL OR estatus <> 'BAJA'",
                 rs -> {
-                    catalogo.put(rs.getString(1), new Object[]{rs.getString(2), rs.getString(3), rs.getString(4)});
+                    catalogo.put(rs.getString(1), new Object[]{rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6)});
                 });
         Map<String, Integer> existencias = new HashMap<>();
         haero.query("SELECT medicamento_clave, SUM(piezas) FROM farmacia_lote WHERE piezas > 0 AND caducidad > ? GROUP BY medicamento_clave",
@@ -615,27 +907,82 @@ public class ServicioQuimioterapia {
                 .map(e -> new LectorNotaQuimio.Farmaco(e.getKey(), LectorNotaQuimio.palabrasFarmaco((String) e.getValue()[0])))
                 .toList();
 
+        Set<String> orales = new HashSet<>();
+        catalogo.forEach((clave, m) -> {
+            if (esOral((String) m[0], (String) m[1])) {
+                orales.add(clave);
+            }
+        });
+
         List<MedicamentoEnNota> resultado = new ArrayList<>();
         for (LectorNotaQuimio.Hallazgo h : LectorNotaQuimio.leer(notas, farmacos)) {
-            List<ClaveSugerida> claves = h.claves().stream().map(clave -> {
-                Object[] m = catalogo.get(clave);
-                BigDecimal[] contenido = new BigDecimal[1];
-                String unidad = LectorNotaQuimio.contenido((String) m[2], contenido);
-                if (unidad == null) {
-                    // Muchas claves solo traen la descripción: "Cada pluma precargada contiene: … 80 mg".
-                    unidad = LectorNotaQuimio.contenidoDeDescripcion((String) m[0], contenido);
-                }
-                return new ClaveSugerida(clave, (String) m[0], (String) m[1], (String) m[2], contenido[0], unidad,
-                        existencias.getOrDefault(clave, 0), usadasAntes.contains(clave), proveedores.getOrDefault(clave, List.of()));
-            }).sorted(Comparator.comparing((ClaveSugerida c) -> !c.usadaAntes())
+            // Tabletas, cápsulas y los fármacos de quimioterapia.no-se-surten (aprepitant, palonosetrón…) no se
+            // surten aquí: se informan sin claves. Si el fármaco también tiene presentación inyectable, solo se sugiere esa.
+            String motivoNoSurte = motivoNoSurte(h, orales, noSeSurten);
+            boolean tableta = motivoNoSurte != null;
+            // Si la nota dice intravenoso / subcutáneo / inyectable, no se sugieren cremas, gotas, óvulos, parches…
+            boolean inyectado = notaInyectable(h.texto());
+            List<ClaveSugerida> claves = tableta ? List.of() : h.claves().stream().filter(clave -> !orales.contains(clave))
+                    .filter(clave -> !inyectado || catalogo.get(clave) == null || !esNoInyectable(
+                            (String) catalogo.get(clave)[0], (String) catalogo.get(clave)[1], (String) catalogo.get(clave)[4]))
+                    .map(clave -> claveSugerida(clave, catalogo.get(clave), h.solucion(),
+                    existencias.getOrDefault(clave, 0), usadasAntes.contains(clave), proveedores.getOrDefault(clave, List.of()))
+            ).sorted(Comparator.comparing((ClaveSugerida c) -> !c.usadaAntes())
                     .thenComparing(c -> c.existencia() <= 0)
                     .thenComparing(c -> c.concentracion() == null)
                     .thenComparing(ClaveSugerida::clave))
                     .limit(MAXIMO_CLAVES_SUGERIDAS).toList();
             resultado.add(new MedicamentoEnNota(h.texto(), h.farmaco(), h.dosisCantidad(), h.dosisUnidad(), claves,
-                    h.soloSiNoHay(), h.siNoHayDe(), h.solucion(), h.veces()));
+                    h.soloSiNoHay(), h.siNoHayDe(), h.solucion(), h.veces(), tableta, motivoNoSurte));
         }
         return resultado;
+    }
+
+    /**
+     * Una clave con lo que trae cada pieza. m = {nombre, forma, concentración, presentación, descripción completa}.
+     * En las soluciones (diluyentes y lavados) lo que importa son los ml de la bolsa ("Envase con 500 ml", en la
+     * presentación o en la descripción), no los mg de la sal ni el "Cada 100 ml contienen" de la fórmula.
+     */
+    private static ClaveSugerida claveSugerida(String clave, Object[] m, boolean solucion, int existencia, boolean usadaAntes,
+                                               List<String> proveedores) {
+        BigDecimal[] contenido = new BigDecimal[1];
+        String unidad = null;
+        if (solucion) {
+            for (int i : new int[]{3, 0, 4}) {
+                unidad = LectorNotaQuimio.volumenDeEnvase((String) m[i], contenido);
+                if (unidad != null) {
+                    break;
+                }
+            }
+        }
+        if (unidad == null && !solucion) {
+            unidad = LectorNotaQuimio.contenido((String) m[2], contenido);
+        }
+        if (unidad == null && !solucion) {
+            // Muchas claves solo traen la descripción: "Cada pluma precargada contiene: … 80 mg".
+            unidad = LectorNotaQuimio.contenidoDeDescripcion((String) m[0], contenido);
+        }
+        return new ClaveSugerida(clave, (String) m[0], (String) m[1], (String) m[2], unidad == null ? null : contenido[0], unidad,
+                existencia, usadaAntes, proveedores);
+    }
+
+    /**
+     * "+ Agregar otro medicamento": la clave buscada por nombre con lo que trae cada pieza, su existencia y su
+     * laboratorio, para calcular sola las piezas de lo que falta de la dosis. solucion = es para una bolsa de la nota.
+     */
+    public ClaveSugerida clave(String clave, boolean solucion) {
+        String buscada = clave == null ? "" : clave.trim();
+        List<Object[]> filas = haero.query(
+                "SELECT nombre_generico, forma_farmaceutica, concentracion, presentacion, descripcion_completa FROM medicamento WHERE clave = ?",
+                (rs, i) -> new Object[]{rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5)}, buscada);
+        if (filas.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No existe la clave " + buscada);
+        }
+        Integer existencia = haero.queryForObject(
+                "SELECT COALESCE(SUM(piezas), 0) FROM farmacia_lote WHERE medicamento_clave = ? AND piezas > 0 AND caducidad > ?",
+                Integer.class, buscada, java.sql.Date.valueOf(LocalDate.now()));
+        return claveSugerida(buscada, filas.get(0), solucion, existencia == null ? 0 : existencia, false,
+                proveedoresPorClave().getOrDefault(buscada, List.of()));
     }
 
     /** Laboratorio (proveedor) de cada clave, según los códigos de barras dados de alta. */

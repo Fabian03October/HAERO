@@ -7,11 +7,11 @@
     <app-sidebar [items]="items" />
     <main class="main">
       <div class="page">
-        <header class="hero">
+        <header class="hero hero-compacto">
           <div>
             <p class="eyebrow">Quirófano · Cajas de anestesia</p>
             <h1>Armar, entregar y recibir cajas</h1>
-            <p class="hero-text">Escanea el código de la caja: SICOMED desglosa lo que debe traer. Para reponerla te dice qué tomar de cada medicamento, de qué lote (el que caduca primero) y de qué estante, sin escanear medicamento por medicamento; se entrega con el vale del turno y, al regresar, se marca qué regresó y solo lo que se usó se da de baja a nombre del paciente. Todo queda con tu usuario.</p>
+            <p class="hero-text">Escanea la caja: SICOMED te dice qué reponer, la entregas con el vale del turno y al regresar marcas qué volvió; solo lo que se usó se da de baja al paciente.</p>
           </div>
         </header>
 
@@ -19,133 +19,139 @@
           <div class="banner" [class.error]="tipoMensaje() === 'error'" [class.warn]="tipoMensaje() === 'warn'" [class.info]="tipoMensaje() === 'info'">{{ mensaje() }}</div>
         }
 
-        <!-- Baja por volumen del día, igual que en Hospitalización: una por día para capturar en Intelisis. -->
-        <section class="card baja-dia">
-          <div>
-            <p class="eyebrow">Baja en Intelisis · Quirófano</p>
-            @if (bajaDia(); as b) {
-              <strong>{{ b.entregasPendientes ? b.pacientesPendientes + ' paciente(s) con lo utilizado hoy sin pasar a la baja' : 'Todo lo de hoy ya está en la baja' }}</strong>
-              <small>{{ b.folioDelDia ? 'Baja del día V-' + b.folioDelDia + ' · ' + (b.ultimaBaja | date: 'HH:mm') + ' · ' + b.ultimaBajaPor : 'Aún no hay baja del día' }}</small>
-            } @else {
-              <strong>Lo utilizado en las cajas se da de baja por volumen</strong>
-            }
-          </div>
-          <div class="acciones">
-            <button class="btn" type="button" [disabled]="terminando() || !bajaDia()?.entregasPendientes" (click)="terminarDia()">{{ terminando() ? 'Generando…' : 'Terminar el día y generar la baja' }}</button>
+        <!-- Arriba, en una línea: escanear la caja (lo principal) y la baja del día. -->
+        <div class="qx-barra">
+          <section class="qx-escanear" aria-label="Escanear la caja">
+            <label class="escaner-campo" for="codigo-caja">
+              <svg width="22" height="16" viewBox="0 0 22 16" aria-hidden="true"><g fill="currentColor"><rect x="0" y="0" width="2" height="16"/><rect x="4" y="0" width="1" height="16"/><rect x="7" y="0" width="3" height="16"/><rect x="12" y="0" width="1" height="16"/><rect x="15" y="0" width="2" height="16"/><rect x="19" y="0" width="1" height="16"/></g></svg>
+              <input id="codigo-caja" [(ngModel)]="codigoCaja" (keyup.enter)="escanearCaja()" placeholder="Escanea el código de la caja y Enter" autocomplete="off" />
+            </label>
+            <button class="escaner-boton" type="button" title="Buscar caja" [disabled]="ocupado()" (click)="escanearCaja()">⏎</button>
+            <button class="escaner-boton" type="button" title="Escanear con la cámara" aria-label="Escanear con la cámara" (click)="camaraCaja.set(true)">📷</button>
+          </section>
+          <!-- Baja por volumen del día, igual que en Hospitalización: una por día para capturar en Intelisis. -->
+          <section class="qx-baja" aria-label="Baja del día en Intelisis">
+            <span class="qx-baja-texto">
+              @if (bajaDia(); as b) {
+                <b [class.pendiente]="b.entregasPendientes">{{ b.entregasPendientes ? b.pacientesPendientes + ' paciente(s) sin pasar a la baja' : '✓ Todo lo de hoy está en la baja' }}</b>
+                <small>{{ b.folioDelDia ? 'Baja V-' + b.folioDelDia + ' · ' + (b.ultimaBaja | date: 'HH:mm') + ' · ' + b.ultimaBajaPor : 'Aún no hay baja del día' }}</small>
+              } @else {
+                <b>Baja del día en Intelisis</b>
+              }
+            </span>
+            <button class="btn secondary" type="button" [disabled]="terminando() || !bajaDia()?.entregasPendientes" (click)="terminarDia()">{{ terminando() ? 'Generando…' : 'Terminar el día' }}</button>
             @if (bajaDia()?.folioDelDia) {
-              <button class="btn secondary" type="button" (click)="imprimirBaja(bajaDia()!.folioDelDia)">Imprimir baja</button>
-              <button class="link" type="button" (click)="imprimirHojasPacientes()">Hojas por paciente</button>
+              <button class="link" type="button" (click)="imprimirBaja(bajaDia()!.folioDelDia)">Imprimir baja</button>
+              <button class="link" type="button" (click)="imprimirHojasPacientes()">Hojas</button>
             }
-          </div>
-        </section>
+          </section>
+        </div>
+        @if (camaraCaja()) {
+          <app-escaner-camara (leido)="cajaDesdeCamara($event)" (cerrar)="camaraCaja.set(false)" />
+        }
 
         <!-- Tablero: qué cajas siguen en quirófano y cuáles ya regresaron hoy. -->
-        <section class="card">
-          <div class="card-heading">
-            <div>
-              <p class="eyebrow">Devoluciones</p>
-              <h2>Cajas en quirófano</h2>
-            </div>
-            <span class="sub">{{ porRegresar().length }} por regresar · {{ regresaronHoy().length }} regresaron hoy</span>
+        <section class="card qx-tablero">
+          <div class="qx-tablero-cab">
+            <h2>Cajas en quirófano</h2>
+            <span class="sub"><b>{{ porRegresar().length }}</b> por regresar@if (vencidas()) { · <b class="qx-vencida">{{ vencidas() }} ya pasó su turno</b>} · {{ regresaronHoy().length }} regresaron hoy</span>
           </div>
           @if (porRegresar().length) {
             <div class="table-wrap">
-              <table>
-                <thead><tr><th>Caja</th><th>Sala</th><th>Médico</th><th>Salió</th><th>Estado</th><th></th></tr></thead>
+              <table class="qx-tabla">
+                <thead><tr><th>Caja</th><th>Sala</th><th>Médico</th><th>Salió</th><th></th></tr></thead>
                 <tbody>
                   @for (c of porRegresar(); track c.codigo) {
-                    <tr>
-                      <td><strong>{{ c.codigo }}</strong><small class="sub">{{ c.nombre }}</small></td>
+                    @let fuera = tiempoFuera(c);
+                    <tr [class.qx-fila-vencida]="fuera?.vencida">
+                      <td><strong>{{ c.codigo }}</strong> <small class="sub">{{ c.nombre }}</small></td>
                       <td>{{ c.valeAbierto!.sala }}</td>
                       <td>{{ c.valeAbierto!.medico }}</td>
-                      <td>{{ c.valeAbierto!.entregadoEn | date: 'dd/MM HH:mm' }}<small class="sub">{{ turnoEtiqueta(c.valeAbierto!.turno) }}</small></td>
-                      <td><span class="pill warning">Sin regresar</span></td>
-                      <td><button class="btn chico" type="button" [disabled]="ocupado()" (click)="abrirDevolucion(c.codigo)">Devolución</button></td>
+                      <td>
+                        {{ c.valeAbierto!.entregadoEn | date: 'dd/MM HH:mm' }} <small class="sub">· {{ turnoEtiqueta(c.valeAbierto!.turno) }}</small>
+                        @if (fuera) {
+                          <small class="qx-fuera" [class.qx-vencida]="fuera.vencida">{{ fuera.vencida ? '⚠ Ya pasó su turno · ' : '' }}lleva {{ textoHoras(fuera.horas) }} afuera</small>
+                        }
+                      </td>
+                      <td class="qx-accion"><button class="btn secondary chico" type="button" [disabled]="ocupado()" (click)="abrirDevolucion(c.codigo)">Recibir</button></td>
                     </tr>
                   }
                 </tbody>
               </table>
             </div>
           } @else {
-            <p class="sub">No hay cajas en quirófano: todas regresaron.</p>
+            <p class="sub qx-vacio">No hay cajas en quirófano: todas regresaron.</p>
           }
           @if (regresaronHoy().length) {
-            <p class="eyebrow">Regresaron hoy</p>
-            <ul class="historial">
-              @for (r of regresaronHoy(); track r.caja.codigo) {
-                <li><strong>{{ r.caja.codigo }} · {{ r.caja.nombre }}</strong>
-                  <span>{{ r.vale!.recibidoEn | date: 'HH:mm' }} · recibió {{ r.vale!.recibidoPor }} · {{ r.caja.estado === 'COMPLETA' ? 'completa' : 'falta reponer ' + r.caja.piezasFaltantes + ' pz' }}</span></li>
-              }
-            </ul>
+            <details class="qx-regresaron">
+              <summary>Regresaron hoy ({{ regresaronHoy().length }})</summary>
+              <ul class="historial">
+                @for (r of regresaronHoy(); track r.caja.codigo) {
+                  <li><strong>{{ r.caja.codigo }} · {{ r.caja.nombre }}</strong>
+                    <span>{{ r.vale!.recibidoEn | date: 'HH:mm' }} · recibió {{ r.vale!.recibidoPor }} · {{ r.caja.estado === 'COMPLETA' ? 'completa' : 'falta reponer ' + r.caja.piezasFaltantes + ' pz' }}</span></li>
+                }
+              </ul>
+            </details>
           }
         </section>
 
-        <section class="card">
-          <div class="card-heading">
-            <div>
-              <p class="eyebrow">Paso 1</p>
-              <h2>Escanea la caja</h2>
-            </div>
-          </div>
-          <div class="scanner">
-            <input [(ngModel)]="codigoCaja" (keyup.enter)="escanearCaja()" placeholder="Código de la caja y Enter" autocomplete="off" />
-            <button type="button" title="Buscar caja" [disabled]="ocupado()" (click)="escanearCaja()">▣</button>
-            <button type="button" title="Escanear con la cámara" aria-label="Escanear con la cámara" (click)="camaraCaja.set(true)">📷</button>
-          </div>
-          @if (camaraCaja()) {
-            <app-escaner-camara (leido)="cajaDesdeCamara($event)" (cerrar)="camaraCaja.set(false)" />
-          }
-
-          @if (caja(); as c) {
-            <div class="estado-caja">
-              <div class="codigo-caja">{{ c.codigo }}</div>
-              <strong>{{ c.nombre }}</strong>
-              <span class="sub">{{ c.servicio }}</span>
-              <span class="estado" [class.ok]="c.estado === 'COMPLETA'" [class.aviso]="c.estado === 'INCOMPLETA'">
-                {{ c.estado === 'ENTREGADA' ? 'En quirófano con ' + c.valeAbierto?.medico : c.estado === 'COMPLETA' ? 'Completa en Farmacia' : 'Incompleta · faltan ' + c.piezasFaltantes + ' piezas' }}
-              </span>
+        @if (caja(); as c) {
+        <section class="card qx-caja">
+          <!-- La caja abierta: su código, cómo está y en qué paso va. -->
+          <div class="qx-caja-cab">
+            <div class="codigo-caja">{{ c.codigo }}</div>
+            <div class="qx-caja-nombre"><strong>{{ c.nombre }}</strong><small>{{ c.servicio }}</small></div>
+            <span class="qx-estado" [class.ok]="c.estado === 'COMPLETA'" [class.aviso]="c.estado === 'INCOMPLETA'" [class.fuera]="c.estado === 'ENTREGADA'">
+              {{ c.estado === 'ENTREGADA' ? 'En quirófano con ' + c.valeAbierto?.medico : c.estado === 'COMPLETA' ? '● Completa en Farmacia' : '○ Incompleta · faltan ' + c.piezasFaltantes + ' pz' }}
+            </span>
+            <span class="qx-caja-acciones">
               @if (c.valeAbierto) {
                 <button class="link" type="button" (click)="imprimirVale(c.valeAbierto.id)">🖨 Imprimir vale</button>
               } @else {
                 <button class="link" type="button" (click)="imprimirVale()">🖨 Vale en blanco</button>
               }
+            </span>
+          </div>
+          <ol class="qx-pasos" aria-label="Pasos de la caja">
+            @for (p of pasosCaja(); track p.n) {
+              <li [class.hecho]="p.hecho" [class.actual]="p.actual"><span>{{ p.hecho ? '✓' : p.n }}</span>{{ p.titulo }}</li>
+            }
+          </ol>
+
+          @if (recuperado()) {
+            <div class="qx-aviso">
+              <span><b>Se recuperó lo que llevabas capturado</b> (guardado el {{ recuperado() | date: 'dd/MM HH:mm' }}). Sigue donde te quedaste.</span>
+              <button class="link" type="button" (click)="descartarBorrador()">Empezar de cero</button>
             </div>
-            @if (recuperado()) {
-              <div class="banner info lista-entregar">
-                <span><strong>Se recuperó lo que llevabas capturado</strong> de esta caja (guardado el {{ recuperado() | date: 'dd/MM HH:mm' }}). Sigue donde te quedaste.</span>
-                <button class="btn secondary chico" type="button" (click)="descartarBorrador()">Empezar de cero</button>
-              </div>
-            }
-            @if (c.estado === 'COMPLETA') {
-              <div class="banner info lista-entregar">
-                <span>
-                  <strong>Lista para entregar.</strong>
-                  @if (c.vales[0]?.recibidoEn) {
-                    La salida anterior ya regresó y está cerrada ({{ c.vales[0].entregadoEn | date: 'dd/MM HH:mm' }} · {{ c.vales[0].medico }} · recibió {{ c.vales[0].recibidoPor }} el {{ c.vales[0].recibidoEn | date: 'dd/MM HH:mm' }}).
-                  }
-                  Cada entrega abre un vale nuevo.
-                </span>
-                <button class="btn chico" type="button" (click)="irAEntregar()">Entregar ahora ↓</button>
-              </div>
-            } @else if (c.estado === 'INCOMPLETA' && c.vales[0]?.recibidoEn) {
-              <div class="banner warn">La salida anterior ya regresó y está cerrada. Repón lo que falta (paso 2); si no hay existencia, puede salir incompleta con su motivo (paso 3).</div>
-            }
-            @if (riesgo().length) {
-              <div class="banner" [class.error]="riesgoVencido()" [class.warn]="!riesgoVencido()">
-                {{ riesgoVencido() ? 'La caja trae lotes vencidos: sácalos y repón antes de entregarla.' : 'La caja trae lotes que caducan en ' + mesesCambio + ' meses o menos: conviene regresarlos al estante y meter otros.' }}
-                ({{ riesgo().length }} {{ riesgo().length === 1 ? 'lote' : 'lotes' }})
-              </div>
-            }
+          }
+          @if (c.estado === 'COMPLETA') {
+            <div class="qx-aviso ok">
+              <span><b>Lista para entregar.</b>
+                @if (c.vales[0]?.recibidoEn) { La salida anterior ya regresó ({{ c.vales[0].recibidoEn | date: 'dd/MM HH:mm' }}, recibió {{ c.vales[0].recibidoPor }}). }
+                Cada entrega abre un vale nuevo.</span>
+              <button class="btn chico" type="button" (click)="irAEntregar()">Entregar ↓</button>
+            </div>
+          } @else if (c.estado === 'INCOMPLETA' && c.vales[0]?.recibidoEn) {
+            <div class="qx-aviso">La salida anterior ya regresó. Repón lo que falta; si no hay existencia, puede salir incompleta con su motivo.</div>
+          }
+          @if (riesgo().length) {
+            <div class="qx-aviso" [class.mal]="riesgoVencido()">
+              {{ riesgoVencido() ? 'Trae lotes vencidos: sácalos y repón antes de entregarla.' : 'Trae lotes que caducan en ' + mesesCambio + ' meses o menos: conviene cambiarlos.' }}
+              ({{ riesgo().length }} {{ riesgo().length === 1 ? 'lote' : 'lotes' }})
+            </div>
+          }
+
+          <details class="qx-contenido" [open]="c.estado !== 'ENTREGADA'">
+            <summary>Contenido de la caja <small>({{ renglones().length }} medicamentos{{ c.piezasFaltantes ? ' · faltan ' + c.piezasFaltantes + ' pz' : ' · completa' }})</small></summary>
             <div class="table-wrap">
-              <table>
-                <thead><tr><th>Clave</th><th>Medicamento</th><th class="number">Debe traer</th><th class="number">Trae</th><th>Lotes en la caja</th><th>Estado</th></tr></thead>
+              <table class="qx-tabla">
+                <thead><tr><th>Medicamento</th><th class="number">Debe traer</th><th class="number">Trae</th><th>Lotes en la caja</th><th>Estado</th></tr></thead>
                 <tbody>
                   @for (r of renglones(); track r.clave) {
-                    <tr [class.falta]="r.falta > 0" [class.completo]="r.falta === 0">
-                      <td><strong>{{ r.clave }}</strong> <app-marca-seguridad [clave]="r.clave" /></td>
-                      <td class="nombre">{{ r.medicamento }}</td>
+                    <tr [class.falta]="r.falta > 0">
+                      <td class="nombre"><strong>{{ r.clave }}</strong> <app-marca-seguridad [clave]="r.clave" /><small class="sub qx-nombre" [title]="r.medicamento">{{ r.medicamento }}</small></td>
                       <td class="number">{{ r.cantidad }}</td>
-                      <td class="number">{{ r.tiene }}</td>
+                      <td class="number"><b>{{ r.tiene }}</b></td>
                       <td class="lotes">
                         @for (l of r.lotes; track l.lote) {
                           <span [class.lote-vencido]="alerta(l.caducidad) === 'VENCIDO'" [class.lote-pronto]="alerta(l.caducidad) === 'PRONTO'">
@@ -155,24 +161,70 @@
                       </td>
                       <td>
                         @if (r.aparte) {
-                          <span class="estado">Red fría · {{ c.estado === 'ENTREGADA' ? 'salió aparte' : 'sale al entregar' }}</span>
-                        } @else if (r.falta) { <span class="estado aviso">Faltan {{ r.falta }}</span> } @else { <span class="estado ok">Completo</span> }
+                          <span class="qx-est">❄ Red fría · {{ c.estado === 'ENTREGADA' ? 'salió aparte' : 'sale al entregar' }}</span>
+                        } @else if (r.falta) { <span class="qx-est falta">○ Faltan {{ r.falta }}</span> } @else { <span class="qx-est ok">● Completo</span> }
                       </td>
                     </tr>
                   }
                 </tbody>
               </table>
             </div>
-          } @else {
-            <p class="empty-box">Escanea el código pegado en la caja. Si todavía no existe, dala de alta en el Catálogo de cajas.</p>
+          </details>
+          <details class="qx-contenido qx-historial">
+            <summary>Vales e historial <small>({{ c.vales.length }} {{ c.vales.length === 1 ? 'vale' : 'vales' }} · {{ c.historial.length }} movimientos)</small></summary>
+            <div class="qx-historial-cuerpo">
+          @for (v of c.vales; track v.id) {
+            @if (v.recibidoEn) {
+              <details class="vale">
+                <summary>
+                  <strong>{{ v.entregadoEn | date: 'dd/MM/yyyy HH:mm' }} · {{ turnoEtiqueta(v.turno) }}</strong>
+                  <span class="sub">{{ v.usos.length ? v.usos.length + ' uso(s) con paciente' : 'Regresó completa' }}</span>
+                </summary>
+                <small>{{ v.sala }} · Médico: {{ v.medico }} · entregó {{ v.entregadoPor }} · recibió {{ v.recibidoPor }} el {{ v.recibidoEn | date: 'dd/MM HH:mm' }}</small>
+                @for (u of v.usos; track $index) {
+                  <small>{{ u.clave }} · {{ u.piezas }} pz · {{ u.nombre }} (exp. {{ u.expediente }}) · {{ u.folioEntrega }}</small>
+                } @empty {
+                  <small>Regresó completa.</small>
+                }
+                <div class="acciones-vale">
+                  <button class="link" type="button" (click)="imprimirVale(v.id)">🖨 Imprimir vale</button>
+                  <button class="link" type="button" (click)="valePdf(v.id)">PDF</button>
+                  <button class="link" type="button" (click)="valeExcel(v.id)">Excel</button>
+                  @for (exp of v.indicaciones; track exp) {
+                    <button class="link" type="button" (click)="verIndicacion(v.id, exp)">Indicación exp. {{ exp }}</button>
+                  }
+                </div>
+              </details>
+            }
           }
+          @if (c.historial.length) {
+            <small class="sub qx-historial-titulo">Movimientos de la caja (clic para ver el detalle)</small>
+            <ul class="historial plegable">
+              @for (e of c.historial; track $index) {
+                <li>
+                  <details>
+                    <summary><strong>{{ accionTexto(e.accion) }}</strong><small>{{ e.fecha | date: 'dd/MM/yyyy HH:mm' }} · {{ e.usuario }}</small></summary>
+                    <span>{{ e.detalle }}</span>
+                  </details>
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="empty-box">Sin movimientos todavía.</p>
+          }
+            </div>
+          </details>
         </section>
+        } @else {
+          <p class="empty-box qx-vacio">Escanea el código pegado en la caja. Si todavía no existe, dala de alta en el Catálogo de cajas.</p>
+        }
+
 
         @if (caja(); as c) {
           <div class="two-columns">
             <!-- Armar o reponer -->
             @if (c.estado !== 'ENTREGADA') {
-              <section class="card" [class.ancha]="guia()?.pasos?.length">
+              <section class="card ancha qx-paso2">
                 <div class="card-heading">
                   <div>
                     <p class="eyebrow">Paso 2</p>
@@ -220,27 +272,57 @@
                   <p class="empty-box">La caja trae todo su listado. Sigue en el paso 3 para entregarla.</p>
                 }
 
-                @if (hayLotes()) {
-                  <details class="sacar">
-                    <summary>Regresar piezas al estante (lote por caducar, cambio de lote…)</summary>
-                    <div class="en-linea">
-                      <select [ngModel]="sacarClave()" (ngModelChange)="sacarClave.set($event); sacarLote.set('')">
-                        <option value="">Clave</option>
-                        @for (r of renglones(); track r.clave) {
-                          @if (r.lotes.length) { <option [value]="r.clave">{{ r.clave }}</option> }
-                        }
-                      </select>
-                      <select [ngModel]="sacarLote()" (ngModelChange)="sacarLote.set($event)">
-                        <option value="">Lote</option>
-                        @for (l of lotesParaSacar(); track l.lote) {
-                          <option [value]="l.lote">{{ l.lote }} ({{ l.piezas }})</option>
-                        }
-                      </select>
-                      <input class="corta" type="number" min="1" [ngModel]="sacarPiezas()" (ngModelChange)="sacarPiezas.set($event === null || $event === '' ? null : +$event)" placeholder="Piezas" />
+                @if (ultimoSacado(); as u) {
+                  @if (u.codigo === c.codigo) {
+                    <div class="qx-aviso ok qx-deshacer">
+                      <span>Regresaste <b>{{ u.piezas }} pz de {{ u.clave }}</b> (lote {{ u.lote }}) al estante.</span>
+                      <button class="btn secondary chico" type="button" [disabled]="ocupado()" (click)="deshacerSacado()">↶ Deshacer</button>
                     </div>
-                    <div class="en-linea">
-                      <input [ngModel]="sacarMotivo()" (ngModelChange)="sacarMotivo.set($event)" placeholder="Motivo" />
-                      <button class="btn secondary" type="button" [disabled]="ocupado()" (click)="sacar()">Regresar</button>
+                  }
+                }
+                @if (hayLotes()) {
+                  <!-- Opcional: no es un paso. Solo para cambiar un lote o quitar algo que se metió de más. -->
+                  <details class="qx-sacar">
+                    <summary>
+                      <span class="qx-sacar-titulo">Sacar algo de la caja</span>
+                      <small>Opcional · solo si hay que cambiar un lote por caducar o quitar algo que se metió de más</small>
+                    </summary>
+                    <div class="qx-sacar-form">
+                      <label class="qx-campo qx-campo-ancho">
+                        <span>Medicamento</span>
+                        <select [ngModel]="sacarClave()" (ngModelChange)="sacarClave.set($event); sacarLote.set('')">
+                          <option value="">Elige el medicamento</option>
+                          @for (r of renglones(); track r.clave) {
+                            @if (r.lotes.length) { <option [value]="r.clave">{{ r.clave }} · {{ nombreCorto(r.medicamento) }}</option> }
+                          }
+                        </select>
+                      </label>
+                      <label class="qx-campo">
+                        <span>Lote</span>
+                        <select [ngModel]="sacarLote()" (ngModelChange)="sacarLote.set($event)" [disabled]="!sacarClave()">
+                          <option value="">Lote</option>
+                          @for (l of lotesParaSacar(); track l.lote) {
+                            <option [value]="l.lote">{{ l.lote }} · cad. {{ l.caducidad | date: 'MM/yyyy' }} ({{ l.piezas }} pz)</option>
+                          }
+                        </select>
+                      </label>
+                      <label class="qx-campo qx-campo-chico">
+                        <span>Piezas</span>
+                        <input type="number" min="1" [ngModel]="sacarPiezas()" (ngModelChange)="sacarPiezas.set($event === null || $event === '' ? null : +$event)" placeholder="0" />
+                      </label>
+                      <div class="qx-campo qx-campo-ancho">
+                        <span>¿Por qué?</span>
+                        <div class="qx-motivos">
+                          @for (m of motivosSacar; track m) {
+                            <button type="button" class="qx-chip" [class.activo]="sacarMotivo() === m" (click)="sacarMotivo.set(m)">{{ m }}</button>
+                          }
+                        </div>
+                        <input [ngModel]="sacarMotivo()" (ngModelChange)="sacarMotivo.set($event)" placeholder="U otro motivo" maxlength="200" />
+                      </div>
+                    </div>
+                    <div class="qx-sacar-pie">
+                      <small class="sub">Las piezas vuelven al estante de Farmacia. Si te equivocas, puedes deshacerlo.</small>
+                      <button class="btn secondary" type="button" [disabled]="ocupado()" (click)="sacar()">Regresar al estante</button>
                     </div>
                   </details>
                 }
@@ -249,13 +331,14 @@
 
             <!-- Entregar -->
             @if (puedeEntregar()) {
-              <section class="card" id="entregar-caja">
+              <section class="card ancha qx-entregar" id="entregar-caja">
                 <div class="card-heading">
                   <div>
                     <p class="eyebrow">Paso 3 · vale del turno</p>
                     <h2>Entregar</h2>
                   </div>
                 </div>
+                <div class="qx-entregar-campos">
                 <div class="en-linea">
                   <div class="field">
                     <label for="turno">Turno</label>
@@ -270,20 +353,30 @@
                   </div>
                 </div>
                 <div class="field">
-                  <label for="medico">Médico anestesiólogo que la recibe</label>
-                  <input id="medico" [ngModel]="medico()" (ngModelChange)="escribirMedico($event)" placeholder="Escribe el nombre: se buscan los médicos de Intelisis" autocomplete="off" />
-                  @if (medicosSugeridos().length) {
+                  <label for="medico-lista">Médico anestesiólogo que la recibe</label>
+                  <select id="medico-lista" [ngModel]="medicoElegido()" (ngModelChange)="elegirDeLista($event)">
+                    <option value="">Elige al anestesiólogo</option>
+                    @for (m of anestesiologos(); track llaveMedico(m)) {
+                      <option [value]="llaveMedico(m)">{{ m.nombre }}{{ m.especialidad && !m.especialidad.includes('ANESTE') ? ' · ' + m.especialidad : '' }}{{ !m.especialidad ? ' · recibió cajas antes' : '' }}</option>
+                    }
+                    <option value="__otro">Otro (escribir el nombre)…</option>
+                  </select>
+                  @if (medicoElegido() === '__otro') {
+                  <input id="medico" class="medico-otro" [ngModel]="medico()" (ngModelChange)="escribirMedico($event)" placeholder="Escribe el nombre: se buscan los médicos de Intelisis" autocomplete="off" />
+                  }
+                  @if (medicoElegido() === '__otro' && medicosSugeridos().length) {
                     <ul class="sugerencias">
                       @for (m of medicosSugeridos(); track m.usuario) {
                         <li><button type="button" (click)="elegirMedico(m)"><strong>{{ m.nombre }}</strong> · {{ m.especialidad || 'sin especialidad' }}{{ m.cedula ? ' · céd. ' + m.cedula : '' }}</button></li>
                       }
                     </ul>
                   }
-                  @if (medicoUsuario()) {
+                  @if (medicoElegido() === '__otro' && medicoUsuario()) {
                     <small class="sub">Médico de Intelisis ({{ medicoUsuario() }})</small>
-                  } @else if (medico().trim().length >= 3) {
+                  } @else if (medicoElegido() === '__otro' && medico().trim().length >= 3) {
                     <small class="sub">No elegido de la lista: se guarda el nombre tal como lo escribiste.</small>
                   }
+                </div>
                 </div>
                 @if (faltantesParaEntregar().length) {
                   <div class="sale-incompleta">
@@ -414,6 +507,19 @@
                 <div class="paso-paciente">
                   <p class="eyebrow">2 · ¿A qué paciente se aplicó lo que no regresó?</p>
                   @if (!usoNombre()) {
+                    @if (sugeridos().length) {
+                      <div class="qx-sugeridos">
+                        <small class="sub">Operados en las últimas 24 h (ya registrados en otra caja):</small>
+                        <div class="qx-sugeridos-lista">
+                          @for (p of sugeridos(); track p.expediente) {
+                            <button type="button" class="qx-sugerido" (click)="elegirReciente(p)" [title]="'Caja ' + p.caja + ' · ' + p.sala">
+                              <strong>{{ p.nombre }}</strong>
+                              <small>exp. {{ p.expediente }} · {{ p.sala }}{{ p.sala.trim().toUpperCase() === (caja()?.valeAbierto?.sala ?? '').trim().toUpperCase() ? ' (esta sala)' : '' }}</small>
+                            </button>
+                          }
+                        </div>
+                      </div>
+                    }
                     <p class="sub">Busca por <strong>número de expediente</strong> (el "Expdte" que sale en los documentos del paciente en Intelisis) o por <strong>nombre y apellidos</strong>.</p>
                     <div class="buscar-paciente">
                       <input [ngModel]="usoBusqueda()" (ngModelChange)="usoBusqueda.set($event)" (keyup.enter)="buscarPaciente()" placeholder="Expediente o nombre del paciente" autocomplete="off" />
@@ -495,6 +601,17 @@
                       </details>
                     }
                   }
+                  @if (previasPacientes().length) {
+                    <div class="qx-aviso qx-doble">
+                      <span><b>¿Doble surtido?</b> En las últimas 24 h ya se le dio a estos pacientes lo mismo en otra área. Revisa que no sea lo mismo antes de recibir.
+                        <ul>
+                          @for (p of previasPacientes(); track p.folioEntrega + p.clave) {
+                            <li><strong>{{ p.paciente }}</strong> · {{ p.clave }} {{ nombreCorto(p.medicamento) }} · {{ p.piezas }} pz en <b>{{ p.area }}</b> · {{ p.fecha | date: 'dd/MM HH:mm' }} (folio {{ p.folioEntrega }})</li>
+                          }
+                        </ul>
+                      </span>
+                    </div>
+                  }
                 </div>
                 }
                 @if (usos().length) {
@@ -512,53 +629,6 @@
               </section>
             }
 
-            <section class="card">
-              <div class="card-heading">
-                <div>
-                  <p class="eyebrow">Responsables</p>
-                  <h2>Vales e historial</h2>
-                </div>
-              </div>
-              @for (v of c.vales; track v.id) {
-                @if (v.recibidoEn) {
-                  <details class="vale">
-                    <summary>
-                      <strong>{{ v.entregadoEn | date: 'dd/MM/yyyy HH:mm' }} · {{ turnoEtiqueta(v.turno) }}</strong>
-                      <span class="sub">{{ v.usos.length ? v.usos.length + ' uso(s) con paciente' : 'Regresó completa' }}</span>
-                    </summary>
-                    <small>{{ v.sala }} · Médico: {{ v.medico }} · entregó {{ v.entregadoPor }} · recibió {{ v.recibidoPor }} el {{ v.recibidoEn | date: 'dd/MM HH:mm' }}</small>
-                    @for (u of v.usos; track $index) {
-                      <small>{{ u.clave }} · {{ u.piezas }} pz · {{ u.nombre }} (exp. {{ u.expediente }}) · {{ u.folioEntrega }}</small>
-                    } @empty {
-                      <small>Regresó completa.</small>
-                    }
-                    <div class="acciones-vale">
-                      <button class="link" type="button" (click)="imprimirVale(v.id)">🖨 Imprimir vale</button>
-                      <button class="link" type="button" (click)="valePdf(v.id)">PDF</button>
-                      <button class="link" type="button" (click)="valeExcel(v.id)">Excel</button>
-                      @for (exp of v.indicaciones; track exp) {
-                        <button class="link" type="button" (click)="verIndicacion(v.id, exp)">Indicación exp. {{ exp }}</button>
-                      }
-                    </div>
-                  </details>
-                }
-              }
-              @if (c.historial.length) {
-                <p class="eyebrow">Movimientos de la caja · clic para ver el detalle</p>
-                <ul class="historial plegable">
-                  @for (e of c.historial; track $index) {
-                    <li>
-                      <details>
-                        <summary><strong>{{ e.accion }}</strong><small>{{ e.fecha | date: 'dd/MM/yyyy HH:mm' }} · {{ e.usuario }}</small></summary>
-                        <span>{{ e.detalle }}</span>
-                      </details>
-                    </li>
-                  }
-                </ul>
-              } @else {
-                <p class="empty-box">Sin movimientos todavía.</p>
-              }
-            </section>
           </div>
         }
       </div>
