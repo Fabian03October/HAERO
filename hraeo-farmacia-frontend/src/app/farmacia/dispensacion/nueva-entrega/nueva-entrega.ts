@@ -228,6 +228,10 @@ export class NuevaEntrega {
     }),
   );
 
+  // Menos piezas de las que pide la receta: casi siempre es un error al escribirlas a mano (39 en vez de 40), no una
+  // entrega parcial. Se avisa en el renglón y al confirmar se pregunta.
+  readonly noCoinciden = computed(() => this.resumen().filter((item) => !item.noDispensada && item.entregada > 0 && item.entregada < item.indicada));
+
   readonly estadoReceta = computed<EstadoClave | null>(() => {
     const lista = this.resumen();
     if (!lista.length) return null;
@@ -685,6 +689,10 @@ export class NuevaEntrega {
   confirmar(): void {
     const paciente = this.paciente();
     if (!paciente || this.faltantes().length || this.guardando()) return;
+    const menos = this.noCoinciden();
+    if (menos.length && !confirm('No estás poniendo lo que pide la receta:\n'
+      + menos.map((i) => `· ${i.clave} ${i.medicamento}: pide ${i.indicada} y pusiste ${i.entregada}`).join('\n')
+      + '\n\n¿Es correcto? "Cancelar" para corregir las piezas; "Aceptar" si de verdad se entrega así (queda parcial).')) return;
     this.guardando.set(true);
     const pestana = pestanaParaImprimir();
     const completando = !!this.recetaExistente();

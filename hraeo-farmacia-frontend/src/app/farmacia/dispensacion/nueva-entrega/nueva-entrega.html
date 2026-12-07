@@ -384,6 +384,9 @@
                     <td class="number">{{ item.pendiente }}</td>
                     <td>
                       <span class="estado" [class]="'estado ' + item.estado">{{ estadoTexto[item.estado] }}</span>
+                      @if (!item.noDispensada && item.entregada > 0 && item.entregada < item.indicada) {
+                        <small class="ya-recibio" role="alert">⚠ Pide {{ item.indicada }} y pusiste {{ item.entregada }}. ¿Te equivocaste al escribir las piezas?</small>
+                      }
                       @if (item.excede) {
                         <small class="error-text">⚠ Das {{ item.entregada }} y la receta pide {{ item.indicada }}: {{ item.entregada - item.indicada }} de más, se descuadra contra Intelisis</small>
                       }
@@ -416,6 +419,11 @@
             </table>
           </div>
 
+          @if (noCoinciden().length) {
+            <p class="banner warn" role="alert">⚠ No estás poniendo lo que pide la receta:
+              @for (i of noCoinciden(); track i.clave) { <b>{{ i.clave }}</b> pide {{ i.indicada }} y pusiste {{ i.entregada }}{{ $last ? '.' : ';' }} }
+              Revisa las piezas; si de verdad se entrega incompleta, queda parcial con su motivo.</p>
+          }
           <div class="card-foot">
             <span>
               @if (faltantes().length) {
