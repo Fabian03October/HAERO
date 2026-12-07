@@ -52,4 +52,8 @@ p.pendiente { margin: -8px 0 16px; }
 td .motivos { gap: 6px; margin-bottom: 6px; }
 .btn.chico { padding: 6px 12px; font-size: 13px; }
 .resurtir .motivos .activo, td .motivos .activo { border-color: var(--color-guinda); background: var(--color-guinda-suave); color: var(--color-guinda); }
+/* Por periodos (indicación médica): no es faltante, va en azul para no confundirlo con los avisos. */
+td .motivos .periodos { border-color: #2f6fa8; color: #1f5a8f; }
+td .motivos .periodos.activo { border-color: #1f5a8f; background: #e6f0fa; color: #1f5a8f; }
+.periodos-nota { display: block; margin-top: 4px; padding: 6px 8px; border-radius: 6px; background: #e6f0fa; color: #1f5a8f; font-size: 11.5px; font-weight: 600; }
 .resurtir input { padding: 8px 10px; border: 1px solid var(--color-border-campo); border-radius: 8px; font: inherit; }

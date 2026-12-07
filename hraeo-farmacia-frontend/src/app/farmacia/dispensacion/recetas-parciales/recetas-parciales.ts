@@ -7,7 +7,7 @@ import { Topbar } from '../../../shared/topbar/topbar';
 import { Sidebar } from '../../../shared/sidebar/sidebar';
 import { mensajeDeError } from '../../../almacen/almacen-api';
 import { FARMACIA_MENU } from '../../farmacia-nav';
-import { ClaveReceta, Faltante, FarmaciaApi, Receta } from '../../farmacia-api';
+import { ClaveReceta, Faltante, FarmaciaApi, Receta, esPorPeriodos, recetaPorPeriodos } from '../../farmacia-api';
 
 import { MarcaSeguridad } from '../../../shared/marca-seguridad/marca-seguridad';
 import { coincide } from '../../../shared/buscar';
@@ -50,6 +50,10 @@ export class RecetasParciales {
       },
     });
   }
+
+  // Por periodos (indicación médica): lo pendiente no es faltante y la receta vale 6 meses.
+  readonly esPorPeriodos = esPorPeriodos;
+  readonly recetaPorPeriodos = recetaPorPeriodos;
 
   readonly estadoTexto: Record<EstadoReceta, string> = {
     PARCIAL: 'Parcial',

@@ -238,6 +238,20 @@ export interface Receta {
   entregas: EntregaDeReceta[];
 }
 
+// Entrega parcial que no es faltante: el médico indicó surtir por bloques (ej. 2 cajas cada 2 meses). Como en el
+// backend (ServicioEntregas.POR_PERIODOS): no pide existencia, no es "clave pendiente" y la receta vale 6 meses.
+export const POR_PERIODOS = 'Por periodos (indicación médica)';
+export const MESES_VIGENCIA_POR_PERIODOS = 6;
+
+export function esPorPeriodos(motivo: string | null | undefined): boolean {
+  return !!motivo && motivo.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim().startsWith('por periodo');
+}
+
+/** Lo pendiente de la receta se dejó para el siguiente periodo (último motivo de alguna clave pendiente). */
+export function recetaPorPeriodos(receta: Receta): boolean {
+  return receta.claves.some((c) => c.pendiente > 0 && !c.noDispensada && esPorPeriodos(c.historialFaltantes?.at(-1)?.motivo));
+}
+
 export interface EntregaDeReceta {
   fecha: string;
   folio: string;

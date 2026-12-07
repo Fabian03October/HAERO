@@ -11,7 +11,10 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Medicamento, mensajeDeError } from '../../../almacen/almacen-api';
 import { FARMACIA_MENU } from '../../farmacia-nav';
 import { BuscadorMedicamento } from '../../buscador-medicamento/buscador-medicamento';
-import { ClaveHermana, EntregaPrevia, EntregaReciente, FarmaciaApi, Faltante, LoteFarmacia, Receta, RecetaIntelisis } from '../../farmacia-api';
+import {
+  ClaveHermana, EntregaPrevia, EntregaReciente, FarmaciaApi, Faltante, LoteFarmacia, MESES_VIGENCIA_POR_PERIODOS, POR_PERIODOS, Receta,
+  RecetaIntelisis, esPorPeriodos, recetaPorPeriodos,
+} from '../../farmacia-api';
 import { CambiarClave, ClaveCambiada } from '../../cambiar-clave/cambiar-clave';
 import { recetaIdentica } from './receta-identica';
 import { MarcaSeguridad } from '../../../shared/marca-seguridad/marca-seguridad';
@@ -132,6 +135,18 @@ export class NuevaEntrega {
   readonly motivosResurtir = ['Tratamiento crónico (mismo esquema)', 'Indicación médica'];
   // Motivos rápidos cuando una clave se entrega incompleta.
   readonly motivosParcial = ['Sin existencia suficiente', 'El paciente no lo quiso'];
+  // "Por periodos": no es faltante, así lo indicó el médico (ej. 2 cajas cada 2 meses). La receta vale 6 meses.
+  readonly porPeriodos = POR_PERIODOS;
+  readonly mesesPorPeriodos = MESES_VIGENCIA_POR_PERIODOS;
+  readonly esPorPeriodos = esPorPeriodos;
+  readonly recetaPorPeriodos = recetaPorPeriodos;
+
+  /** Hasta cuándo se puede surtir lo que falta de una receta por periodos (6 meses desde la primera entrega). */
+  vigenteHasta(receta: Receta): Date {
+    const fecha = new Date(receta.fecha);
+    fecha.setMonth(fecha.getMonth() + MESES_VIGENCIA_POR_PERIODOS);
+    return fecha;
+  }
 
   diasDesde(fecha: string | null): number | null {
     return fecha ? Math.floor((Date.now() - new Date(fecha).getTime()) / 86_400_000) : null;
@@ -224,13 +239,14 @@ export class NuevaEntrega {
       if (item.noDispensada) estado = 'NO_DISPENSADA';
       else if (entregada >= item.indicada) estado = 'COMPLETA';
       else if (entregada > 0) estado = 'PARCIAL';
-      return { ...item, entregada, pendiente: Math.max(0, item.indicada - entregada), estado, excede: entregada > item.indicada };
+      const porPeriodos = estado === 'PARCIAL' && esPorPeriodos(item.motivo);
+      return { ...item, entregada, pendiente: Math.max(0, item.indicada - entregada), estado, porPeriodos, excede: entregada > item.indicada };
     }),
   );
 
   // Menos piezas de las que pide la receta: casi siempre es un error al escribirlas a mano (39 en vez de 40), no una
-  // entrega parcial. Se avisa en el renglón y al confirmar se pregunta.
-  readonly noCoinciden = computed(() => this.resumen().filter((item) => !item.noDispensada && item.entregada > 0 && item.entregada < item.indicada));
+  // entrega parcial. Se avisa en el renglón y al confirmar se pregunta. "Por periodos" no: se da menos a propósito.
+  readonly noCoinciden = computed(() => this.resumen().filter((item) => !item.noDispensada && !item.porPeriodos && item.entregada > 0 && item.entregada < item.indicada));
 
   readonly estadoReceta = computed<EstadoClave | null>(() => {
     const lista = this.resumen();
@@ -334,7 +350,8 @@ export class NuevaEntrega {
               indicada: clave.pendiente,
               // Al volver por lo que faltó, la clave se intenta surtir otra vez: la marca anterior queda en su historial.
               noDispensada: false,
-              motivo: '',
+              // Si se venía surtiendo por periodos, el siguiente bloque también (si se da todo lo que falta, queda completa).
+              motivo: esPorPeriodos(clave.historialFaltantes?.at(-1)?.motivo) ? POR_PERIODOS : '',
               historial: clave.historialFaltantes ?? [],
             })),
         );
@@ -717,7 +734,9 @@ export class NuevaEntrega {
         next: (resultado) => {
           this.guardando.set(false);
           const lotes = resultado.partidas.map((p) => `${p.lote} (${p.entregada} pzs)`).join(', ');
-          const estado = { SURTIDA: 'surtida', PARCIAL: 'parcial', NO_DISPENSADA: 'no dispensada' }[resultado.receta.estado];
+          const estado = resultado.receta.estado === 'PARCIAL' && recetaPorPeriodos(resultado.receta)
+            ? `por periodos (lo que falta se surte hasta el ${this.vigenteHasta(resultado.receta).toLocaleDateString('es-MX')})`
+            : { SURTIDA: 'surtida', PARCIAL: 'parcial', NO_DISPENSADA: 'no dispensada' }[resultado.receta.estado];
           this.limpiarTodo();
           this.ultimaEntrega.set(resultado.id);
           // Al terminar la entrega sale su hoja de baja, como en Hospitalización (el botón queda por si el navegador la bloquea).
