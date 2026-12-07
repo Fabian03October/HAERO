@@ -1,0 +1,25 @@
+SICOMED · ACTUALIZACIÓN AUTOMÁTICA (se instala una sola vez)
+
+Cómo funciona:
+ - Cada vez que se sube algo a la rama farmacia-backend, GitHub arma el .jar y el frontend (pestaña "Releases" del repositorio).
+ - En el servidor, actualizar-sicomed.bat revisa cada 5 minutos. Si hay versión nueva: la baja, respalda la base si trae
+   migraciones nuevas, detiene el backend, cambia el .jar y el frontend, y lo vuelve a levantar (1 a 3 minutos sin sistema).
+ - Si la versión nueva no arranca en 5 minutos, regresa sola a la anterior y esa versión ya no se reintenta.
+ - Si el backend se cae (o alguien cierra la ventana de iniciar.bat), lo vuelve a levantar en menos de 5 minutos.
+ - Todo queda anotado en E:\SICOMED\actualizaciones\actualizaciones.log
+
+Instalación (en el servidor, con el usuario de siempre; no necesita administrador):
+ 1) Abre https://github.com en el navegador del servidor. Si no abre, el servidor no tiene internet: avisa (no funcionará).
+ 2) Copia actualizar-sicomed.ps1 y actualizar-sicomed.bat a E:\SICOMED\
+ 3) Cierra la ventana de iniciar.bat (el script lo levanta solo; NO cambies iniciar.bat).
+ 4) Doble clic en E:\SICOMED\actualizar-sicomed.bat. Se abre una ventana: déjala abierta (minimízala).
+    La primera vez instala la versión más reciente de GitHub.
+ 5) Para que arranque solo al entrar al servidor: Win+R, escribe  shell:startup  y Enter; en esa carpeta crea un acceso
+    directo a E:\SICOMED\actualizar-sicomed.bat.
+
+Importante:
+ - Funciona mientras la sesión del usuario esté abierta (cerrar el Escritorio remoto con la X está bien; "Cerrar sesión" no).
+   Si reinician el servidor, hay que entrar una vez para que arranque.
+ - Después de cada actualización, en las computadoras: Ctrl+F5 si no se ven los cambios.
+ - Para detenerla: cierra la ventana "SICOMED - actualizacion automatica" (el backend sigue corriendo).
+ - Los respaldos automáticos quedan junto a los demás, en la carpeta Backup de SQL Server: farmacia_auto_antes_V##_fecha.bak
