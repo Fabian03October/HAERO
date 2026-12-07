@@ -239,12 +239,25 @@ export interface Receta {
 }
 
 // Entrega parcial que no es faltante: el médico indicó surtir por bloques (ej. 2 cajas cada 2 meses). Como en el
-// backend (ServicioEntregas.POR_PERIODOS): no pide existencia, no es "clave pendiente" y la receta vale 6 meses.
+// backend (ServicioEntregas.POR_PERIODOS): no pide existencia, no es "clave pendiente" y lo que falta se entrega en
+// los siguientes periodos (la receta vale hasta 1 año, no 30 días).
 export const POR_PERIODOS = 'Por periodos (indicación médica)';
-export const MESES_VIGENCIA_POR_PERIODOS = 6;
 
 export function esPorPeriodos(motivo: string | null | undefined): boolean {
   return !!motivo && motivo.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim().startsWith('por periodo');
+}
+
+/** Lo que anotó el despachador después de "Por periodos" (ej. "TX 2 meses"); vacío si no anotó nada. */
+export function detallePeriodos(motivo: string | null | undefined): string {
+  if (!esPorPeriodos(motivo)) return '';
+  const texto = motivo!.trim();
+  return (texto.startsWith(POR_PERIODOS) ? texto.slice(POR_PERIODOS.length) : texto.replace(/^por per[ií]odos?/i, '')).replace(/^[\s·:,-]+/, '').trim();
+}
+
+/** El motivo que se guarda: "Por periodos (indicación médica) · TX 2 meses". */
+export function motivoPeriodos(detalle: string): string {
+  const d = detalle.trim();
+  return d ? `${POR_PERIODOS} · ${d}` : POR_PERIODOS;
 }
 
 /** Lo pendiente de la receta se dejó para el siguiente periodo (último motivo de alguna clave pendiente). */

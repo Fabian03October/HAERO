@@ -12,8 +12,8 @@ import { Medicamento, mensajeDeError } from '../../../almacen/almacen-api';
 import { FARMACIA_MENU } from '../../farmacia-nav';
 import { BuscadorMedicamento } from '../../buscador-medicamento/buscador-medicamento';
 import {
-  ClaveHermana, EntregaPrevia, EntregaReciente, FarmaciaApi, Faltante, LoteFarmacia, MESES_VIGENCIA_POR_PERIODOS, POR_PERIODOS, Receta,
-  RecetaIntelisis, esPorPeriodos, recetaPorPeriodos,
+  ClaveHermana, EntregaPrevia, EntregaReciente, FarmaciaApi, Faltante, LoteFarmacia, POR_PERIODOS, Receta,
+  RecetaIntelisis, detallePeriodos, esPorPeriodos, motivoPeriodos, recetaPorPeriodos,
 } from '../../farmacia-api';
 import { CambiarClave, ClaveCambiada } from '../../cambiar-clave/cambiar-clave';
 import { recetaIdentica } from './receta-identica';
@@ -135,18 +135,21 @@ export class NuevaEntrega {
   readonly motivosResurtir = ['Tratamiento crónico (mismo esquema)', 'Indicación médica'];
   // Motivos rápidos cuando una clave se entrega incompleta.
   readonly motivosParcial = ['Sin existencia suficiente', 'El paciente no lo quiso'];
-  // "Por periodos": no es faltante, así lo indicó el médico (ej. 2 cajas cada 2 meses). La receta vale 6 meses.
+  // "Por periodos": no es faltante, así lo indicó el médico (ej. 2 cajas cada 2 meses). La receta vale hasta 1 año.
   readonly porPeriodos = POR_PERIODOS;
-  readonly mesesPorPeriodos = MESES_VIGENCIA_POR_PERIODOS;
   readonly esPorPeriodos = esPorPeriodos;
   readonly recetaPorPeriodos = recetaPorPeriodos;
+  readonly detallePeriodos = detallePeriodos;
 
-  /** Hasta cuándo se puede surtir lo que falta de una receta por periodos (6 meses desde la primera entrega). */
-  vigenteHasta(receta: Receta): Date {
-    const fecha = new Date(receta.fecha);
-    fecha.setMonth(fecha.getMonth() + MESES_VIGENCIA_POR_PERIODOS);
-    return fecha;
+  /** "Por periodos" con lo que anotan para ubicarse (ej. "TX 2 meses"); se guarda en el motivo. */
+  elegirPorPeriodos(clave: string, motivoActual: string): void {
+    if (!esPorPeriodos(motivoActual)) this.cambiarMotivo(clave, POR_PERIODOS);
   }
+
+  cambiarDetallePeriodos(clave: string, detalle: string): void {
+    this.cambiarMotivo(clave, motivoPeriodos(detalle));
+  }
+
 
   diasDesde(fecha: string | null): number | null {
     return fecha ? Math.floor((Date.now() - new Date(fecha).getTime()) / 86_400_000) : null;
@@ -351,7 +354,8 @@ export class NuevaEntrega {
               // Al volver por lo que faltó, la clave se intenta surtir otra vez: la marca anterior queda en su historial.
               noDispensada: false,
               // Si se venía surtiendo por periodos, el siguiente bloque también (si se da todo lo que falta, queda completa).
-              motivo: esPorPeriodos(clave.historialFaltantes?.at(-1)?.motivo) ? POR_PERIODOS : '',
+              // Con lo que anotaron la vez pasada (ej. "TX 2 meses"), que se puede cambiar.
+              motivo: esPorPeriodos(clave.historialFaltantes?.at(-1)?.motivo) ? clave.historialFaltantes!.at(-1)!.motivo : '',
               historial: clave.historialFaltantes ?? [],
             })),
         );
@@ -735,7 +739,7 @@ export class NuevaEntrega {
           this.guardando.set(false);
           const lotes = resultado.partidas.map((p) => `${p.lote} (${p.entregada} pzs)`).join(', ');
           const estado = resultado.receta.estado === 'PARCIAL' && recetaPorPeriodos(resultado.receta)
-            ? `por periodos (lo que falta se surte hasta el ${this.vigenteHasta(resultado.receta).toLocaleDateString('es-MX')})`
+            ? 'por periodos (lo que falta se entrega en los siguientes periodos, según la indicación médica)'
             : { SURTIDA: 'surtida', PARCIAL: 'parcial', NO_DISPENSADA: 'no dispensada' }[resultado.receta.estado];
           this.limpiarTodo();
           this.ultimaEntrega.set(resultado.id);

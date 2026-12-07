@@ -272,9 +272,9 @@ class ServicioEntregasFaltantesTest {
     }
 
     @Test
-    void porPeriodos_laRecetaValeSeisMesesYNoTreintaDias() {
+    void porPeriodos_laRecetaValeUnAnioYNoTreintaDias() {
         clave.setPiezasEntregadas(5);
-        receta.setFecha(java.time.LocalDateTime.now().minusDays(60));
+        receta.setFecha(java.time.LocalDateTime.now().minusDays(240)); // 8 meses: sigue vigente si es por periodos
         when(resurtimientos.findFirstByRecetaIdOrderByFechaDesc(1L)).thenReturn(Optional.empty());
         when(faltantes.findByClaveRecetaRecetaIdOrderByFechaAsc(1L)).thenReturn(List.of(faltante("Sin existencia suficiente")));
         assertThat(servicio.vencida(receta)).isTrue();
@@ -282,7 +282,7 @@ class ServicioEntregasFaltantesTest {
         when(faltantes.findByClaveRecetaRecetaIdOrderByFechaAsc(1L)).thenReturn(List.of(faltante(ServicioEntregas.POR_PERIODOS)));
         assertThat(servicio.vencida(receta)).isFalse();
 
-        receta.setFecha(java.time.LocalDateTime.now().minusDays(200));
+        receta.setFecha(java.time.LocalDateTime.now().minusDays(400));
         assertThat(servicio.vencida(receta)).isTrue();
     }
 

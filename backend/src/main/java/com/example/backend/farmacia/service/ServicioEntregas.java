@@ -61,10 +61,11 @@ public class ServicioEntregas {
     static final String SIN_EXISTENCIA_SUFICIENTE = "Sin existencia suficiente";
     /**
      * Entrega parcial que no es faltante: el médico indicó surtir por bloques (por ejemplo, 2 cajas cada 2 meses de un
-     * total de 4). No pide existencia, no cuenta en "Claves pendientes" y la receta vale 6 meses en vez de 30 días.
+     * total de 4). No pide existencia, no cuenta en "Claves pendientes" y la receta vale hasta 1 año en vez de 30 días:
+     * el periodo lo indica el médico y no siempre es el mismo (ej. Leflunomida 4 cajas, 1 cada 48 h = 8 meses).
      */
     static final String POR_PERIODOS = "Por periodos (indicación médica)";
-    static final int VIGENCIA_POR_PERIODOS_DIAS = 183;
+    static final int VIGENCIA_POR_PERIODOS_DIAS = 366;
     private static final int LARGO_MOTIVO = 300;
     private static final int LARGO_CURP = 18;
 
@@ -130,7 +131,7 @@ public class ServicioEntregas {
         } else if (vencida(receta)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "La receta " + receta.getFolio() + " venció: se surtió por primera vez el "
                     + receta.getFecha().toLocalDate().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
-                    + " y lo que faltó solo se entrega durante " + (porPeriodos(receta) ? "6 meses (se surte por periodos)" : vigenciaDias + " días")
+                    + " y lo que faltó solo se entrega durante " + (porPeriodos(receta) ? "1 año (se surte por periodos)" : vigenciaDias + " días")
                     + ". El paciente necesita una receta nueva.");
         }
 

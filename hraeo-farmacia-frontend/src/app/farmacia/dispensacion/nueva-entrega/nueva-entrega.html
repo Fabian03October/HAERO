@@ -51,13 +51,14 @@
             }
             <ul>
               @for (c of rc.claves; track c.clave) {
-                <li>{{ c.clave }} {{ c.medicamento }} · se dieron {{ c.entregada }} de {{ c.indicada }} pz{{ c.pendiente > 0 ? ' · faltan ' + c.pendiente : ' · completa' }}</li>
+                <li>{{ c.clave }} {{ c.medicamento }} · se dieron {{ c.entregada }} de {{ c.indicada }} pz{{ c.pendiente > 0 ? ' · faltan ' + c.pendiente : ' · completa' }}
+                  @if (c.pendiente > 0 && detallePeriodos(c.historialFaltantes.at(-1)?.motivo); as d) { <b class="periodos-texto">· 📅 {{ d }}</b> }</li>
               }
             </ul>
             @if (rc.vencida) {
-              <small class="pill-revisar">{{ recetaPorPeriodos(rc) ? 'Tiene más de ' + mesesPorPeriodos + ' meses' : 'Tiene más de 30 días' }}: ya no se surte lo que faltó.</small>
+              <small class="pill-revisar">{{ recetaPorPeriodos(rc) ? 'Tiene más de 1 año' : 'Tiene más de 30 días' }}: ya no se surte lo que faltó.</small>
             } @else if (recetaPorPeriodos(rc)) {
-              <small class="periodos-nota">📅 Lo que falta se surte hasta el {{ vigenteHasta(rc) | date: 'dd/MM/yyyy' }}.</small>
+              <small class="periodos-nota">📅 Lo que falta se entrega en los siguientes periodos, según lo que indicó el médico.</small>
             }
             <div class="acciones">
               <button class="btn" type="button" [disabled]="rc.vencida" (click)="completarReceta(rc)">Sí, surtir lo que falta</button>
@@ -240,7 +241,7 @@
                       }
                       @for (f of item.historial ?? []; track f.fecha) {
                         @if (f.tipo === 'PARCIAL' && esPorPeriodos(f.motivo)) {
-                          <small class="periodos-nota">📅 Surtido por periodos el {{ f.fecha | date: 'dd/MM/yyyy HH:mm' }}: quedaron {{ f.piezas }} pz para los siguientes periodos · {{ f.usuario }}</small>
+                          <small class="periodos-nota">📅 Surtido por periodos el {{ f.fecha | date: 'dd/MM/yyyy HH:mm' }}: quedaron {{ f.piezas }} pz para los siguientes periodos{{ detallePeriodos(f.motivo) ? ' · ' + detallePeriodos(f.motivo) : '' }} · {{ f.usuario }}</small>
                         } @else {
                           <small class="ya-recibio">⚠ {{ f.tipo === 'NO_DISPENSADA' ? 'No dispensada' : 'Entrega parcial' }} el {{ f.fecha | date: 'dd/MM/yyyy HH:mm' }}: faltaron {{ f.piezas }} pz · {{ f.motivo }} · {{ f.usuario }}</small>
                         }
@@ -391,7 +392,7 @@
                     <td>
                       <span class="estado" [class]="'estado ' + (item.porPeriodos ? 'POR_PERIODOS' : item.estado)">{{ item.porPeriodos ? 'Por periodos' : estadoTexto[item.estado] }}</span>
                       @if (item.porPeriodos) {
-                        <small class="periodos-nota">Quedan {{ item.pendiente }} pz para los siguientes periodos · la receta vale {{ mesesPorPeriodos }} meses</small>
+                        <small class="periodos-nota">Quedan {{ item.pendiente }} pz para los siguientes periodos, según la indicación médica</small>
                       } @else if (!item.noDispensada && item.entregada > 0 && item.entregada < item.indicada) {
                         <small class="ya-recibio" role="alert">⚠ Pide {{ item.indicada }} y pusiste {{ item.entregada }}. ¿Te equivocaste al escribir las piezas?</small>
                       }
@@ -414,12 +415,15 @@
                         <div class="motivos">
                           <button type="button" class="btn secondary chico periodos" [class.activo]="item.porPeriodos"
                                   title="El médico indicó surtir por bloques (ej. 2 cajas cada 2 meses): no es faltante"
-                                  (click)="cambiarMotivo(item.clave, porPeriodos)">📅 Por periodos (indicación médica)</button>
+                                  (click)="elegirPorPeriodos(item.clave, item.motivo)">📅 Por periodos (indicación médica)</button>
                           @for (mot of motivosParcial; track mot) {
                             <button type="button" class="btn secondary chico" [class.activo]="item.motivo === mot" (click)="cambiarMotivo(item.clave, mot)">{{ mot }}</button>
                           }
                         </div>
-                        @if (!item.porPeriodos) {
+                        @if (item.porPeriodos) {
+                          <input class="celda motivo" [ngModel]="detallePeriodos(item.motivo)" (ngModelChange)="cambiarDetallePeriodos(item.clave, $event)" maxlength="250"
+                                 placeholder="Anota para ubicarte, ej. TX 2 meses, 2 cajas cada 2 meses" aria-label="Detalle de la entrega por periodos" />
+                        } @else {
                           <input class="celda motivo" [ngModel]="item.motivo" (ngModelChange)="cambiarMotivo(item.clave, $event)" maxlength="300" placeholder="¿Por qué no se entrega completa?" aria-label="Motivo de la entrega incompleta" />
                         }
                       }
