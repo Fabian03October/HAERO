@@ -391,7 +391,6 @@ export class Quimioterapia {
         if (!r.escaneos.length) faltan.push(`escanear al menos una pieza de ${this.claveSurtida(r)} (o márcalo como «No se surte»)`);
         if (r.escaneos.length < r.piezas && !r.motivoParcial?.trim()) faltan.push(`por qué ${this.claveSurtida(r)} se surte incompleto`);
       } else if (!r.sinEscaneo && r.escaneos.length < r.piezas) faltan.push(`escanear ${r.piezas - r.escaneos.length} pieza(s) de ${this.claveSurtida(r)}`);
-      if (!r.sinEscaneo && r.escaneos.length > r.piezas) faltan.push(`quitar ${r.escaneos.length - r.piezas} pieza(s) escaneadas de más de ${this.claveSurtida(r)}`);
     }
     return faltan;
   });
@@ -1839,7 +1838,7 @@ export class Quimioterapia {
 
   readonly escaneoCompleto = computed(() => {
     const porEscanear = this.renglones().filter((r) => !r.sinEscaneo && !r.noSurtido);
-    return porEscanear.every((r) => (r.parcial ? this.escaneadas(r) > 0 && this.escaneadas(r) <= r.piezas : this.escaneadas(r) === r.piezas));
+    return porEscanear.every((r) => (r.parcial ? this.escaneadas(r) > 0 : this.escaneadas(r) >= r.piezas));
   });
 
   escanearFrasco(): void {
@@ -1947,7 +1946,10 @@ export class Quimioterapia {
     if (!destino) {
       if (deClave.every((r) => r.noSurtido)) return this.avisoEscaneo('error', `${clave} está marcado como "no se surte": si sí lo vas a dar, quítale esa marca.`);
       if (deClave.every((r) => r.sinEscaneo || r.noSurtido)) return this.avisoEscaneo('error', `${clave} está marcado como "sin escaneo": quítale esa marca para escanearlo.`);
-      return this.avisoEscaneo('error', `Ya están todas las piezas de ${clave}: esta caja sobra.`);
+      // Ya estaban todas: se deja dar de más (no se bloquea), pero se avisa que descuadra contra la indicación.
+      const deMas = deClave.find((r) => !r.sinEscaneo && !r.noSurtido)!;
+      this.sumarEscaneo(deMas, codigo, gs1);
+      return this.avisoEscaneo('aviso', `⚠ ${clave}: van ${this.escaneadas(this.renglones().find((r) => r.id === deMas.id) ?? deMas)} de ${deMas.piezas} indicadas. Estás dando de más: se descuadra contra Intelisis.`);
     }
     this.sumarEscaneo(destino, codigo, gs1);
   }

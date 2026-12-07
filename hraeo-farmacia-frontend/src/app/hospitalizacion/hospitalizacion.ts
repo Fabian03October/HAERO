@@ -810,10 +810,6 @@ export class Hospitalizacion {
     const candidato = this.candidato();
     const piezas = this.piezas();
     if (!escaneo || !candidato || !piezas || piezas <= 0 || this.surtiendo()) return;
-    // Dar de más descuadra lo indicado contra lo que se da de baja en Intelisis: se avisa y se confirma.
-    const sobran = this.deMas(candidato, piezas);
-    if (sobran && !confirm(`La indicación pide ${candidato.sugeridas} pzs en el día y con esto van ${candidato.entregadas + piezas} (${sobran} de más). `
-      + 'Se va a descuadrar contra lo indicado en Intelisis. ¿Darlas de todos modos?')) return;
     // Renglón del historial: su propia fecha; lo demás, la fecha del carrito.
     const fecha = candidato.fecha ?? this.fechaSurtido();
     // La caja escaneada manda su lote; si no trae, el elegido en el renglón (o FEFO).
@@ -910,12 +906,6 @@ export class Hospitalizacion {
       this.cargarCarrito();
       this.avisarCarrito(`${linea.medicamento} (cama ${cama.espacio}): ahora ${nueva} pzs en el carrito.`, 'info');
     };
-    const esperadas = linea.piezasDia ?? linea.dosis24h;
-    if (esperadas && nueva > esperadas && !confirm(`La indicación pide ${esperadas} pzs en el día y vas a dejar ${nueva} (${nueva - esperadas} de más). `
-      + 'Se va a descuadrar contra lo indicado en Intelisis. ¿Dejarlas así?')) {
-      this.cargarCarrito();
-      return;
-    }
     this.surtiendo.set(true);
     if (nueva > linea.entregadas) {
       this.api.surtir(cama.idIngreso, clave, nueva - linea.entregadas, lote, true).subscribe({ next: listo, error: fallo });

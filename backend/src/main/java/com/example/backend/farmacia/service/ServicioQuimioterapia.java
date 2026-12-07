@@ -1236,10 +1236,13 @@ public class ServicioQuimioterapia {
         datosPaciente.setCurp(paciente.getCurp());
         entrega.setPaciente(datosPaciente);
         List<ClaveRecetaRequest> claves = new ArrayList<>();
+        // Quimio no bloquea dar de más (la pantalla avisa que descuadra): lo indicado sube a lo que de verdad se entrega.
+        Map<String, Integer> enCajas = new HashMap<>();
+        cajas.forEach(caja -> enCajas.merge(caja.getClave(), caja.getPiezas(), Integer::sum));
         piezasPorClave.forEach((clave, piezas) -> {
             ClaveRecetaRequest c = new ClaveRecetaRequest();
             c.setClave(clave);
-            c.setPiezasIndicadas(piezas);
+            c.setPiezasIndicadas(Math.max(piezas, enCajas.getOrDefault(clave, 0)));
             // Como en ventanilla (HU29): la clave queda "no dispensada" con su motivo en la receta.
             if (noSurtidas.containsKey(clave)) {
                 c.setNoDispensada(true);

@@ -891,7 +891,7 @@
                       @for (r of renglones(); track r.id) {
                         @let falta = existenciaDe(r) < r.piezas;
                         @let hechas = escaneadas(r);
-                        @let completo = !r.sinEscaneo && hechas === r.piezas;
+                        @let completo = !r.sinEscaneo && hechas >= r.piezas;
                         @let sob = sobrante(r);
                         @let detalleVisible = r.noSurtido || r.parcial || r.sinEscaneo || (falta && !completo) || (sob !== null && sob !== 0) || pideMotivoAlternativa(r);
                         <tr class="ts-fila" [class.ts-con-detalle]="detalleVisible" [class.ts-no]="r.noSurtido">
@@ -944,10 +944,10 @@
                               <span class="ts-est parcial">½ Parcial</span>
                             } @else if (r.sinEscaneo) {
                               <span class="ts-est ok">● Sin escaneo</span>
+                            } @else if (completo && hechas > r.piezas) {
+                              <span class="ts-est no" title="Se descuadra contra Intelisis">⚠ {{ hechas - r.piezas }} de más</span>
                             } @else if (completo) {
                               <span class="ts-est ok">● Listo</span>
-                            } @else if (hechas > r.piezas) {
-                              <span class="ts-est no">Sobran cajas</span>
                             } @else if (falta) {
                               <span class="ts-est no">No alcanza</span>
                             } @else {
