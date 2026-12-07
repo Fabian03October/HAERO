@@ -53,35 +53,40 @@ public class ServicioCambioFecha {
             haero.update("UPDATE farmacia_entrega SET fecha = ? WHERE id = ?", Timestamp.valueOf(nueva), id);
             haero.update("UPDATE farmacia_movimiento SET fecha = ? WHERE tipo = 'ENTREGA' AND referencia_id IN (SELECT id FROM farmacia_entrega_partida WHERE entrega_id = ?)",
                     Timestamp.valueOf(nueva), id);
-            // Si la hoja ya era de ese día (surtido de un día anterior en su propia receta), conserva su folio.
-            boolean hojaYaEraDeEseDia = haero.queryForList("SELECT dia FROM farmacia_hoja_baja WHERE receta_id = (SELECT receta_id FROM farmacia_entrega WHERE id = ?)",
-                    java.sql.Date.class, id).stream().anyMatch(d -> d.toLocalDate().equals(dia));
-            // Hospitalización: la hoja del paciente (mismo folio) pasa al día real, para que salga en los surtidos y el censo de ese día.
+            LocalDate antesHoja = haero.queryForList("SELECT dia FROM farmacia_hoja_baja WHERE receta_id = (SELECT receta_id FROM farmacia_entrega WHERE id = ?)",
+                    java.sql.Date.class, id).stream().findFirst().map(java.sql.Date::toLocalDate).orElse(dia);
+            // Hospitalización: la hoja del paciente pasa al día real, para que salga en los surtidos y el censo de ese día.
             haero.update("UPDATE farmacia_hoja_baja SET dia = ? WHERE receta_id = (SELECT receta_id FROM farmacia_entrega WHERE id = ?)",
                     java.sql.Date.valueOf(dia), id);
-            if (dia.isBefore(LocalDate.now())) {
-                quitarFolio(id, (String) e.get("folio"), !hojaYaEraDeEseDia);
-            }
+            reacomodarFolio(id, (String) e.get("folio"), antes.toLocalDate(), antesHoja, dia);
             cambiadas++;
         }
         return cambiadas;
     }
 
+    // Turno del folio: el que ya tenía; si no, el del usuario que surtió; sin turno, por la hora (como FoliosAnuales.turnoDe).
+    private static final String TURNO_SQL = "COALESCE(x.folio_turno, LEFT(u.turno, 1), CASE WHEN DATEPART(HOUR, x.fecha) < 14 THEN 'M' ELSE 'V' END)";
+
     /**
-     * Lo de días anteriores no lleva folio automático (Farmacia lo asigna después): se le quita y el número queda libre
-     * para el siguiente surtido del día. Hospitalización: el folio es el de la hoja del paciente.
+     * El surtido toma el folio que le toca por su nueva fecha: los folios de su área y turno se vuelven a numerar en orden
+     * desde el día más antiguo de los dos (el de antes o el nuevo). Hospitalización: el folio es el de la hoja del paciente.
+     * shortcut: si la fecha de antes era del año pasado, ese año queda con un hueco; solo pasa en los primeros días de enero.
      */
-    private void quitarFolio(long entregaId, String folioReceta, boolean tambienHoja) {
-        haero.queryForList("SELECT folio_anual, folio_anio, folio_turno FROM farmacia_entrega WHERE id = ? AND folio_anual IS NOT NULL", entregaId).forEach(f -> {
-            folios.liberar(ServicioHojasCarrito.areaDeReceta(folioReceta), (String) f.get("folio_turno"), ((Number) f.get("folio_anio")).intValue(), ((Number) f.get("folio_anual")).intValue());
-            haero.update("UPDATE farmacia_entrega SET folio_anual = NULL, folio_anio = NULL, folio_turno = NULL WHERE id = ?", entregaId);
-        });
-        if (!tambienHoja) return;
-        haero.queryForList("SELECT folio, folio_anual, folio_anio, folio_turno FROM farmacia_hoja_baja WHERE receta_id = (SELECT receta_id FROM farmacia_entrega WHERE id = ?) "
-                + "AND folio_anual IS NOT NULL", entregaId).forEach(h -> {
-            folios.liberar("HOSPITALIZACION", (String) h.get("folio_turno"), ((Number) h.get("folio_anio")).intValue(), ((Number) h.get("folio_anual")).intValue());
-            haero.update("UPDATE farmacia_hoja_baja SET folio_anual = NULL, folio_anio = NULL, folio_turno = NULL WHERE folio = ?", h.get("folio"));
-        });
+    private void reacomodarFolio(long entregaId, String folioReceta, LocalDate antes, LocalDate antesHoja, LocalDate dia) {
+        String area = ServicioHojasCarrito.areaDeReceta(folioReceta);
+        if ("VENTANILLA".equals(area) || "QUIMIOTERAPIA".equals(area)) {
+            String turno = haero.queryForObject("SELECT " + TURNO_SQL + " FROM farmacia_entrega x JOIN usuario u ON u.id = x.usuario_id WHERE x.id = ?",
+                    String.class, entregaId);
+            haero.update("UPDATE farmacia_entrega SET folio_turno = ?, folio_anio = ? WHERE id = ?", turno, dia.getYear(), entregaId);
+            folios.reacomodar(area, turno, dia.getYear(), antes.isBefore(dia) ? antes : dia);
+        } else if ("HOSPITALIZACION".equals(area)) {
+            haero.queryForList("SELECT x.folio, " + TURNO_SQL + " AS turno FROM farmacia_hoja_baja x JOIN usuario u ON u.id = x.usuario_id "
+                    + "WHERE x.receta_id = (SELECT receta_id FROM farmacia_entrega WHERE id = ?)", entregaId).forEach(h -> {
+                String turno = (String) h.get("turno");
+                haero.update("UPDATE farmacia_hoja_baja SET folio_turno = ?, folio_anio = ? WHERE folio = ?", turno, dia.getYear(), h.get("folio"));
+                folios.reacomodar("HOSPITALIZACION", turno, dia.getYear(), antesHoja.isBefore(dia) ? antesHoja : dia);
+            });
+        }
     }
 
     private static ResponseStatusException malo(String mensaje) {

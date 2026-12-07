@@ -54,6 +54,47 @@ public class FoliosAnuales {
         throw new IllegalStateException("No se pudo obtener el folio de " + area);
     }
 
+    /**
+     * Un surtido quedó en un día anterior (se le cambió la fecha o se capturó con fecha atrasada): los folios de esa área y
+     * turno se vuelven a numerar en orden de fecha desde ese día, siguiendo del último folio de antes. El surtido ya debe
+     * tener su folio_turno y folio_anio. Lo cancelado (todo devuelto) no entra. El contador queda en el último.
+     */
+    public void reacomodar(String area, String turno, int anio, LocalDate desde) {
+        if (!AREAS_CON_FOLIO.contains(area)) return;
+        // Bloquea el contador de la serie hasta terminar la transacción: nadie toma un folio mientras se recorren.
+        if (haero.update("UPDATE farmacia_folio SET ultimo = ultimo WHERE area = ? AND anio = ? AND turno = ?", area, anio, turno) == 0) {
+            haero.update("INSERT INTO farmacia_folio (area, anio, turno, ultimo) VALUES (?, ?, ?, 0)", area, anio, turno);
+        }
+        boolean hosp = "HOSPITALIZACION".equals(area);
+        // Serie: renglones (id, fecha de orden) de esa área, turno y año que no se cancelaron.
+        String serie = hosp ? """
+                SELECT h.folio AS id, h.folio_anual, CAST(h.dia AS DATETIME2) AS dia, h.fecha AS orden
+                FROM farmacia_hoja_baja h JOIN farmacia_receta r ON r.id = h.receta_id
+                WHERE r.folio LIKE 'HOSP-%' AND h.folio_anio = ? AND h.folio_turno = ?
+                  AND (SELECT SUM(p.piezas - p.piezas_devueltas) FROM farmacia_entrega e JOIN farmacia_entrega_partida p ON p.entrega_id = e.id
+                       WHERE e.receta_id = h.receta_id) > 0
+                """ : """
+                SELECT e.id, e.folio_anual, CAST(CAST(e.fecha AS DATE) AS DATETIME2) AS dia, e.fecha AS orden
+                FROM farmacia_entrega e JOIN farmacia_receta r ON r.id = e.receta_id
+                WHERE e.folio_anio = ? AND e.folio_turno = ? AND """ + ("QUIMIOTERAPIA".equals(area) ? " r.folio LIKE 'QUIM-%'"
+                : " r.folio NOT LIKE 'QUIM-%' AND r.folio NOT LIKE 'HOSP-%' AND r.folio NOT LIKE 'QX-%'") + """
+                  AND (SELECT SUM(p.piezas - p.piezas_devueltas) FROM farmacia_entrega_partida p WHERE p.entrega_id = e.id) > 0
+                """;
+        java.sql.Timestamp inicio = java.sql.Timestamp.valueOf(desde.atStartOfDay());
+        Integer base = haero.queryForObject("SELECT COALESCE(MAX(folio_anual), 0) FROM (" + serie + ") s WHERE s.dia < ?",
+                Integer.class, anio, turno, inicio);
+        String tabla = hosp ? "farmacia_hoja_baja" : "farmacia_entrega";
+        String llave = hosp ? "folio" : "id";
+        haero.update("WITH s AS (" + serie + "), n AS (SELECT id, ? + ROW_NUMBER() OVER (ORDER BY dia, orden, id) AS nuevo FROM s WHERE dia >= ?) "
+                + "UPDATE x SET folio_anual = n.nuevo FROM " + tabla + " x JOIN n ON n.id = x." + llave, anio, turno, base, inicio);
+        haero.update("UPDATE farmacia_folio SET ultimo = (SELECT COALESCE(MAX(folio_anual), 0) FROM (" + serie + ") s) WHERE area = ? AND anio = ? AND turno = ?",
+                anio, turno, area, anio, turno);
+        // Los libres de esa parte de la serie ya no existen: se volvió a numerar sin huecos.
+        haero.update("DELETE FROM farmacia_folio_libre WHERE area = ? AND anio = ? AND turno = ? AND folio > ?", area, anio, turno, base);
+    }
+
+    private static final java.util.Set<String> AREAS_CON_FOLIO = java.util.Set.of("VENTANILLA", "QUIMIOTERAPIA", "HOSPITALIZACION");
+
     /** Un surtido se canceló (todo devuelto): su folio queda libre para el siguiente del área. */
     public void liberar(String area, String turno, int anio, int folio) {
         haero.update("INSERT INTO farmacia_folio_libre (area, anio, turno, folio) SELECT ?, ?, ?, ? WHERE NOT EXISTS "

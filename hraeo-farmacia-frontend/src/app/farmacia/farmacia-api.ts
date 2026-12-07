@@ -149,6 +149,8 @@ export interface PartidaRecetaIntelisis {
   piezasPorCaja: number | null;
   cantidad: number;
   enCatalogo: boolean;
+  // La clave que escribió el médico; distinta de "clave" si Farmacia la cambió ("Cambiar clave").
+  claveIndicada: string | null;
 }
 
 export interface RecetaIntelisis {
@@ -180,7 +182,7 @@ export interface EntregaRequest {
   fecha?: string;
 }
 
-/** Lo que ya se le entregó al paciente de una clave en los últimos 7 días (cualquier área). */
+/** Lo que ya se le entregó al paciente de una clave en los últimos días (7; Ventanilla, seis meses), en cualquier área. */
 export interface EntregaPrevia {
   fecha: string;
   folioEntrega: string;
@@ -745,6 +747,25 @@ export interface QuimioRegistrada {
   partidas: { clave: string; medicamento: string; lote: string; caducidad: string; entregada: number; devuelta: number }[] | null;
 }
 
+// "Cambiar clave": la misma clave con otra terminación, con sus piezas en Farmacia.
+export interface ClaveHermana {
+  clave: string;
+  nombre: string;
+  existencia: number;
+}
+
+export interface CambioClave {
+  area: 'HOSPITALIZACION' | 'VENTANILLA' | 'QUIMIOTERAPIA';
+  // Ingreso en Hospitalización, folio de la receta en Ventanilla.
+  referencia: string;
+  // La que escribió el médico (null si no trajo; entonces cuenta el nombre).
+  claveOriginal: string | null;
+  medicamento: string | null;
+  claveNueva: string;
+  paraTodos: boolean;
+  motivo: string;
+}
+
 // Llamadas a /api/farmacia (Iteración 3). Supervisión solo puede usar las de consulta (GET).
 @Injectable({ providedIn: 'root' })
 export class FarmaciaApi {
@@ -754,6 +775,21 @@ export class FarmaciaApi {
 
   private cabeceras() {
     return { headers: { Authorization: `Bearer ${this.session.obtenerToken()}` } };
+  }
+
+  // ---------- Cambiar clave (el médico escribió una que no es) ----------
+  /** La misma clave con sus otras terminaciones (.00, .01, .02) y sus piezas en Farmacia. */
+  clavesHermanas(clave: string): Observable<ClaveHermana[]> {
+    return this.http.get<ClaveHermana[]>(`${this.base}/claves/hermanas`, { ...this.cabeceras(), params: { clave } });
+  }
+
+  /** Por cada clave sin existencia (o fuera del catálogo), la hermana que sí tiene: "¿Será la .01?". */
+  sugerenciasClave(claves: string[]): Observable<Record<string, ClaveHermana>> {
+    return this.http.post<Record<string, ClaveHermana>>(`${this.base}/claves/sugerencias`, claves, this.cabeceras());
+  }
+
+  cambiarClave(cambio: CambioClave): Observable<void> {
+    return this.http.post<void>(`${this.base}/claves/cambiar`, cambio, this.cabeceras());
   }
 
   // ---------- Inventario (HU25, HU27, HU30) ----------
@@ -889,9 +925,10 @@ export class FarmaciaApi {
     return this.http.get<RecetaIntelisis>(`${this.base}/recetas-intelisis/${encodeURIComponent(folio)}`, this.cabeceras());
   }
 
-  entregasPrevias(expediente: string, claves: string[], excluirReceta?: string): Observable<EntregaPrevia[]> {
+  entregasPrevias(expediente: string, claves: string[], excluirReceta?: string, dias?: number): Observable<EntregaPrevia[]> {
     const params: Record<string, string> = { expediente, claves: claves.join(',') };
     if (excluirReceta) params['excluirReceta'] = excluirReceta;
+    if (dias) params['dias'] = String(dias);
     return this.http.get<EntregaPrevia[]>(`${this.base}/entregas/previas`, { ...this.cabeceras(), params });
   }
 

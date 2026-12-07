@@ -96,11 +96,13 @@ public class EntregasController {
         return ResponseEntity.ok(servicioEntregas.resurtir(folio, request.motivo(), authentication.getName()));
     }
 
-    // Lo que ya se le entregó al paciente de esas claves en los últimos 7 días (cualquier área), para avisar antes de repetir.
+    // Lo que ya se le entregó al paciente de esas claves en los últimos días (7 si no se dice; Ventanilla pide seis meses),
+    // en cualquier área, para avisar antes de repetir.
     @GetMapping("/entregas/previas")
     public ResponseEntity<List<EntregaPreviaResponse>> entregasPrevias(@RequestParam String expediente, @RequestParam List<String> claves,
-                                                                       @RequestParam(required = false) String excluirReceta) {
-        return ResponseEntity.ok(servicioEntregas.entregasPrevias(expediente, claves, excluirReceta));
+                                                                       @RequestParam(required = false) String excluirReceta,
+                                                                       @RequestParam(defaultValue = "7") int dias) {
+        return ResponseEntity.ok(servicioEntregas.entregasPrevias(expediente, claves, excluirReceta, dias));
     }
 
     // HU34 CA1: por folio de la entrega, folio de la receta, expediente o lote.

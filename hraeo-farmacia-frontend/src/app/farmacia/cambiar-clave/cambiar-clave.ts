@@ -1,0 +1,78 @@
+import { Component, effect, inject, input, output, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { mensajeDeError } from '../../almacen/almacen-api';
+import { BuscadorMedicamento } from '../buscador-medicamento/buscador-medicamento';
+import { CambioClave, ClaveHermana, FarmaciaApi } from '../farmacia-api';
+
+/** La clave que eligió Farmacia y si se recuerda para todos. */
+export interface ClaveCambiada {
+  clave: string;
+  nombre: string;
+  paraTodos: boolean;
+}
+
+/**
+ * "Cambiar clave": el médico escribió una clave que no es (paracetamol .00 en vez de .01, o una que no está en el catálogo).
+ * Primero las hermanas (misma clave con otra terminación) con sus piezas; si no, cualquiera del catálogo. Se pregunta
+ * cada vez si es solo para este paciente/receta o para todos, y por qué (queda quién y cuándo).
+ */
+@Component({
+  selector: 'app-cambiar-clave',
+  imports: [FormsModule, BuscadorMedicamento],
+  templateUrl: './cambiar-clave.html',
+  styleUrl: './cambiar-clave.css',
+})
+export class CambiarClave {
+  private readonly api = inject(FarmaciaApi);
+
+  readonly area = input.required<CambioClave['area']>();
+  readonly referencia = input.required<string>();
+  readonly claveOriginal = input<string | null>(null);
+  readonly medicamento = input<string | null>(null);
+  // "Solo para este paciente" o "Solo para esta receta".
+  readonly soloPara = input('este paciente');
+  readonly cambiada = output<ClaveCambiada>();
+  readonly cancelar = output<void>();
+
+  readonly hermanas = signal<ClaveHermana[]>([]);
+  readonly elegida = signal<{ clave: string; nombre: string } | null>(null);
+  readonly paraTodos = signal<boolean | null>(null);
+  readonly motivo = signal('');
+  readonly guardando = signal(false);
+  readonly error = signal<string | null>(null);
+
+  constructor() {
+    effect(() => {
+      const clave = this.claveOriginal();
+      if (!clave) return this.hermanas.set([]);
+      this.api.clavesHermanas(clave).subscribe({
+        next: (lista) => this.hermanas.set(lista.filter((h) => h.clave !== clave)),
+        error: () => this.hermanas.set([]),
+      });
+    });
+  }
+
+  guardar(): void {
+    const elegida = this.elegida();
+    const paraTodos = this.paraTodos();
+    const motivo = this.motivo().trim();
+    if (!elegida) return this.error.set('Elige la clave correcta.');
+    if (paraTodos === null) return this.error.set(`Indica si es solo para ${this.soloPara()} o para todos.`);
+    if (!motivo) return this.error.set('Escribe por qué se cambia la clave.');
+    this.error.set(null);
+    this.guardando.set(true);
+    this.api.cambiarClave({
+      area: this.area(), referencia: this.referencia(), claveOriginal: this.claveOriginal(), medicamento: this.medicamento(),
+      claveNueva: elegida.clave, paraTodos, motivo,
+    }).subscribe({
+      next: () => {
+        this.guardando.set(false);
+        this.cambiada.emit({ ...elegida, paraTodos });
+      },
+      error: (e) => {
+        this.guardando.set(false);
+        this.error.set(mensajeDeError(e, 'No se pudo cambiar la clave.'));
+      },
+    });
+  }
+}

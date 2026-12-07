@@ -878,6 +878,11 @@
                 <app-escaner-camara [continuo]="true" (leido)="frascoDesdeCamara($event)" (cerrar)="camara.set(false)" />
               }
 
+              @if (claveRenglon(); as cr) {
+                <app-cambiar-clave area="QUIMIOTERAPIA" [referencia]="folio().trim() || expediente().trim() || 'SIN FOLIO'" [claveOriginal]="claveSurtida(cr)"
+                                   [medicamento]="cr.textoMedico || (cr.usar === 'ALTERNATIVA' && cr.alternativa ? cr.alternativa.nombre : cr.principal.nombre)"
+                                   soloPara="esta solicitud" (cambiada)="claveRenglonCambiada($event)" (cancelar)="claveRenglon.set(null)" />
+              }
               @if (renglones().length) {
                 <div class="table-wrap tabla-surtir-wrap">
                   <table class="tabla-surtir">
@@ -959,6 +964,7 @@
                                   }
                                   <button type="button" role="menuitem" (click)="cambiarSinEscaneo(r, !r.sinEscaneo); menuSurtido.set(null)">{{ r.sinEscaneo ? 'Volver a escanear' : 'No se puede escanear (caja sin código)' }}</button>
                                 }
+                                <button type="button" role="menuitem" (click)="claveRenglon.set(r); menuSurtido.set(null)">Cambiar clave (el médico puso otra)</button>
                                 <button type="button" role="menuitem" [class.peligro]="!r.noSurtido" (click)="marcarNoSurtido(r, !r.noSurtido); menuSurtido.set(null)">{{ r.noSurtido ? 'Sí se surte' : 'No se surte este medicamento' }}</button>
                               </div>
                             }

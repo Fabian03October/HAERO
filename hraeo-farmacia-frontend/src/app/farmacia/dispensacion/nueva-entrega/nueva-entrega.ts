@@ -11,10 +11,15 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Medicamento, mensajeDeError } from '../../../almacen/almacen-api';
 import { FARMACIA_MENU } from '../../farmacia-nav';
 import { BuscadorMedicamento } from '../../buscador-medicamento/buscador-medicamento';
-import { EntregaPrevia, EntregaReciente, FarmaciaApi, Faltante, LoteFarmacia, Receta, RecetaIntelisis } from '../../farmacia-api';
+import { ClaveHermana, EntregaPrevia, EntregaReciente, FarmaciaApi, Faltante, LoteFarmacia, Receta, RecetaIntelisis } from '../../farmacia-api';
+import { CambiarClave, ClaveCambiada } from '../../cambiar-clave/cambiar-clave';
+import { recetaIdentica } from './receta-identica';
 import { MarcaSeguridad } from '../../../shared/marca-seguridad/marca-seguridad';
 import { SeguridadMedicamentos } from '../../../shared/seguridad-medicamentos';
 import { CantidadPiezas } from '../../../shared/cantidad-piezas/cantidad-piezas';
+
+// Receta repetida: misma clave en otro folio en los últimos seis meses (como el backend, DIAS_RECETA_REPETIDA_VENTANILLA).
+const DIAS_RECETA_REPETIDA = 183;
 
 // Clave indicada en la receta, con lo que se le va entregando (HU28, HU29).
 interface ClaveReceta {
@@ -27,6 +32,8 @@ interface ClaveReceta {
   motivo: string;
   // Veces anteriores que no se le entregó (al regresar con el mismo folio); no se borra.
   historial?: Faltante[];
+  // La que escribió el médico en Intelisis (solo las que vienen de Intelisis); se puede "Cambiar clave".
+  claveIndicada?: string | null;
 }
 
 // Caja escaneada para la entrega (HU28, HU30).
@@ -68,7 +75,7 @@ const MINIMO_NOMBRE = 3;
 import { abrirHojaBaja, pestanaParaImprimir } from '../../hojas-baja/abrir-hoja-baja';
 @Component({
   selector: 'app-nueva-entrega',
-  imports: [CantidadPiezas, MarcaSeguridad, FormsModule, DatePipe, Topbar, Sidebar, EscanerCamara, BuscadorMedicamento],
+  imports: [CantidadPiezas, MarcaSeguridad, FormsModule, DatePipe, Topbar, Sidebar, EscanerCamara, BuscadorMedicamento, CambiarClave],
   templateUrl: './nueva-entrega.html',
   styleUrls: ['../../panel-farmacia/panel-farmacia.css', '../../farmacia-comun.css', './nueva-entrega.css'],
 })
@@ -93,13 +100,31 @@ export class NuevaEntrega {
   readonly modoPaciente = signal<ModoPaciente>('EXPEDIENTE');
   readonly busquedaPaciente = signal('');
   readonly paciente = signal<Paciente | null>(null);
-  // Lo que ya se le entregó al paciente de estas claves en los últimos 7 días (otra receta, Quimio u Hospitalización).
+  // Lo que ya se le entregó al paciente de estas claves en los últimos 6 meses (otra receta, Quimio u Hospitalización).
   readonly entregasPrevias = signal<EntregaPrevia[]>([]);
   readonly previasDeLaEntrega = computed(() => {
     const claves = new Set(this.cajas().map((c) => c.clave).filter(Boolean));
     return this.entregasPrevias().filter((p) => claves.has(p.clave));
   });
   readonly justificacionRepetida = signal('');
+  // Receta repetida (misma clave en otro folio en 6 meses): no se escanea esa clave hasta "Permitir surtir" con justificación.
+  readonly permitirRepetida = signal(false);
+  readonly clavesRepetidas = computed(() => new Set(this.entregasPrevias().map((p) => p.clave)));
+  /** Folio de otra receta que ya trae TODAS las claves de esta (receta idéntica), o null. */
+  readonly recetaIdentica = computed(() => recetaIdentica(this.claves().map((c) => c.clave), this.entregasPrevias()));
+
+  /** true (y avisa) si la clave ya se le entregó en otra receta y todavía no se dio "Permitir surtir". */
+  private bloqueadaPorRepetida(clave: string): boolean {
+    if (!clave || this.permitirRepetida() || !this.clavesRepetidas().has(clave)) return false;
+    this.mostrarMensaje(`${clave} ya se le entregó en otra receta (ver aviso de arriba). Da "Permitir surtir" con la justificación para escanearla.`, 'error');
+    return true;
+  }
+
+  permitirSurtir(): void {
+    if (!this.justificacionRepetida().trim()) return this.mostrarMensaje('Escribe la justificación para surtirla otra vez.', 'error');
+    this.permitirRepetida.set(true);
+    this.mensaje.set('');
+  }
   // Receta ya surtida que se puede resurtir con el mismo folio (paciente crónico).
   readonly porResurtir = signal<Receta | null>(null);
   readonly motivoResurtir = signal('');
@@ -119,7 +144,7 @@ export class NuevaEntrega {
     this.api.resurtirReceta(receta.folio, this.motivoResurtir().trim()).subscribe({
       next: (abierta) => {
         this.resurtiendo.set(false);
-        this.cargarReceta(abierta.folio);
+        this.cargarReceta(abierta.folio, false);
       },
       error: (error) => {
         this.resurtiendo.set(false);
@@ -161,7 +186,7 @@ export class NuevaEntrega {
       return;
     }
     untracked(() =>
-      this.api.entregasRecientes(expediente).subscribe({ next: (lista) => this.recientes.set(lista), error: () => this.recientes.set([]) }),
+      this.api.entregasRecientes(expediente, DIAS_RECETA_REPETIDA).subscribe({ next: (lista) => this.recientes.set(lista), error: () => this.recientes.set([]) }),
     );
   });
   /** Por clave, la entrega más reciente de OTRA receta (las de la misma receta son su entrega parcial). */
@@ -227,7 +252,7 @@ export class NuevaEntrega {
       if (sinEntregar.length) faltan.push(`escanear o marcar como no dispensada: ${sinEntregar.join(', ')}`);
     }
     if (this.resumen().some((item) => item.estado === 'PARCIAL' && !item.motivo.trim())) faltan.push('el motivo de las claves que se entregan incompletas');
-    if (this.previasDeLaEntrega().length && !this.justificacionRepetida().trim()) faltan.push('la justificación (ya se le entregó en los últimos 7 días)');
+    if (this.previasDeLaEntrega().length && !this.justificacionRepetida().trim()) faltan.push('la justificación (ya se le entregó en los últimos 6 meses)');
     return faltan;
   });
 
@@ -240,25 +265,31 @@ export class NuevaEntrega {
 
   constructor() {
     this.catalogo.cargar();
-    // Al cambiar el paciente o las claves de la receta, se revisa si ya se le entregaron en los últimos 7 días.
+    // Al cambiar el paciente o las claves de la receta, se revisa si ya se le entregaron en los últimos 6 meses.
     effect(() => {
       const expediente = this.paciente()?.expediente;
       const claves = this.claves().map((c) => c.clave).filter(Boolean);
       const folio = this.folioReceta().trim();
       untracked(() => {
         if (!expediente || !claves.length) return this.entregasPrevias.set([]);
-        this.api.entregasPrevias(expediente, claves, folio || undefined).subscribe({
-          next: (previas) => this.entregasPrevias.set(previas),
+        this.api.entregasPrevias(expediente, claves, folio || undefined, DIAS_RECETA_REPETIDA).subscribe({
+          next: (previas) => {
+            // Otras claves repetidas que antes no estaban: se vuelve a pedir permiso.
+            const antes = this.clavesRepetidas();
+            if (previas.some((p) => !antes.has(p.clave))) this.permitirRepetida.set(false);
+            this.entregasPrevias.set(previas);
+          },
           error: () => this.entregasPrevias.set([]),
         });
       });
     });
     // Desde Recetas parciales (HU29) se llega con el folio para completar esa receta.
     const folio = inject(ActivatedRoute).snapshot.queryParamMap.get('receta');
-    if (folio) this.cargarReceta(folio);
+    if (folio) this.cargarReceta(folio, false);
   }
 
-  private cargarReceta(folio: string): void {
+  // preguntar = false cuando ya se eligió completarla (desde Recetas parciales o al resurtir).
+  private cargarReceta(folio: string, preguntar = true): void {
     this.api.receta(folio).subscribe({
       next: (receta) => {
         // Ya surtida completa: se ofrece resurtirla (misma receta, mismas cantidades) en vez de solo avisar.
@@ -268,6 +299,22 @@ export class NuevaEntrega {
           return;
         }
         this.porResurtir.set(null);
+        // Ya se surtió en parte: primero se pregunta, mostrando lo que ya se le dio.
+        if (preguntar) {
+          this.porCompletar.set(receta);
+          return;
+        }
+        this.completarReceta(receta);
+      },
+      error: (error) => this.mostrarMensaje(mensajeDeError(error, `No se pudo cargar la receta ${folio}.`), 'error'),
+    });
+  }
+
+  // Receta parcial encontrada por folio: "¿Surtir lo que falta?".
+  readonly porCompletar = signal<Receta | null>(null);
+
+  completarReceta(receta: Receta): void {
+        this.porCompletar.set(null);
         this.recetaExistente.set(receta);
         this.folioReceta.set(receta.folio);
         this.medicoReceta.set(receta.medico ? receta.medico + (receta.medicoAdscrito ? ` (adscrito: ${receta.medicoAdscrito})` : '') : '');
@@ -289,9 +336,12 @@ export class NuevaEntrega {
         );
         this.claves().forEach((clave) => this.cargarFefo(clave.clave));
         this.mostrarMensaje(`Completando la receta ${receta.folio}: se muestran solo las piezas pendientes de cada clave.`, 'info');
-      },
-      error: (error) => this.mostrarMensaje(mensajeDeError(error, `No se pudo cargar la receta ${folio}.`), 'error'),
-    });
+  }
+
+  /** Última entrega de una receta (fecha y quién), para la pregunta de "¿Surtir lo que falta?". */
+  ultimaDe(receta: Receta): { fecha: string; usuario: string } | null {
+    const e = receta.entregas[receta.entregas.length - 1];
+    return e ? { fecha: e.fecha, usuario: e.usuario } : null;
   }
 
   private cargarFefo(clave: string): void {
@@ -424,6 +474,7 @@ export class NuevaEntrega {
     }
     if (!this.paciente()) this.paciente.set(receta.paciente);
     this.recetasIntelisis.set([]);
+    this.sinClave.set(receta.partidas.filter((p) => !p.enCatalogo).map((p) => ({ claveIndicada: p.claveIndicada, medicamento: p.medicamento, cantidad: p.cantidad })));
     this.folioReceta.set(receta.folio);
     this.medicoReceta.set(receta.medico ? receta.medico + (receta.medicoAdscrito ? ` (adscrito: ${receta.medicoAdscrito})` : '') : '');
     // Si una clave viene en varios renglones, se suma lo indicado.
@@ -431,9 +482,10 @@ export class NuevaEntrega {
     for (const partida of receta.partidas.filter((p) => p.enCatalogo && p.clave)) {
       const actual = porClave.get(partida.clave!);
       if (actual) actual.indicada += partida.cantidad;
-      else porClave.set(partida.clave!, { clave: partida.clave!, medicamento: partida.medicamento, piezasPorCaja: partida.piezasPorCaja, indicada: partida.cantidad, noDispensada: false, motivo: '' });
+      else porClave.set(partida.clave!, { clave: partida.clave!, medicamento: partida.medicamento, piezasPorCaja: partida.piezasPorCaja, indicada: partida.cantidad, noDispensada: false, motivo: '', claveIndicada: partida.claveIndicada });
     }
     this.claves.set([...porClave.values()]);
+    this.buscarSugerenciasClave();
     this.claves().forEach((clave) => this.cargarFefo(clave.clave));
     const sinClave = receta.partidas.filter((p) => !p.enCatalogo).map((p) => p.medicamento);
     // Por folio sale cualquier receta: se avisa si no está firmada o si tiene más de 30 días (no bloquea).
@@ -454,6 +506,48 @@ export class NuevaEntrega {
     this.recetasIntelisis.set([]);
     this.paciente.set(null);
     this.busquedaPaciente.set('');
+  }
+
+  // ---------- Cambiar clave (el médico escribió una que no es) ----------
+  // Lo que Intelisis trae sin clave del catálogo (o con una que no existe): se elige su clave para surtirlo.
+  readonly sinClave = signal<{ claveIndicada: string | null; medicamento: string; cantidad: number }[]>([]);
+  readonly clavePara = signal<{ claveIndicada: string | null; medicamento: string; claveActual: string | null; indicada: number } | null>(null);
+  readonly sugerenciasClave = signal<Record<string, ClaveHermana>>({});
+
+  private buscarSugerenciasClave(): void {
+    const claves = [...this.claves().map((c) => c.clave), ...this.sinClave().map((s) => s.claveIndicada)].filter((c): c is string => !!c);
+    if (!claves.length) return this.sugerenciasClave.set({});
+    this.api.sugerenciasClave(claves).subscribe({ next: (s) => this.sugerenciasClave.set(s), error: () => this.sugerenciasClave.set({}) });
+  }
+
+  /** Cualquier clave de la lista (de Intelisis o agregada a mano): se cambia por la que de verdad se surte. */
+  abrirCambioClave(item: ClaveReceta): void {
+    this.clavePara.set({ claveIndicada: item.claveIndicada ?? item.clave, medicamento: item.medicamento, claveActual: item.clave, indicada: item.indicada });
+  }
+
+  // Se cambia aquí mismo (no se vuelve a leer de Intelisis: también sirve para lo capturado a mano). Ya guardada en SICOMED no se cambia.
+  claveCambiada(nueva: ClaveCambiada): void {
+    const cambio = this.clavePara();
+    this.clavePara.set(null);
+    if (!cambio) return;
+    const anterior = cambio.claveActual;
+    if (anterior) {
+      this.cajas.update((lista) => lista.map((caja) => (caja.clave === anterior ? { ...caja, clave: '' } : caja)));
+    } else {
+      this.sinClave.update((lista) => lista.filter((s) => !(s.claveIndicada === cambio.claveIndicada && s.medicamento === cambio.medicamento)));
+    }
+    const yaEsta = this.claves().find((c) => c.clave === nueva.clave && c.clave !== anterior);
+    this.claves.update((lista) => {
+      const sinAnterior = lista.filter((c) => c.clave !== anterior);
+      if (yaEsta) return sinAnterior.map((c) => (c.clave === nueva.clave ? { ...c, indicada: c.indicada + cambio.indicada } : c));
+      const reemplazo: ClaveReceta = { clave: nueva.clave, medicamento: nueva.nombre, piezasPorCaja: this.catalogo.piezasPorCaja(nueva.clave),
+        indicada: cambio.indicada, noDispensada: false, motivo: '', claveIndicada: cambio.claveIndicada };
+      const i = lista.findIndex((c) => c.clave === anterior);
+      return i < 0 ? [...sinAnterior, reemplazo] : [...lista.slice(0, i), reemplazo, ...lista.slice(i + 1)];
+    });
+    this.cargarFefo(nueva.clave);
+    this.buscarSugerenciasClave();
+    this.mostrarMensaje(`Se cambió ${cambio.claveIndicada ?? cambio.medicamento} por ${nueva.clave} (${nueva.nombre})${nueva.paraTodos ? ' para todos' : ' en esta receta'}.`, 'info');
   }
 
   // ---------- Claves de la receta ----------
@@ -537,6 +631,7 @@ export class NuevaEntrega {
     // Con una sola clave pendiente, la caja se le asigna sola y cuenta lo que falta, hasta una caja completa.
     const pendientes = this.resumen().filter((item) => item.estado !== 'COMPLETA' && item.estado !== 'NO_DISPENSADA');
     const sola = pendientes.length === 1 ? pendientes[0] : null;
+    if (sola && this.bloqueadaPorRepetida(sola.clave)) return this.limpiarCodigo();
     this.cajas.update((lista) => [
       ...lista,
       {
@@ -554,6 +649,7 @@ export class NuevaEntrega {
 
   // Como en Hospitalización: si la caja no trae código de barras, se agrega la clave a mano y el lote sale por FEFO.
   entregarSinEscanear(clave: string): void {
+    if (this.bloqueadaPorRepetida(clave)) return;
     this.cajas.update((lista) => [
       ...lista,
       { id: this.siguienteId++, codigo: '', gtin: 'Sin escanear', lote: '', caducidad: '', clave, piezas: this.piezasDeCaja(clave) },
@@ -569,6 +665,7 @@ export class NuevaEntrega {
   actualizarCaja(id: number, cambios: Partial<CajaEscaneada>): void {
     // Al elegir de qué clave es la caja, se ponen sus piezas (si todavía no tenía).
     const caja = this.cajas().find((c) => c.id === id);
+    if (cambios.clave && this.bloqueadaPorRepetida(cambios.clave)) return;
     if (cambios.clave && caja && !caja.piezas && cambios.piezas === undefined) cambios = { ...cambios, piezas: this.piezasDeCaja(cambios.clave) };
     this.cajas.update((lista) => lista.map((c) => (c.id === id ? { ...c, ...cambios } : c)));
   }
@@ -648,7 +745,12 @@ export class NuevaEntrega {
     this.folioReceta.set('');
     this.medicoReceta.set('');
     this.avisoPaciente.set('');
+    this.justificacionRepetida.set('');
+    this.permitirRepetida.set(false);
+    this.porCompletar.set(null);
     this.claves.set([]);
+    this.sinClave.set([]);
+    this.sugerenciasClave.set({});
     this.cajas.set([]);
     this.elegida.set(null);
     this.cantidadIndicada = 0;

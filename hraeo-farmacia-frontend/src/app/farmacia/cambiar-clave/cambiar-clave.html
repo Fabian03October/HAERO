@@ -1,0 +1,44 @@
+<div class="cambiar-clave" role="group" aria-label="Cambiar clave">
+  <p class="titulo">Cambiar clave</p>
+  <p class="indicada">
+    El médico indicó <strong>{{ claveOriginal() ?? 'sin clave' }}</strong>{{ medicamento() ? ' · ' + medicamento() : '' }}
+  </p>
+
+  @if (hermanas().length) {
+    <p class="paso">La misma clave con otra terminación:</p>
+    <div class="hermanas">
+      @for (h of hermanas(); track h.clave) {
+        <button type="button" class="hermana" [class.elegida]="elegida()?.clave === h.clave" [class.sin-piezas]="h.existencia <= 0"
+                (click)="elegida.set({ clave: h.clave, nombre: h.nombre })">
+          <strong>{{ h.clave }}</strong>
+          <small>{{ h.existencia > 0 ? h.existencia + ' pz en Farmacia' : 'sin existencia' }}</small>
+          <span>{{ h.nombre }}</span>
+        </button>
+      }
+    </div>
+  }
+
+  <p class="paso">{{ hermanas().length ? '¿Es otra? Búscala en el catálogo:' : 'Busca la clave correcta en el catálogo:' }}</p>
+  <app-buscador-medicamento placeholder="Clave o nombre" (elegido)="elegida.set({ clave: $event.clave, nombre: $event.nombreGenerico })" />
+
+  @if (elegida(); as e) {
+    <p class="eleccion">Se surtirá con <strong>{{ e.clave }}</strong> · {{ e.nombre }}</p>
+  }
+
+  <fieldset class="alcance">
+    <legend>¿A quién aplica?</legend>
+    <label><input type="radio" name="alcance" [checked]="paraTodos() === false" (change)="paraTodos.set(false)" /> Solo para {{ soloPara() }}</label>
+    <label><input type="radio" name="alcance" [checked]="paraTodos() === true" (change)="paraTodos.set(true)" /> Para todos (se recuerda la próxima vez que llegue {{ claveOriginal() ?? 'este medicamento' }})</label>
+  </fieldset>
+
+  <label class="motivo">Motivo
+    <input type="text" maxlength="300" placeholder="Ej. el médico puso .00 y lo que hay es .01" [ngModel]="motivo()" (ngModelChange)="motivo.set($event)" />
+  </label>
+
+  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+
+  <div class="acciones">
+    <button class="btn" type="button" [disabled]="guardando()" (click)="guardar()">{{ guardando() ? 'Guardando...' : 'Cambiar clave' }}</button>
+    <button class="link" type="button" (click)="cancelar.emit()">Cancelar</button>
+  </div>
+</div>

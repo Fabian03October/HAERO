@@ -36,9 +36,9 @@ class CambioFechaTest {
         assertThat(haero.queryForObject("SELECT CONVERT(varchar, fecha, 120) FROM farmacia_entrega WHERE id = ?", String.class, entrega))
                 .isEqualTo(ayer + " 10:15:00");
         assertThat(haero.queryForObject("SELECT COUNT(*) FROM farmacia_cambio_fecha WHERE entrega_id = ?", Integer.class, entrega)).isEqualTo(1);
-        // De días anteriores: sin folio automático; el número queda libre para el siguiente del día.
-        assertThat(haero.queryForObject("SELECT folio_anual FROM farmacia_entrega WHERE id = ?", Integer.class, entrega)).isNull();
-        assertThat(haero.queryForObject("SELECT COUNT(*) FROM farmacia_folio_libre WHERE folio = 999999", Integer.class)).isEqualTo(1);
+        // Queda en la serie de su turno y año (los folios se recorren por fecha; ver FoliosAnualesTest).
+        assertThat(haero.queryForObject("SELECT folio_turno FROM farmacia_entrega WHERE id = ?", String.class, entrega)).isEqualTo("M");
+        assertThat(haero.queryForObject("SELECT folio_anio FROM farmacia_entrega WHERE id = ?", Integer.class, entrega)).isEqualTo(ayer.getYear());
         assertThatThrownBy(() -> cambios.cambiar(List.of(entrega), LocalDate.now().plusDays(1), "x", usuario)).isInstanceOf(ResponseStatusException.class);
     }
 }

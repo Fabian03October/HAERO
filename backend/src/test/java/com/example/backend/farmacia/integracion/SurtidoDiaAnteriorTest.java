@@ -57,6 +57,9 @@ class SurtidoDiaAnteriorTest {
         assertThat(entrega.get("folio_anual")).isNull();
         assertThat(((Number) entrega.get("baja_volumen_folio")).intValue()).isEqualTo(surtido.bajaVolumen());
         assertThat(hojas.hojasBaja(surtido.central(), dia, ingreso, surtido.cierre())).hasSize(1);
+        // La hoja de ese día toma folio de su turno, en el lugar que le toca por su fecha.
+        assertThat(haero.queryForObject("SELECT h.folio_anual FROM farmacia_hoja_baja h JOIN farmacia_receta r ON r.id = h.receta_id WHERE r.folio = ?",
+                Integer.class, folio)).isNotNull();
         // Otro medicamento en la misma sesión del carrito con esa fecha: misma hoja (mismo cierre), no una nueva.
         var otro = hojas.surtirDiaAnterior(ingreso, dia, clave, 1, null, surtido.cierre(), usuario);
         assertThat(otro.cierre()).isEqualTo(surtido.cierre());

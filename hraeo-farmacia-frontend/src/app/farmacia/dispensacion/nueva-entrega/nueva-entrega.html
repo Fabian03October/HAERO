@@ -41,6 +41,48 @@
             </div>
           </section>
         }
+        @if (porCompletar(); as rc) {
+          <!-- Receta que ya se surtió en parte: lo que ya se dio y "¿Surtir lo que falta?". -->
+          <section class="card resurtir">
+            <p class="eyebrow">Receta {{ rc.folio }} · ya se surtió en parte</p>
+            <strong>{{ rc.paciente }}{{ rc.expediente ? ' · Exp. ' + rc.expediente : '' }}</strong>
+            @if (ultimaDe(rc); as u) {
+              <small class="sub">Última entrega: {{ u.fecha | date: 'dd/MM/yyyy HH:mm' }} · {{ u.usuario }}</small>
+            }
+            <ul>
+              @for (c of rc.claves; track c.clave) {
+                <li>{{ c.clave }} {{ c.medicamento }} · se dieron {{ c.entregada }} de {{ c.indicada }} pz{{ c.pendiente > 0 ? ' · faltan ' + c.pendiente : ' · completa' }}</li>
+              }
+            </ul>
+            @if (rc.vencida) {
+              <small class="pill-revisar">Tiene más de 30 días: ya no se surte lo que faltó.</small>
+            }
+            <div class="acciones">
+              <button class="btn" type="button" [disabled]="rc.vencida" (click)="completarReceta(rc)">Sí, surtir lo que falta</button>
+              <button class="link" type="button" (click)="porCompletar.set(null); folioReceta.set('')">Cancelar</button>
+            </div>
+          </section>
+        }
+        @if (entregasPrevias().length && claves().length) {
+          <!-- Receta repetida: alguna clave ya se le entregó en otro folio en los últimos 6 meses. -->
+          <div class="banner warn previas" role="alert">
+            <strong>{{ recetaIdentica() ? '⚠ Receta idéntica a la ' + recetaIdentica() + ', que ya se surtió' : '⚠ Esta receta ya se surtió en parte en otro folio' }}</strong>
+            <ul>
+              @for (p of entregasPrevias(); track p.folioEntrega + p.clave) {
+                <li>{{ p.clave }} {{ p.medicamento }} · {{ p.fecha | date: 'dd/MM/yyyy HH:mm' }} · {{ p.area }} · receta {{ p.receta }} · {{ p.piezas }} pz</li>
+              }
+            </ul>
+            @if (permitirRepetida()) {
+              <small>✔ Se permitió surtir: {{ justificacionRepetida() }}</small>
+            } @else {
+              <label>Justificación para surtirla otra vez
+                <input [ngModel]="justificacionRepetida()" (ngModelChange)="justificacionRepetida.set($event)" maxlength="300"
+                       placeholder="Ej. cambio de dosis indicado por el médico, se extravió el medicamento…" />
+              </label>
+              <button class="btn chico" type="button" [disabled]="!justificacionRepetida().trim()" (click)="permitirSurtir()">Permitir surtir</button>
+            }
+          </div>
+        }
         @if (mensaje()) {
           <div class="banner" [class.error]="tipoMensaje() === 'error'" [class.warn]="tipoMensaje() === 'warn'" [class.info]="tipoMensaje() === 'info'">{{ mensaje() }}
             @if (ultimaEntrega(); as entrega) {
@@ -143,6 +185,25 @@
               }
             </div>
 
+            @if (recetaExistente(); as rx) {
+              <!-- Receta parcial: lo que ya se le dio (por clave y cada entrega) antes de surtir lo que falta. -->
+              <div class="banner info ya-entregado">
+                <strong>Ya se entregó de esta receta:</strong>
+                <ul>
+                  @for (c of rx.claves; track c.clave) {
+                    <li>{{ c.clave }} {{ c.medicamento }} · {{ c.entregada }} de {{ c.indicada }} pz{{ c.pendiente > 0 ? ' · faltan ' + c.pendiente : ' · completa' }}</li>
+                  }
+                </ul>
+                @if (rx.entregas.length) {
+                  <small class="sub">Entregas:
+                    @for (e of rx.entregas; track $index) {
+                      <span>{{ e.fecha | date: 'dd/MM HH:mm' }} · {{ e.clave }} · {{ e.piezas - e.devueltas }} pz · lote {{ e.lote }} · {{ e.usuario }}{{ $last ? '' : ' | ' }}</span>
+                    }
+                  </small>
+                }
+              </div>
+            }
+
             <div class="field">
               <label>Claves de la receta</label>
               @if (elegida(); as medicamento) {
@@ -167,6 +228,14 @@
                       <strong>{{ item.clave }}</strong> <app-marca-seguridad [clave]="item.clave" />
                       <span>{{ item.medicamento }}</span>
                       <small>{{ item.indicada }} piezas indicadas</small>
+                      @if (item.claveIndicada && item.claveIndicada !== item.clave) {
+                        <small>El médico indicó {{ item.claveIndicada }}; Farmacia la cambió por {{ item.clave }}</small>
+                      }
+                      @if (!recetaExistente() && sugerenciasClave()[item.clave]; as s) {
+                        <button class="link ya-recibio" type="button" (click)="abrirCambioClave(item)">
+                          ⚠ De esta clave no hay piezas. ¿Será la {{ s.clave }}? Hay {{ s.existencia }} pz
+                        </button>
+                      }
                       @for (f of item.historial ?? []; track f.fecha) {
                         <small class="ya-recibio">⚠ {{ f.tipo === 'NO_DISPENSADA' ? 'No dispensada' : 'Entrega parcial' }} el {{ f.fecha | date: 'dd/MM/yyyy HH:mm' }}: faltaron {{ f.piezas }} pz · {{ f.motivo }} · {{ f.usuario }}</small>
                       }
@@ -174,10 +243,36 @@
                         <small class="ya-recibio">⚠ Ya se le entregó el {{ previa.fecha | date: 'dd/MM/yyyy HH:mm' }}: {{ previa.piezas }} piezas · receta {{ previa.folioReceta }} · {{ previa.despachador }}. Revisa que no sea la misma dosis.</small>
                       }
                     </div>
-                    <button class="link danger" type="button" (click)="quitarClave(item.clave)">Quitar</button>
+                    <span class="en-linea">
+                      @if (!recetaExistente()) {
+                        <button class="link" type="button" title="El médico escribió una clave que no es (ej. .00 en vez de .01)"
+                                (click)="abrirCambioClave(item)">Cambiar clave</button>
+                      }
+                      <button class="link danger" type="button" (click)="quitarClave(item.clave)">Quitar</button>
+                    </span>
                   </li>
                 }
               </ul>
+            }
+            @if (!recetaExistente() && sinClave().length) {
+              <ul class="claves">
+                @for (s of sinClave(); track (s.claveIndicada ?? '') + s.medicamento) {
+                  <li>
+                    <div>
+                      <strong>{{ s.claveIndicada ?? 'Sin clave' }}</strong>
+                      <span>{{ s.medicamento }}</span>
+                      <small class="ya-recibio">⚠ No está en el catálogo de Farmacia: elige la clave correcta para surtirlo
+                        @if (s.claveIndicada && sugerenciasClave()[s.claveIndicada]; as h) { (¿será la {{ h.clave }}? hay {{ h.existencia }} pz) }
+                      </small>
+                    </div>
+                    <button class="link" type="button" (click)="clavePara.set({ claveIndicada: s.claveIndicada, medicamento: s.medicamento, claveActual: null, indicada: s.cantidad })">Elegir clave</button>
+                  </li>
+                }
+              </ul>
+            }
+            @if (clavePara(); as cl) {
+              <app-cambiar-clave area="VENTANILLA" [referencia]="folioReceta().trim() || paciente()?.expediente || 'SIN FOLIO'" [claveOriginal]="cl.claveIndicada" [medicamento]="cl.medicamento"
+                                 soloPara="esta receta" (cambiada)="claveCambiada($event)" (cancelar)="clavePara.set(null)" />
             }
           </section>
 
@@ -320,22 +415,6 @@
               </tbody>
             </table>
           </div>
-
-          @if (previasDeLaEntrega().length) {
-            <!-- El paciente ya recibió alguna de estas claves en los últimos 7 días: se entrega solo con justificación. -->
-            <div class="banner warn previas">
-              <strong>Ya se le entregó en los últimos 7 días:</strong>
-              <ul>
-                @for (p of previasDeLaEntrega(); track p.folioEntrega + p.clave) {
-                  <li>{{ p.clave }} {{ p.medicamento }} · {{ p.fecha | date: 'dd/MM HH:mm' }} · {{ p.area }} · receta {{ p.receta }} · {{ p.piezas }} pz</li>
-                }
-              </ul>
-              <label>Justificación para entregarlo otra vez
-                <input [ngModel]="justificacionRepetida()" (ngModelChange)="justificacionRepetida.set($event)" maxlength="300"
-                       placeholder="Ej. cambio de dosis indicado por el médico, se extravió el medicamento…" />
-              </label>
-            </div>
-          }
 
           <div class="card-foot">
             <span>

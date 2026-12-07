@@ -4,6 +4,8 @@ export interface RenglonCenso {
   area: string;
   // 00012-M: número de la serie del área y turno (M mañana, V tarde, D diurno).
   folio: string;
+  // Día del surtido (Hospitalización: el de la hoja), "2026-11-30".
+  dia: string;
   fecha: string;
   expediente: string | null;
   apellidoPaterno: string | null;
@@ -73,18 +75,25 @@ export async function armarCenso(renglones: RenglonCenso[], desde: string, hasta
   return libro.xlsx.writeBuffer() as Promise<ArrayBuffer>;
 }
 
-/** El mismo censo en PDF (carta vertical): una sección por área que empieza en hoja nueva; el encabezado se repite. */
+/**
+ * El mismo censo en PDF (carta vertical): una sección por DÍA y área (si se eligen varios días, cada día sale con su propio
+ * censo), cada una en hoja nueva; el encabezado se repite.
+ */
 export async function armarCensoPdf(renglones: RenglonCenso[], desde: string, hasta: string): Promise<Blob> {
   const { jsPDF } = await import('jspdf');
   const autoTable = (await import('jspdf-autotable')).default;
   const doc = new jsPDF({ unit: 'mm', format: 'letter' });
   const periodo = desde === hasta ? fechaCenso(desde) : `${fechaCenso(desde)} AL ${fechaCenso(hasta)}`;
-  const porArea = new Map<string, RenglonCenso[]>();
-  for (const r of renglones) porArea.set(r.area, [...(porArea.get(r.area) ?? []), r]);
-  if (!porArea.size) porArea.set('SIN FOLIOS', []);
-  [...porArea].forEach(([area, lista], i) => {
+  const secciones = new Map<string, RenglonCenso[]>();
+  for (const r of [...renglones].sort((x, y) => x.dia.localeCompare(y.dia) || x.area.localeCompare(y.area))) {
+    const llave = `${r.dia}|${r.area}`;
+    secciones.set(llave, [...(secciones.get(llave) ?? []), r]);
+  }
+  if (!secciones.size) secciones.set('|SIN FOLIOS', []);
+  [...secciones].forEach(([llave, lista], i) => {
     if (i) doc.addPage();
-    const titulo = `CENSO ${NOMBRE_AREA[area] ?? area} · ${periodo}`;
+    const [dia, area] = llave.split('|');
+    const titulo = `CENSO ${NOMBRE_AREA[area] ?? area} · ${dia ? fechaCenso(dia) : periodo}`;
     autoTable(doc, {
       head: [['APELLIDO PATERNO', 'APELLIDO MATERNO', 'NOMBRE', 'FECHA DE NACIMIENTO', 'DIAGNÓSTICO', 'FOLIO']],
       body: [...lista].sort(ordenFolio)

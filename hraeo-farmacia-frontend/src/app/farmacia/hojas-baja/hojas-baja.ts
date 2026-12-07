@@ -39,6 +39,7 @@ export class HojasBaja {
   readonly surtidos = signal<SurtidoHistorial[]>([]);
   readonly cargando = signal(false);
   readonly error = signal('');
+  readonly aviso = signal('');
   readonly pag = new Paginacion(() => this.surtidos());
 
   constructor() {
@@ -71,6 +72,8 @@ export class HojasBaja {
   nuevaFecha = '';
   motivoFecha = '';
   empezarCambioFecha(s: SurtidoHistorial): void {
+    this.error.set('');
+    this.aviso.set('');
     this.cambiandoFecha.set(s.id);
     this.nuevaFecha = s.fecha.slice(0, 10);
     this.motivoFecha = '';
@@ -78,9 +81,10 @@ export class HojasBaja {
   guardarFecha(s: SurtidoHistorial): void {
     if (!this.nuevaFecha || !this.motivoFecha.trim()) return this.error.set('Pon la fecha real y el motivo.');
     this.api.cambiarFechaSurtido(s.entregas, this.nuevaFecha, this.motivoFecha.trim()).subscribe({
-      next: () => {
+      next: (cambiadas) => {
         this.cambiandoFecha.set(null);
         this.error.set('');
+        this.aviso.set(cambiadas ? `Fecha cambiada al ${this.nuevaFecha.split('-').reverse().join('/')}. El folio cambió al que le toca por su fecha: reimprime su hoja.` : 'Ya tenía esa fecha; no se cambió nada.');
         this.cargar();
       },
       error: (e) => this.error.set(mensajeDeError(e, 'No se pudo cambiar la fecha.')),

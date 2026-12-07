@@ -17,7 +17,7 @@ import java.util.List;
 public class EntregasRecientesController {
 
     private static final int DIAS_POR_DEFECTO = 30;
-    private static final int DIAS_MAXIMO = 90;
+    private static final int DIAS_MAXIMO = 183;
 
     private final JdbcTemplate haero;
 

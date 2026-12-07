@@ -21,6 +21,9 @@ public interface EntregaRepository extends JpaRepository<Entrega, Long> {
             """)
     List<Entrega> conFolioAnual(int anio, int folio, String turno);
 
+    @org.springframework.data.jpa.repository.Query(value = "SELECT folio_anual FROM farmacia_entrega WHERE id = :id", nativeQuery = true)
+    Integer folioAnualDe(Long id);
+
     /**
      * La entrega bloqueada hasta que termine la transacción: dos devoluciones de la misma entrega se
      * registran una después de la otra y la segunda ve lo que ya se devolvió.

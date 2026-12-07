@@ -1,4 +1,5 @@
 import { Paginacion, Paginador } from '../shared/paginador/paginador';
+import { Observable } from 'rxjs';
 import { Component, DestroyRef, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -11,7 +12,8 @@ import { leerGs1 } from '../shared/gs1';
 import { FARMACIA_MENU } from '../farmacia/farmacia-nav';
 
 import { MarcaSeguridad } from '../shared/marca-seguridad/marca-seguridad';
-import { EntregaPrevia, FarmaciaApi } from '../farmacia/farmacia-api';
+import { ClaveHermana, EntregaPrevia, FarmaciaApi } from '../farmacia/farmacia-api';
+import { CambiarClave, ClaveCambiada } from '../farmacia/cambiar-clave/cambiar-clave';
 import { SeguridadMedicamentos } from '../shared/seguridad-medicamentos';
 import { CantidadPiezas } from '../shared/cantidad-piezas/cantidad-piezas';
 import {
@@ -52,7 +54,7 @@ import { BuscadorMedicamento } from '../farmacia/buscador-medicamento/buscador-m
 import { Medicamento } from '../almacen/almacen-api';
 @Component({
   selector: 'app-hospitalizacion',
-  imports: [CantidadPiezas, Paginador, MarcaSeguridad, FormsModule, Topbar, Sidebar, EscanerCamara, BuscadorMedicamento],
+  imports: [CantidadPiezas, Paginador, MarcaSeguridad, FormsModule, Topbar, Sidebar, EscanerCamara, BuscadorMedicamento, CambiarClave],
   templateUrl: './hospitalizacion.html',
   styleUrls: ['../farmacia/panel-farmacia/panel-farmacia.css', '../farmacia/farmacia-comun.css', './hospitalizacion.css'],
 })
@@ -390,7 +392,10 @@ export class Hospitalizacion {
   private cargarCarrito(): void {
     if (!this.area()) return;
     this.api.carrito(this.area()).subscribe({
-      next: (carrito) => this.carrito.set(carrito),
+      next: (carrito) => {
+        this.carrito.set(carrito);
+        this.buscarSugerenciasClave(carrito.camas.flatMap((c) => c.lineas));
+      },
       error: (error) => this.avisarCarrito(mensajeDeError(error, 'No se pudo cargar el carrito del área.'), 'error'),
     });
   }
@@ -446,23 +451,46 @@ export class Hospitalizacion {
   }
 
   // Sin código de barras: se surte desde el renglón del paciente (lote por FEFO).
-  // Medicamento sin clave del catálogo (FCB-18, o solo el nombre): se elige su clave una vez y queda surtible para todos.
-  readonly clavePara = signal<LineaCarrito | null>(null);
-  elegirClaveCatalogo(m: Medicamento): void {
-    const linea = this.clavePara();
-    if (!linea) return;
+  // "Elegir clave" (llega sin clave del catálogo) o "Cambiar clave" (el médico escribió una que no es): solo para este
+  // paciente o para todos, con motivo.
+  readonly clavePara = signal<{ cama: CamaCarrito; linea: LineaCarrito } | null>(null);
+  /** La ventana queda arriba de la lista: se lleva la vista hasta ella para que se vea qué se está cambiando. */
+  abrirCambioClave(cama: CamaCarrito, linea: LineaCarrito): void {
+    this.clavePara.set({ cama, linea });
+    setTimeout(() => document.querySelector('app-cambiar-clave')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
+  }
+
+  claveCambiada(linea: LineaCarrito, c: ClaveCambiada): void {
     this.clavePara.set(null);
-    this.api.elegirClave(linea.clave, linea.medicamento ?? '', m.clave).subscribe({
-      next: () => {
-        this.avisarCarrito(`${linea.medicamento}: desde ahora se surte con ${m.clave} (${m.nombreGenerico}).`, 'info');
-        this.cargarCarrito();
-      },
-      error: (e) => this.avisarCarrito(mensajeDeError(e, 'No se pudo guardar la clave.'), 'error'),
-    });
+    this.avisarCarrito(`${linea.medicamento}: se surte con ${c.clave} (${c.nombre}) ${c.paraTodos ? 'para todos los pacientes' : 'solo para este paciente'}.`, 'info');
+    this.cargarCarrito();
+  }
+
+  // Aviso "¿Será la .01?": la clave pendiente no tiene existencia (o no está en el catálogo) y una hermana sí.
+  readonly sugerenciasClave = signal<Record<string, ClaveHermana>>({});
+  private buscarSugerenciasClave(lineas: LineaCarrito[]): void {
+    const claves = [...new Set(lineas.filter((l) => l.estado === 'PENDIENTE').map((l) => l.clave ?? l.claveIndicada).filter((c): c is string => !!c))];
+    if (!claves.length || !this.puedeSurtir) return this.sugerenciasClave.set({});
+    this.farmaciaApi.sugerenciasClave(claves).subscribe({ next: (s) => this.sugerenciasClave.set(s), error: () => this.sugerenciasClave.set({}) });
+  }
+  sugerenciaDe(l: LineaCarrito): ClaveHermana | undefined {
+    const clave = l.clave ?? l.claveIndicada;
+    return l.estado === 'PENDIENTE' && clave ? this.sugerenciasClave()[clave] : undefined;
   }
 
   // Aditivo de una solución sin escanear: se busca la clave (ej. "0524" potasio) y se surte para esa cama y solución.
-  readonly aditivoPara = signal<{ cama: CamaCarrito; linea: LineaCarrito } | null>(null);
+  // Una solución puede llevar varios aditivos (o varias piezas de uno): tras meter uno, se vuelve a abrir para agregar otro
+  // hasta "Listo". agregados: lo ya metido en esta vuelta, para que se vea.
+  readonly aditivoPara = signal<{ cama: CamaCarrito; linea: LineaCarrito; agregados?: string[] } | null>(null);
+  private aditivoAbierto: { cama: CamaCarrito; linea: LineaCarrito; agregados: string[] } | null = null;
+  abrirAditivo(cama: CamaCarrito, linea: LineaCarrito): void {
+    this.aditivoAbierto = { cama, linea, agregados: [] };
+    this.aditivoPara.set(this.aditivoAbierto);
+  }
+  cerrarAditivo(): void {
+    this.aditivoAbierto = null;
+    this.aditivoPara.set(null);
+  }
   elegirAditivo(m: Medicamento): void {
     const a = this.aditivoPara();
     if (!a) return;
@@ -527,33 +555,122 @@ export class Hospitalizacion {
   }
 
   abrirDiaAnterior(i: IndicacionEstancia): void {
+    this.varios.set(null);
     this.diaAnterior.set({ indicacion: i, dia: this.rangoDiaAnterior(i).max, piezas: null });
   }
 
+  /** Uno solo de otro día: se mete al carrito de ese día como "varios" (no se imprime aquí). */
   guardarDiaAnterior(): void {
-    const h = this.historial();
     const d = this.diaAnterior();
-    if (!h || !d?.indicacion.clave || !d.dia || !d.piezas || d.piezas <= 0 || this.guardandoDiaAnterior()) return;
-    const pestana = pestanaParaImprimir();
+    if (!d?.indicacion.clave || !d.dia || !d.piezas || d.piezas <= 0) return;
+    this.varios.set({ dia: d.dia, piezas: new Map([[d.indicacion, d.piezas]]) });
+    this.diaAnterior.set(null);
+    this.guardarVarios();
+  }
+
+  // Varios medicamentos del historial que se meten juntos al carrito: de hoy, al carrito abierto; de un día anterior, al
+  // carrito de ese día (misma sesión = una hoja por paciente) y se imprime al terminar con el botón del carrito, no aquí.
+  readonly varios = signal<{ dia: string; piezas: Map<IndicacionEstancia, number | null> } | null>(null);
+
+  abrirVarios(): void {
+    this.diaAnterior.set(null);
+    this.varios.set({ dia: this.fechaSurtido(), piezas: new Map() });
+  }
+
+  /** Se puede marcar si ese día estaba indicada (hoy: si sigue activa). */
+  enRango(i: IndicacionEstancia, dia: string): boolean {
+    if (!i.clave || !dia) return false;
+    if (dia === this.hoyCarrito) return i.activo;
+    const r = this.rangoDiaAnterior(i);
+    return dia >= r.min && dia <= r.max;
+  }
+
+  marcarVarios(i: IndicacionEstancia, marcado: boolean): void {
+    const v = this.varios();
+    if (!v) return;
+    const piezas = new Map(v.piezas);
+    if (marcado) piezas.set(i, null);
+    else piezas.delete(i);
+    this.varios.set({ ...v, piezas });
+  }
+
+  piezasVarios(i: IndicacionEstancia, valor: number | null): void {
+    const v = this.varios();
+    if (!v || !v.piezas.has(i)) return;
+    this.varios.set({ ...v, piezas: new Map(v.piezas).set(i, valor) });
+  }
+
+  /** Marcados que estaban indicados ese día (los demás no se meten). */
+  marcadosVarios(): [IndicacionEstancia, number | null][] {
+    const v = this.varios();
+    return v ? [...v.piezas].filter(([i]) => this.enRango(i, v.dia)) : [];
+  }
+
+  puedeGuardarVarios(): boolean {
+    const m = this.marcadosVarios();
+    return m.length > 0 && m.every(([, p]) => !!p && p > 0) && !this.guardandoDiaAnterior();
+  }
+
+  /** Uno tras otro al carrito del día elegido (que pasa a ser la fecha del carrito). */
+  guardarVarios(): void {
+    const h = this.historial();
+    const v = this.varios();
+    if (!h || !v || !this.puedeGuardarVarios()) return;
+    const pendientes = this.marcadosVarios().map(([i, p]) => ({ i, piezas: p as number }));
+    if (this.fechaSurtido() !== v.dia) this.cambiarFechaCarrito(v.dia);
+    const deHoy = v.dia >= this.hoyCarrito;
     this.guardandoDiaAnterior.set(true);
-    this.api.surtirDiaAnterior(h.idIngreso, d.dia, d.indicacion.clave, d.piezas).subscribe({
-      next: (r) => {
-        this.guardandoDiaAnterior.set(false);
-        this.diaAnterior.set(null);
-        this.listoDiaAnterior(r, `${d.piezas} pzs de ${d.indicacion.medicamento} (cama ${h.espacio})`, pestana);
-        this.api.historial(h.idIngreso).subscribe({ next: (nuevo) => this.historial.set(nuevo) });
-      },
-      error: (error) => {
-        pestana?.close();
-        this.guardandoDiaAnterior.set(false);
-        this.avisarCarrito(mensajeDeError(error, 'No se pudo registrar el surtido de ese día.'), 'error');
-      },
-    });
+    const metidos: string[] = [];
+    const terminar = (): void => {
+      this.guardandoDiaAnterior.set(false);
+      this.cargarCarrito();
+      this.api.historial(h.idIngreso).subscribe({ next: (nuevo) => this.historial.set(nuevo) });
+    };
+    const siguiente = (): void => {
+      const actual = pendientes.shift();
+      if (!actual) {
+        terminar();
+        this.varios.set(null);
+        // Día anterior: al paso 2, donde está el botón para imprimir las hojas de ese día.
+        if (!deHoy) this.irAPaso(2);
+        this.avisarCarrito(`Se metió al carrito ${deHoy ? 'de hoy' : 'del ' + this.diaLargo(v.dia)}: ${metidos.join(', ')} (cama ${h.espacio}).`
+          + (deHoy ? '' : ' Al terminar, imprime las hojas de ese día con el botón del carrito.'), 'info');
+        return;
+      }
+      const sesion = this.sesionDiaAnterior();
+      const llamada: Observable<unknown> = deHoy
+        ? this.api.surtir(h.idIngreso, actual.i.clave!, actual.piezas, undefined, true)
+        : this.api.surtirDiaAnterior(h.idIngreso, v.dia, actual.i.clave!, actual.piezas, undefined, sesion?.dia === v.dia ? sesion.cierre : undefined);
+      llamada.subscribe({
+        next: (r) => {
+          if (!deHoy) this.anotarSesion(r as SurtidoDiaAnterior);
+          metidos.push(`${actual.piezas} pzs de ${actual.i.medicamento}`);
+          siguiente();
+        },
+        error: (error) => {
+          terminar();
+          // Lo que falló y lo que seguía quedan marcados para corregirlo y volver a meter.
+          const restantes = new Map([[actual.i, actual.piezas as number | null], ...pendientes.map((p) => [p.i, p.piezas] as [IndicacionEstancia, number | null])]);
+          this.varios.set({ dia: v.dia, piezas: restantes });
+          this.avisarCarrito(mensajeDeError(error, `No se pudo meter ${actual.i.medicamento}.`) + (metidos.length ? ` Sí se metió: ${metidos.join(', ')}.` : ''), 'error');
+        },
+      });
+    };
+    siguiente();
+  }
+
+  /** Lo surtido con fecha anterior se junta en la sesión de ese día (una hoja por paciente al imprimir). */
+  private anotarSesion(r: SurtidoDiaAnterior): void {
+    const previa = this.sesionDiaAnterior();
+    const misma = previa?.cierre === r.cierre;
+    const ingresos = misma ? previa!.ingresos : [];
+    this.sesionDiaAnterior.set({ dia: r.dia, cierre: r.cierre, central: r.central, surtidos: (misma ? previa!.surtidos : 0) + 1,
+      ingresos: ingresos.includes(r.ingreso) ? ingresos : [...ingresos, r.ingreso] });
   }
 
   /** Aviso e impresión de la hoja de un surtido guardado en otro día. */
   private listoDiaAnterior(r: SurtidoDiaAnterior, que: string, pestana: Window | null): void {
-    this.avisarCarrito(`Guardado con fecha del ${this.diaLargo(r.dia)}: ${que}. Va sin folio (es de otro día) y en la baja por volumen `
+    this.avisarCarrito(`Guardado con fecha del ${this.diaLargo(r.dia)}: ${que}. Toma el folio que le toca por su fecha (los de ese turno se recorren) y va en la baja por volumen `
       + `${r.bajaVolumen} de ese día: si ya la capturaste en Intelisis, captura aparte solo esta hoja.`, 'info');
     abrirHojaBaja({ id: 0, central: r.central, diaHoja: r.dia, ingreso: r.ingreso, cierre: r.cierre }, pestana);
   }
@@ -726,10 +843,7 @@ export class Hospitalizacion {
       this.api.surtirDiaAnterior(candidato.idIngreso, fecha, escaneo.clave, piezas, escaneo.lote ?? undefined, sesion?.dia === fecha ? sesion.cierre : undefined).subscribe({
         next: (r) => {
           this.surtiendo.set(false);
-          const previa = this.sesionDiaAnterior();
-          const ingresos = previa?.cierre === r.cierre ? previa.ingresos : [];
-          this.sesionDiaAnterior.set({ dia: r.dia, cierre: r.cierre, central: r.central, surtidos: (previa?.cierre === r.cierre ? previa.surtidos : 0) + 1,
-            ingresos: ingresos.includes(r.ingreso) ? ingresos : [...ingresos, r.ingreso] });
+          this.anotarSesion(r);
           this.porSurtir.set(null);
           this.candidato.set(null);
           this.avisarCarrito(`Guardado con fecha del ${this.diaLargo(r.dia)}: ${piezas} pzs de ${escaneo.medicamento} (cama ${candidato.espacio}). `
@@ -752,6 +866,12 @@ export class Hospitalizacion {
         this.avisarCarrito(`Surtido a cama ${candidato.espacio}: ${piezas} pzs de ${escaneo.medicamento}. Lote ${lotes}.`, 'info');
         this.porSurtir.set(null);
         this.candidato.set(null);
+        // Aditivo: se vuelve a ofrecer otro para la misma solución (hasta "Listo").
+        const ad = this.aditivoAbierto;
+        if (candidato.aditivoDe && ad && ad.linea.clave === candidato.aditivoDe && ad.cama.idIngreso === candidato.idIngreso) {
+          ad.agregados = [...ad.agregados, `${piezas} pz de ${escaneo.medicamento}`];
+          this.aditivoPara.set({ ...ad });
+        }
         this.cargarCarrito();
         // Si venía del historial, se refresca para que ya no se ofrezca otra vez.
         const h = this.historial();

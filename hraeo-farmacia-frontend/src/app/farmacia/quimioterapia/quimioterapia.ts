@@ -11,6 +11,7 @@ import { SeguridadMedicamentos } from '../../shared/seguridad-medicamentos';
 import { pitido } from '../../shared/pitido';
 import { Medicamento, mensajeDeError } from '../../almacen/almacen-api';
 import { BuscadorMedicamento } from '../buscador-medicamento/buscador-medicamento';
+import { CambiarClave, ClaveCambiada } from '../cambiar-clave/cambiar-clave';
 import { EntregaPrevia,
   ClaveSugerida,
   EstadoQuimio,
@@ -127,7 +128,7 @@ type ClaveElegida = Pick<Medicamento, 'clave' | 'nombreGenerico'>;
 import { abrirHojaBaja, idDeFolioEntrega, pestanaParaImprimir } from '../hojas-baja/abrir-hoja-baja';
 @Component({
   selector: 'app-quimioterapia',
-  imports: [CantidadPiezas, FormsModule, DatePipe, Topbar, Sidebar, EscanerCamara, MarcaSeguridad, BuscadorMedicamento, Paginador],
+  imports: [CantidadPiezas, FormsModule, DatePipe, Topbar, Sidebar, EscanerCamara, MarcaSeguridad, BuscadorMedicamento, Paginador, CambiarClave],
   templateUrl: './quimioterapia.html',
   styleUrls: ['../panel-farmacia/panel-farmacia.css', '../farmacia-comun.css', './quimioterapia.css'],
 })
@@ -1760,6 +1761,19 @@ export class Quimioterapia {
       // Cambiar entre principal y alternativa borra el lote y lo escaneado (es otra clave).
       lista.map((r) => (r.id === id ? { ...r, ...cambios, ...(cambios.usar ? { lote: '', escaneos: [] } : {}) } : r)),
     );
+  }
+
+  // "Cambiar clave" de un renglón ya en la lista (el médico o la sugerencia dieron una clave que no es).
+  readonly claveRenglon = signal<RenglonQuimio | null>(null);
+
+  claveRenglonCambiada(nueva: ClaveCambiada): void {
+    const r = this.claveRenglon();
+    this.claveRenglon.set(null);
+    if (!r) return;
+    const clave = { clave: nueva.clave, nombre: nueva.nombre };
+    const cambio: Partial<RenglonQuimio> = r.usar === 'ALTERNATIVA' && r.alternativa ? { alternativa: clave } : { principal: clave };
+    // Otra clave: lo escaneado y el lote ya no sirven; lo que trae cada pieza puede ser otro.
+    this.cambiarRenglon(r.id, { ...cambio, lote: '', escaneos: [], contenidoPorPieza: null });
   }
 
   claveSurtida(r: RenglonQuimio): string {

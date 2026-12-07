@@ -13,4 +13,6 @@ public class PartidaRecetaIntelisis {
     private Integer piezasPorCaja;
     private int cantidad;
     private boolean enCatalogo;
+    // La clave que escribió el médico; si no es igual a "clave", Farmacia la cambió ("Cambiar clave").
+    private String claveIndicada;
 }

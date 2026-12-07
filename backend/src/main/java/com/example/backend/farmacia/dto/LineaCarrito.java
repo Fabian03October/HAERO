@@ -37,4 +37,6 @@ public class LineaCarrito {
     private int surtidasAntes;
     // Es una solución (infusión): admite surtir aditivos (ej. cloruro de potasio).
     private boolean solucion;
+    // La clave que escribió el médico (null si no trae); si no es igual a "clave", Farmacia la cambió.
+    private String claveIndicada;
 }

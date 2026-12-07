@@ -105,6 +105,8 @@ export interface LineaCarrito {
   surtidasAntes: number;
   // Es una solución: admite "Surtir aditivo" (ej. cloruro de potasio).
   solucion: boolean;
+  // La clave que escribió el médico (null si no trae); distinta de "clave" si Farmacia la cambió.
+  claveIndicada: string | null;
   entregadas: number;
   estado: EstadoLinea;
   indicadoEn: string | null;
@@ -373,11 +375,6 @@ export class HospitalizacionApi {
   // aditivoDe: clave de la solución para la que se surte como aditivo (ej. potasio para la Hartmann).
   surtir(idIngreso: number, clave: string, piezas: number, lote?: string, desdeHistorial = false, aditivoDe?: string | null): Observable<SurtidoCarrito> {
     return this.http.post<SurtidoCarrito>(`${API_BASE_URL}/farmacia/carrito/surtir`, { idIngreso, clave, piezas, lote, desdeHistorial, aditivoDe }, this.cabeceras());
-  }
-
-  /** Clave del catálogo para un medicamento que llega sin ella (FCB-18 o solo el nombre); se recuerda para todos. */
-  elegirClave(claveIntelisis: string | null, medicamento: string, claveCatalogo: string): Observable<void> {
-    return this.http.post<void>(`${API_BASE_URL}/farmacia/carrito/claves-equivalentes`, { claveIntelisis, medicamento, claveCatalogo }, this.cabeceras());
   }
 
   /** Surtido de un día anterior que no se capturó (aunque después se cancelara): queda con esa fecha y su propia hoja. */

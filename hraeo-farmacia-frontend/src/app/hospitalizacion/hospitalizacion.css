@@ -236,3 +236,4 @@
 .buscar-todas input { flex: 1 1 auto; min-width: 0; }
 .resultados-busqueda { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
 .resultado { display: flex; flex-wrap: wrap; gap: 8px; text-align: left; padding: 8px 10px; border: 1px solid var(--color-borde, #ddd); border-radius: 8px; background: var(--color-card); cursor: pointer; }
+.pz-varios { width: 70px; }

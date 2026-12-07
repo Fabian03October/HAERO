@@ -15,8 +15,11 @@
           </div>
         </header>
 
-        @if (error()) {
+        @if (error() && cambiandoFecha() === null) {
           <div class="banner error">{{ error() }}</div>
+        }
+        @if (aviso()) {
+          <div class="banner info" role="status">{{ aviso() }}</div>
         }
 
         <section class="card">
@@ -68,8 +71,10 @@
                           <label class="field">Fecha real <input type="date" name="nuevaFecha" [min]="inicioAnio" [max]="hoyIso" [(ngModel)]="nuevaFecha" /></label>
                           <label class="field">¿Por qué? <input name="motivoFecha" maxlength="300" [(ngModel)]="motivoFecha" placeholder="Ej. se surtió ayer y se capturó hoy" /></label>
                           <button class="link" type="button" (click)="cambiandoFecha.set(null)">Cancelar</button>
-                          <button class="btn" type="button" (click)="guardarFecha(s)">Guardar fecha</button>
+                          <button class="btn" type="button" [disabled]="!nuevaFecha || !motivoFecha.trim()" (click)="guardarFecha(s)">Guardar fecha</button>
                         </div>
+                        @if (!motivoFecha.trim()) { <small class="sub">Escribe el motivo para poder guardar la fecha.</small> }
+                        @if (error()) { <div class="banner error" role="alert">{{ error() }}</div> }
                       </td>
                     </tr>
                   }

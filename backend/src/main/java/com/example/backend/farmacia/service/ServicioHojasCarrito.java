@@ -407,6 +407,14 @@ public class ServicioHojasCarrito {
             return bajasVolumen.saveAndFlush(nueva);
         });
         haero.update("UPDATE farmacia_entrega SET baja_volumen_folio = ?, cierre_carrito = ? WHERE id = ?", baja.getFolio(), Timestamp.valueOf(ahora), entrega.getId());
+        // La hoja de ese día toma el folio que le toca por su fecha (los de ese turno se recorren); si ya tenía, se queda.
+        hojasBaja.flush();
+        haero.queryForList("SELECT folio_turno FROM farmacia_hoja_baja WHERE receta_id = ? AND folio_anual IS NULL", receta.getId())
+                .stream().findFirst().ifPresent(h -> {
+                    String turno = h.get("folio_turno") != null ? (String) h.get("folio_turno") : FoliosAnuales.turnoDe(usuario, ahora);
+                    haero.update("UPDATE farmacia_hoja_baja SET folio_turno = ?, folio_anio = ? WHERE receta_id = ?", turno, dia.getYear(), receta.getId());
+                    folios.reacomodar("HOSPITALIZACION", turno, dia.getYear(), dia);
+                });
         return new SurtidoDiaAnterior(central, dia, idIngreso, ahora, baja.getFolio());
     }
 

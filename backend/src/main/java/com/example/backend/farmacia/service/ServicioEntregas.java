@@ -76,6 +76,8 @@ public class ServicioEntregas {
     private final ServicioCambioFecha cambiosFecha;
     // Días hacia atrás en que se avisa que el paciente ya recibió la misma clave.
     static final int DIAS_ENTREGA_REPETIDA = 7;
+    // Ventanilla: receta repetida (misma clave en otro folio) en los últimos seis meses; pide justificación (decisión 4/dic/2026).
+    public static final int DIAS_RECETA_REPETIDA_VENTANILLA = 183;
 
     public ServicioEntregas(RecetaRepository recetaRepository,
                             EntregaRepository entregaRepository,
@@ -167,12 +169,13 @@ public class ServicioEntregas {
         // Hospitalización), se entrega solo con una justificación, que queda guardada.
         if (!interna(receta)) {
             List<EntregaPreviaResponse> previas = entregasPrevias(receta.getPacienteExpediente(),
-                    cajas.stream().map(c -> ServicioInventarioFarmacia.texto(c.getClave())).filter(java.util.Objects::nonNull).toList(), receta.getFolio());
+                    cajas.stream().map(c -> ServicioInventarioFarmacia.texto(c.getClave())).filter(java.util.Objects::nonNull).toList(), receta.getFolio(),
+                    DIAS_RECETA_REPETIDA_VENTANILLA);
             String justificacion = ServicioInventarioFarmacia.texto(request.getJustificacionRepetida());
             if (!previas.isEmpty() && justificacion == null) {
                 EntregaPreviaResponse p = previas.get(0);
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Ya se le entregó " + p.clave() + " el "
-                        + p.fecha().toLocalDate().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM")) + " (" + p.area()
+                        + p.fecha().toLocalDate().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) + " (" + p.area()
                         + ", receta " + p.receta() + ", " + p.piezas() + " pz). Escribe la justificación para entregarlo otra vez.");
             }
             if (justificacion != null && justificacion.length() > 300) {
@@ -270,13 +273,15 @@ public class ServicioEntregas {
             entrega.getPartidas().addAll(partidas.values());
             // Ventanilla y Quimioterapia: cada receta surtida lleva el folio consecutivo del área en el año.
             String area = ServicioHojasCarrito.areaDeReceta(receta.getFolio());
-            // Solo lo despachado del día lleva folio automático; lo de días anteriores lo asigna Farmacia después.
+            // Lo del día toma el siguiente folio de su turno; con fecha atrasada, "Cambiar fecha" (abajo) le da el lugar que
+            // le toca por su fecha y recorre los de ese turno.
             boolean delDia = request.getFecha() == null || request.getFecha().equals(LocalDate.now());
-            if (delDia && ("VENTANILLA".equals(area) || "QUIMIOTERAPIA".equals(area))) {
-                String turno = FoliosAnuales.turnoDe(usuario, java.time.LocalDateTime.now());
-                entrega.setFolioAnual(folios.siguiente(area, turno));
-                entrega.setFolioAnio(LocalDate.now().getYear());
+            boolean conFolio = "VENTANILLA".equals(area) || "QUIMIOTERAPIA".equals(area);
+            String turno = FoliosAnuales.turnoDe(usuario, java.time.LocalDateTime.now());
+            if (conFolio) {
                 entrega.setFolioTurno(turno);
+                entrega.setFolioAnio(delDia ? LocalDate.now().getYear() : request.getFecha().getYear());
+                if (delDia) entrega.setFolioAnual(folios.siguiente(area, turno));
             }
             entregaRepository.save(entrega);
             for (PartidaEntrega partida : entrega.getPartidas()) {
@@ -293,6 +298,8 @@ public class ServicioEntregas {
             entregaRepository.flush();
             cambiosFecha.cambiar(List.of(entrega.getId()), request.getFecha(), "Capturado después: se surtió el " + request.getFecha(), nombreUsuario);
             entrega.setFecha(request.getFecha().atTime(entrega.getFecha().toLocalTime()));
+            // El folio lo acaba de poner "Cambiar fecha" con SQL: se lee para devolverlo.
+            entrega.setFolioAnual(entregaRepository.folioAnualDe(entrega.getId()));
         }
         return new EntregaResponse(entrega.getId(), entrega.folio(), entrega.getFecha(),
                 entrega.getPartidas().stream().map(ServicioEntregas::aRespuesta).toList(), aRespuesta(receta));
@@ -568,11 +575,12 @@ public class ServicioEntregas {
     }
 
     /**
-     * Lo que se le entregó al paciente de esas claves en los últimos 7 días, en cualquier área, sin contar la
-     * receta indicada (la que se está surtiendo). Una línea por entrega y clave, con lo que no se devolvió.
+     * Lo que se le entregó al paciente de esas claves en los últimos días (7 en Hospitalización, Quimio y Quirófano; seis
+     * meses en Ventanilla), en cualquier área, sin contar la receta indicada (la que se está surtiendo). Una línea por
+     * entrega y clave, con lo que no se devolvió.
      */
     @Transactional(readOnly = true)
-    public List<EntregaPreviaResponse> entregasPrevias(String expediente, java.util.Collection<String> claves, String excluirReceta) {
+    public List<EntregaPreviaResponse> entregasPrevias(String expediente, java.util.Collection<String> claves, String excluirReceta, int dias) {
         String exp = ServicioInventarioFarmacia.texto(expediente);
         if (exp == null || claves == null || claves.isEmpty()) {
             return List.of();
@@ -580,7 +588,7 @@ public class ServicioEntregas {
         Map<String, EntregaPreviaResponse> porEntregaYClave = new LinkedHashMap<>();
         for (PartidaEntrega p : partidaEntregaRepository
                 .previasDelPaciente(
-                        exp, LocalDateTime.now().minusDays(DIAS_ENTREGA_REPETIDA), claves)) {
+                        exp, LocalDateTime.now().minusDays(Math.max(1, Math.min(dias, 366))), claves)) {
             Receta r = p.getEntrega().getReceta();
             int netas = p.getPiezas() - (p.getPiezasDevueltas() == null ? 0 : p.getPiezasDevueltas());
             if (netas <= 0 || (excluirReceta != null && excluirReceta.equalsIgnoreCase(r.getFolio()))) {

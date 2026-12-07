@@ -16,8 +16,6 @@ export const FARMACIA_MENU: ItemMenu[] = [
       { etiqueta: 'Entrega con receta', routerLink: '/farmacia/dispensacion/nueva' },
       { etiqueta: 'Recetas parciales', routerLink: '/farmacia/dispensacion/recetas' },
       { etiqueta: 'Devoluciones', routerLink: '/farmacia/dispensacion/devoluciones' },
-      // Historial de surtidos con su hoja de baja (la misma pantalla que en Consultas y cierre).
-      { etiqueta: 'Hojas de baja', routerLink: '/farmacia/dispensacion/hojas-baja' },
     ],
   },
   {

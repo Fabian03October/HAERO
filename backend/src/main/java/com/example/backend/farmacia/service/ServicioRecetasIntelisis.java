@@ -61,11 +61,14 @@ public class ServicioRecetasIntelisis {
     private final MedicamentoRepository medicamentoRepository;
     private final RecetaRepository recetaRepository;
     private final int dias;
+    private final JdbcTemplate haero;
 
     public ServicioRecetasIntelisis(ConexionIntelisis conexion,
                                     MedicamentoRepository medicamentoRepository,
                                     RecetaRepository recetaRepository,
-                                    @Value("${intelisis.farmacia.dias-recetas:30}") int dias) {
+                                    @Value("${intelisis.farmacia.dias-recetas:30}") int dias,
+                                    JdbcTemplate haero) {
+        this.haero = haero;
         this.conexion = conexion;
         this.medicamentoRepository = medicamentoRepository;
         this.recetaRepository = recetaRepository;
@@ -156,8 +159,17 @@ public class ServicioRecetasIntelisis {
                         .add(new Object[]{limpio(rs.getString(2)), limpio(rs.getString(3)), rs.getDouble(4)});
             }, recetas.keySet().toArray());
 
-            Map<String, Medicamento> catalogo = medicamentoRepository.findAllById(partidas.values().stream().flatMap(List::stream)
-                    .map(p -> claveBase((String) p[0])).filter(c -> c != null).collect(Collectors.toSet()))
+            // "Cambiar clave": la clave mal escrita por el médico se surte con la que eligió Farmacia (para todos o para esa receta).
+            Map<Integer, Map<String, String>> equivalentes = new HashMap<>();
+            recetas.forEach((id, r) -> equivalentes.put(id, ServicioCambioClave.equivalencias(haero, "VENTANILLA", String.valueOf(r[0]))));
+            java.util.function.BiFunction<Integer, Object[], String> claveDe = (id, p) -> {
+                String base = claveBase((String) p[0]);
+                // Sin clave en Intelisis (solo el nombre, ej. "ABIRATERONA 250 MG TAB"): el cambio se guardó con el nombre.
+                String elegida = equivalentes.get(id).get(ServicioCarrito.origenSinClave(base, (String) p[1]));
+                return elegida != null ? elegida : base;
+            };
+            Map<String, Medicamento> catalogo = medicamentoRepository.findAllById(partidas.entrySet().stream()
+                    .flatMap(e -> e.getValue().stream().map(p -> claveDe.apply(e.getKey(), p))).filter(c -> c != null).collect(Collectors.toSet()))
                     .stream().collect(Collectors.toMap(Medicamento::getClave, Function.identity()));
 
             List<RecetaIntelisisResponse> respuesta = new ArrayList<>();
@@ -165,11 +177,14 @@ public class ServicioRecetasIntelisis {
                 String folio = (String) r[0];
                 String estadoEnHaero = folio == null ? null : recetaRepository.findByFolioIgnoreCase(folio).map(Receta::getEstado).orElse(null);
                 List<PartidaRecetaIntelisis> claves = partidas.getOrDefault(id, List.of()).stream().map(p -> {
-                    Medicamento medicamento = catalogo.get(claveBase((String) p[0]));
+                    String claveEscrita = claveBase((String) p[0]);
+                    String claveSurtir = claveDe.apply(id, p);
+                    Medicamento medicamento = claveSurtir == null ? null : catalogo.get(claveSurtir);
                     return medicamento != null
                             ? new PartidaRecetaIntelisis(medicamento.getClave(), medicamento.getNombreGenerico(), medicamento.getPiezasPorCaja(),
-                                    piezasIndicadas((double) p[2], medicamento.getPiezasPorCaja()), true)
-                            : new PartidaRecetaIntelisis(null, p[1] != null ? (String) p[1] : (String) p[0], null, piezasIndicadas((double) p[2], null), false);
+                                    piezasIndicadas((double) p[2], medicamento.getPiezasPorCaja()), true, claveEscrita)
+                            : new PartidaRecetaIntelisis(null, p[1] != null ? (String) p[1] : (String) p[0], null, piezasIndicadas((double) p[2], null), false,
+                                    claveEscrita);
                 }).toList();
                 respuesta.add(new RecetaIntelisisResponse(folio, String.valueOf(id), (LocalDateTime) r[1], (String) r[2],
                         (PacienteResponse) r[3], estadoEnHaero, claves, (String) r[4], (String) r[5], (String) r[6]));

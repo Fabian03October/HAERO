@@ -196,7 +196,8 @@ public class ServicioCarrito {
         return piezasDelDia(dosis, unidad, dosis24h, clave == null ? null : medicamentoRepository.findById(clave).orElse(null));
     }
 
-    private record Indicado(String clave, String nombre, String posologia, Integer dosis24h, LocalDateTime indicado, Float dosis, String unidad,
+    // claveIndicada: la que escribió el médico (null si no trae); clave: la que se surte.
+    private record Indicado(String clave, String claveIndicada, String nombre, String posologia, Integer dosis24h, LocalDateTime indicado, Float dosis, String unidad,
                             boolean solucion) {
     }
 
@@ -206,24 +207,6 @@ public class ServicioCarrito {
         return origen.length() > 300 ? origen.substring(0, 300) : origen;
     }
 
-    /** Farmacia elige la clave del catálogo para un medicamento que llega sin ella; desde entonces el carrito la usa. */
-    @Transactional
-    public void elegirClave(String claveIntelisis, String medicamento, String claveCatalogo, String nombreUsuario) {
-        String clave = ServicioInventarioFarmacia.texto(claveCatalogo);
-        if (clave == null || medicamentoRepository.findById(clave).isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Elige una clave del catálogo");
-        }
-        String origen = origenSinClave(ServicioInventarioFarmacia.texto(claveIntelisis), medicamento);
-        if (origen.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Falta el medicamento");
-        }
-        long usuario = inventario.usuario(nombreUsuario).getId();
-        int cambiados = haero.update("UPDATE hosp_clave_equivalente SET clave_catalogo = ?, usuario_id = ?, fecha = SYSDATETIME() WHERE origen = ?", clave, usuario, origen);
-        if (cambiados == 0) {
-            haero.update("INSERT INTO hosp_clave_equivalente (origen, clave_catalogo, usuario_id, fecha) VALUES (?, ?, ?, SYSDATETIME())", origen, clave, usuario);
-        }
-    }
-
     /** Lo que se surte hoy al paciente, agrupado por clave (ver reglas arriba). */
     List<LineaCarrito> lineas(int idIngreso, LocalDate dia) {
         LocalDateTime inicioDia = dia.atStartOfDay();
@@ -231,8 +214,9 @@ public class ServicioCarrito {
         LocalDateTime inicioAyer = inicioDia.minusDays(1);
         boolean esHoy = dia.equals(LocalDate.now());
 
-        // Claves elegidas por Farmacia para lo que Intelisis manda sin clave del catálogo (FCB-18, o solo el nombre).
-        Map<String, String> equivalentes = equivalentes();
+        // Claves elegidas por Farmacia: lo que Intelisis manda sin clave del catálogo (FCB-18, o solo el nombre) y las
+        // que el médico escribió mal ("Cambiar clave"), para todos o solo para este paciente.
+        Map<String, String> equivalentes = equivalentes(idIngreso);
         // Indicaciones activas; por clave, la más reciente (la que manda).
         Map<String, Indicado> activos = new LinkedHashMap<>();
         haero.query("""
@@ -248,7 +232,7 @@ public class ServicioCarrito {
             int dosis24 = rs.getInt(8);
             Integer d24 = rs.wasNull() ? null : dosis24;
             Timestamp indicado = rs.getTimestamp(9);
-            activos.put(llave, new Indicado(clave, rs.getString(2),
+            activos.put(llave, new Indicado(clave, rs.getString(1), rs.getString(2),
                     ServicioSincronizacionHospitalizacion.posologia(d, rs.getString(4), rs.getString(5), c, rs.getString(7)),
                     d24, indicado == null ? null : indicado.toLocalDateTime(), d, rs.getString(4), rs.getBoolean(10)));
         }, idIngreso);
@@ -284,7 +268,8 @@ public class ServicioCarrito {
             lineas.add(new LineaCarrito(m.clave(), m.nombre(), conClave && enCatalogo.contains(m.clave()), m.posologia(), m.dosis24h(),
                     entregado, entregado > 0 ? "SURTIDO" : "PENDIENTE", indicado, lotes.get(llave), despues && entregado == 0,
                     deAyer, conClave && modificados.contains(m.clave()), null, null,
-                    piezasDelDia(m.dosis(), m.unidad(), m.dosis24h(), conClave ? catalogo.get(m.clave()) : null), surtidasAntes, m.solucion()));
+                    piezasDelDia(m.dosis(), m.unidad(), m.dosis24h(), conClave ? catalogo.get(m.clave()) : null), surtidasAntes, m.solucion(),
+                    m.claveIndicada()));
         });
 
         // Aditivos de una solución indicada (ej. potasio para la Hartmann): se surtieron a propósito, no son cancelados.
@@ -298,7 +283,7 @@ public class ServicioCarrito {
             if (!activos.containsKey(clave) && piezas > 0 && solucion != null && activos.containsKey(solucion)) {
                 String nombre = medicamentoRepository.findById(clave).map(Medicamento::getNombreGenerico).orElse(clave);
                 lineas.add(new LineaCarrito(clave, nombre, true, "Aditivo de " + activos.get(solucion).nombre(), null, piezas, "SURTIDO", null,
-                        lotes.get(clave), false, false, false, null, null, null, 0, false));
+                        lotes.get(clave), false, false, false, null, null, null, 0, false, null));
             }
         });
 
@@ -309,7 +294,7 @@ public class ServicioCarrito {
                 Map<String, Object> cancelacion = cancelacion(idIngreso, clave);
                 String nombre = medicamentoRepository.findById(clave).map(Medicamento::getNombreGenerico).orElse(clave);
                 lineas.add(new LineaCarrito(clave, nombre, true, null, null, piezas, "SUSPENDIDO", null, lotes.get(clave), false, false, false,
-                        cancelacion.get("en") instanceof Timestamp t ? t.toLocalDateTime() : null, (String) cancelacion.get("por"), null, 0, false));
+                        cancelacion.get("en") instanceof Timestamp t ? t.toLocalDateTime() : null, (String) cancelacion.get("por"), null, 0, false, null));
             }
         });
         // Primero lo pendiente de ayer, luego lo de hoy y al final lo de después de la 1:00 p.m.
@@ -475,7 +460,7 @@ public class ServicioCarrito {
                 .or(() -> request.isDesdeHistorial() ? noSurtidoEnHistorial(internado.idIngreso, clave, hoy) : java.util.Optional.empty())
                 // Aditivo de una solución: no hace falta que la clave esté indicada (se da de baja la clave que se surte).
                 .or(() -> aditivoDe != null ? java.util.Optional.of(new LineaCarrito(clave, null, true, "Aditivo de la solución " + aditivoDe, null, 0,
-                        "PENDIENTE", null, null, false, false, false, null, null, null, 0, false)) : java.util.Optional.empty())
+                        "PENDIENTE", null, null, false, false, false, null, null, null, 0, false, null)) : java.util.Optional.empty())
                 .orElseThrow(() -> {
                     Map<String, Object> cancelacion = cancelacion(internado.idIngreso, clave);
                     if (cancelacion.get("en") != null) {
@@ -555,7 +540,7 @@ public class ServicioCarrito {
 
     /** Estaba indicado ese día: se indicó antes de que terminara y seguía activo o se canceló ese día o después. */
     boolean indicadoEseDia(int idIngreso, LocalDate dia, String clave) {
-        Map<String, String> equivalentes = equivalentes();
+        Map<String, String> equivalentes = equivalentes(idIngreso);
         return haero.query("""
                 SELECT clave, medicamento FROM hosp_medicamento
                 WHERE id_ingreso = ? AND indicado_en < ? AND (activo = 1 OR suspendido_en >= ?)
@@ -564,12 +549,8 @@ public class ServicioCarrito {
                 .stream().anyMatch(clave::equals);
     }
 
-    private Map<String, String> equivalentes() {
-        Map<String, String> equivalentes = new HashMap<>();
-        haero.query("SELECT origen, clave_catalogo FROM hosp_clave_equivalente", rs -> {
-            equivalentes.put(rs.getString(1), rs.getString(2));
-        });
-        return equivalentes;
+    private Map<String, String> equivalentes(int idIngreso) {
+        return ServicioCambioClave.equivalencias(haero, "HOSPITALIZACION", String.valueOf(idIngreso));
     }
 
     // ---------- Historial de la cama ----------

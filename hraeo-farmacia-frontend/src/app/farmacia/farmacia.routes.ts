@@ -45,7 +45,8 @@ export const FARMACIA_ROUTES: Routes = [
   { path: 'baja-intelisis', component: BajaIntelisis, ...SOLO_FARMACIA },
   { path: 'hojas-baja', component: HojasBaja, ...SOLO_FARMACIA },
   { path: 'inventario/altas', component: AltasFarmacia, ...SOLO_FARMACIA },
-  { path: 'dispensacion/hojas-baja', component: HojasBaja, ...SOLO_FARMACIA },
+  // Antes estaba también en Ventanilla; ahora solo en Consultas y cierre.
+  { path: 'dispensacion/hojas-baja', redirectTo: 'hojas-baja' },
   { path: 'trazabilidad', component: Trazabilidad, ...SOLO_FARMACIA },
   { path: 'hospitalizacion', component: Hospitalizacion, ...SOLO_FARMACIA },
   { path: 'quirofano/cajas', component: OperacionCaja, ...SOLO_FARMACIA },

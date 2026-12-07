@@ -188,9 +188,28 @@
                     <div class="historial-dia-cabecera">
                       <h3 class="subtitulo-historial">Todas sus indicaciones desde que ingresó</h3>
                       @if (indicacionesPorDia().length) {
-                        <button class="link" type="button" (click)="imprimirIndicaciones([h.idIngreso], undefined, false, true)">🖨 Imprimir desde que ingresó</button>
+                        <span class="en-linea">
+                          @if (puedeSurtir && !varios()) {
+                            <button class="link" type="button" (click)="abrirVarios()" title="Marca varios medicamentos y se meten juntos al carrito (de hoy o de otro día)">Meter varios al carrito</button>
+                          }
+                          <button class="link" type="button" (click)="imprimirIndicaciones([h.idIngreso], undefined, false, true)">🖨 Imprimir desde que ingresó</button>
+                        </span>
                       }
                     </div>
+                    @if (varios(); as v) {
+                      <div class="confirmar">
+                        <p class="eyebrow">Meter varios al carrito · cama {{ h.espacio }}</p>
+                        <small class="sub">Marca abajo los medicamentos y escribe sus piezas: se meten juntos al carrito de ese día. Si es un día anterior, sus hojas se imprimen al terminar con el botón del carrito. Solo se pueden marcar los que estaban indicados ese día.</small>
+                        <span class="en-linea">
+                          <label>Día del carrito
+                            <input type="date" [min]="eneroCarrito" [max]="hoyCarrito" [ngModel]="v.dia" (ngModelChange)="varios.set({ dia: $event, piezas: v.piezas })" />
+                          </label>
+                          <button class="btn" type="button" [disabled]="!puedeGuardarVarios()" (click)="guardarVarios()">
+                            {{ guardandoDiaAnterior() ? 'Metiendo…' : 'Meter al carrito (' + marcadosVarios().length + ')' }}</button>
+                          <button class="btn secondary" type="button" (click)="varios.set(null)">Cancelar</button>
+                        </span>
+                      </div>
+                    }
                     @for (g of indicacionesPorDia(); track g.dia) {
                       <div class="historial-dia">
                         <div class="historial-dia-cabecera">
@@ -199,11 +218,21 @@
                         <ul>
                           @for (i of g.lista; track $index) {
                             <li class="fila-historial">
+                              @if (varios(); as v) {
+                                <input type="checkbox" [disabled]="!enRango(i, v.dia)" [checked]="v.piezas.has(i) && enRango(i, v.dia)"
+                                       [title]="enRango(i, v.dia) ? 'Se dio ese día' : 'Ese día no estaba indicada'"
+                                       [attr.aria-label]="'Marcar ' + i.medicamento" (change)="marcarVarios(i, $any($event.target).checked)" />
+                              }
                               <span class="linea-nombre">{{ i.medicamento }}
                                 <small class="sub">{{ i.clave ?? 'Sin clave' }}{{ i.posologia ? ' · ' + i.posologia : '' }}{{ i.indicado ? ' · ' + hora(i.indicado) : '' }}{{ i.folio ? ' · folio ' + i.folio : '' }}{{ i.piezasSurtidas ? ' · surtidas en SICOMED: ' + i.piezasSurtidas + ' pzs' : '' }}</small>
                               </span>
+                              @if (varios()?.piezas?.has(i) && enRango(i, varios()!.dia)) {
+                                <label class="sub">Piezas
+                                  <input type="number" min="1" class="pz-varios" [ngModel]="varios()!.piezas.get(i)" (ngModelChange)="piezasVarios(i, $event)" />
+                                </label>
+                              }
                               <span class="estado-linea" [class.surtido]="i.activo">{{ i.activo ? 'Activa' : 'Suspendida' }}</span>
-                              @if (i.clave && rangoDiaAnterior(i).min <= rangoDiaAnterior(i).max) {
+                              @if (!varios() && i.clave && rangoDiaAnterior(i).min <= rangoDiaAnterior(i).max) {
                                 <button class="link" type="button" (click)="abrirDiaAnterior(i)" title="Se dio un día anterior y no se capturó">Registrar surtido de otro día</button>
                               }
                             </li>
@@ -219,7 +248,7 @@
                                 </label>
                                 <span class="acciones">
                                   <button class="btn" type="button" [disabled]="guardandoDiaAnterior() || !diaAnterior()!.piezas" (click)="guardarDiaAnterior()">
-                                    {{ guardandoDiaAnterior() ? 'Guardando…' : 'Guardar e imprimir hoja' }}</button>
+                                    {{ guardandoDiaAnterior() ? 'Metiendo…' : 'Meter al carrito de ese día' }}</button>
                                   <button class="btn secondary" type="button" (click)="diaAnterior.set(null)">Cancelar</button>
                                 </span>
                               </li>
@@ -325,7 +354,7 @@
                         <input type="date" [min]="eneroCarrito" [max]="hoyCarrito" [ngModel]="fechaSurtido()" (ngModelChange)="cambiarFechaCarrito($event)" />
                       </label>
                       @if (fechaSurtido() < hoyCarrito) {
-                        <strong>Todo lo que surtas se guarda con fecha del {{ diaLargo(fechaSurtido()) }} (sin folio), no en el carrito de hoy.</strong>
+                        <strong>Todo lo que surtas se guarda con fecha del {{ diaLargo(fechaSurtido()) }} (con el folio que le toca por su fecha), no en el carrito de hoy.</strong>
                         @if (sesionDiaAnterior(); as ses) {
                           <button class="btn" type="button" (click)="imprimirSesionDiaAnterior()">🖨 Imprimir hojas ({{ ses.ingresos.length }} {{ ses.ingresos.length === 1 ? 'paciente' : 'pacientes' }}, {{ ses.surtidos }} surtidos)</button>
                         }
@@ -372,21 +401,20 @@
                   }
 
                   @if (clavePara(); as cl) {
-                    <div class="confirmar">
-                      <p class="eyebrow">Elegir clave</p>
-                      <strong>{{ cl.medicamento }}</strong>
-                      <small class="sub">Llegó de Intelisis sin clave del catálogo{{ cl.clave ? ' (' + cl.clave + ')' : '' }}. Busca la clave correcta (basta con unos números); se recuerda para los demás pacientes.</small>
-                      <app-buscador-medicamento placeholder="Clave o nombre" (elegido)="elegirClaveCatalogo($event)" />
-                      <button class="link" type="button" (click)="clavePara.set(null)">Cancelar</button>
-                    </div>
+                    <app-cambiar-clave area="HOSPITALIZACION" [referencia]="'' + cl.cama.idIngreso" [claveOriginal]="cl.linea.claveIndicada"
+                                       [medicamento]="cl.linea.medicamento" [soloPara]="'este paciente (cama ' + cl.cama.espacio + ')'"
+                                       (cambiada)="claveCambiada(cl.linea, $event)" (cancelar)="clavePara.set(null)" />
                   }
                   @if (aditivoPara(); as ad) {
                     <div class="confirmar">
                       <p class="eyebrow">Surtir aditivo · cama {{ ad.cama.espacio }}</p>
                       <strong>Para {{ ad.linea.medicamento }}</strong>
-                      <small class="sub">Busca la clave que vas a surtir (basta con unos números, ej. 0524 cloruro de potasio). Se da de baja esa clave; la solución no.</small>
+                      <small class="sub">Busca la clave que vas a surtir (basta con unos números, ej. 0524 cloruro de potasio). Se da de baja esa clave; la solución no. Puedes meter varios aditivos, uno tras otro.</small>
+                      @if (ad.agregados?.length) {
+                        <small class="sub">Ya van: <b>{{ ad.agregados!.join(' · ') }}</b>. ¿Otro aditivo para esta solución?</small>
+                      }
                       <app-buscador-medicamento placeholder="Clave o nombre del aditivo" (elegido)="elegirAditivo($event)" />
-                      <button class="link" type="button" (click)="aditivoPara.set(null)">Cancelar</button>
+                      <button class="link" type="button" (click)="cerrarAditivo()">{{ ad.agregados?.length ? 'Listo' : 'Cancelar' }}</button>
                     </div>
                   }
                   @if (porSurtir(); as e) {
@@ -477,15 +505,26 @@
                                 </small>
                                 @if (l.lotes) { <small class="sub">En carrito: {{ l.entregadas }} pzs · lote {{ l.lotes }}</small> }
                                 @if (l.surtidasAntes > 0) { <small class="pill-revisar">Ya se surtieron {{ l.surtidasAntes }} pzs hoy en otro carrito: revisa que toque otra tanda</small> }
+                                @if (l.claveIndicada && l.clave && l.claveIndicada !== l.clave) {
+                                  <small class="sub">El médico indicó {{ l.claveIndicada }}; Farmacia la cambió por {{ l.clave }}</small>
+                                }
+                                @if (sugerenciaDe(l); as s) {
+                                  <button class="pill-revisar" type="button" title="Abrir Cambiar clave" (click)="abrirCambioClave(cama, l)">
+                                    ¿Será la {{ s.clave }}? Hay {{ s.existencia }} pz{{ l.enCatalogo ? ' y de esta no' : '' }}
+                                  </button>
+                                }
                                 @if (l.estado === 'SUSPENDIDO') { <small class="sub cancelado-texto">Cancelado {{ l.canceladoEn ? hora(l.canceladoEn) : '' }}{{ l.canceladoPor ? ' por ' + l.canceladoPor : '' }}</small> }
                               </span>
                               <span class="linea-cifras">{{ l.entregadas ? l.entregadas + ' pzs' : '' }}</span>
                               @if (puedeSurtir && !l.enCatalogo && l.estado !== 'SUSPENDIDO') {
-                                <button class="link" type="button" title="Se recuerda para los demás pacientes" (click)="clavePara.set(l)">Elegir clave</button>
+                                <button class="link" type="button" title="Llegó sin clave del catálogo" (click)="abrirCambioClave(cama, l)">Elegir clave</button>
+                              }
+                              @if (puedeSurtir && l.enCatalogo && l.estado === 'PENDIENTE') {
+                                <button class="link" type="button" title="El médico escribió una clave que no es (ej. .00 en vez de .01)" (click)="abrirCambioClave(cama, l)">Cambiar clave</button>
                               }
                               @if (puedeSurtir && l.enCatalogo) {
                                 @if (l.solucion) {
-                                  <button class="link" type="button" title="Ej. cloruro de potasio para esta solución: se da de baja la clave que se surte" (click)="aditivoPara.set({ cama, linea: l })">Surtir aditivo</button>
+                                  <button class="link" type="button" title="Ej. cloruro de potasio para esta solución: se da de baja la clave que se surte" (click)="abrirAditivo(cama, l)">Surtir aditivo</button>
                                 }
                                 @if (l.estado === 'PENDIENTE') {
                                   <button class="link" type="button" title="Solo si la caja no trae código de barras: el lote se toma por caducidad (FEFO)" (click)="surtirRenglon(cama, l)">Surtir sin escanear</button>
