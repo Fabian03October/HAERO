@@ -259,6 +259,62 @@ class ServicioEntregasFaltantesTest {
         assertThat(ServicioEntregas.diceSinExistencia("El paciente no lo quiso")).isFalse();
     }
 
+    @Test
+    void porPeriodos_conExistenciaEnElEstante_siSeAceptaYQuedaEnElHistorial() {
+        when(lotes.findByMedicamentoClave(CLAVE)).thenReturn(List.of(lote(50)));
+
+        servicio.registrar(conCaja(pedido(false, ServicioEntregas.POR_PERIODOS), 5), "juan");
+
+        RecetaFaltante f = guardado();
+        assertThat(f.getTipo()).isEqualTo(RecetaFaltante.PARCIAL);
+        assertThat(f.getPiezas()).isEqualTo(5);
+        assertThat(f.getMotivo()).isEqualTo(ServicioEntregas.POR_PERIODOS);
+    }
+
+    @Test
+    void porPeriodos_laRecetaValeSeisMesesYNoTreintaDias() {
+        clave.setPiezasEntregadas(5);
+        receta.setFecha(java.time.LocalDateTime.now().minusDays(60));
+        when(resurtimientos.findFirstByRecetaIdOrderByFechaDesc(1L)).thenReturn(Optional.empty());
+        when(faltantes.findByClaveRecetaRecetaIdOrderByFechaAsc(1L)).thenReturn(List.of(faltante("Sin existencia suficiente")));
+        assertThat(servicio.vencida(receta)).isTrue();
+
+        when(faltantes.findByClaveRecetaRecetaIdOrderByFechaAsc(1L)).thenReturn(List.of(faltante(ServicioEntregas.POR_PERIODOS)));
+        assertThat(servicio.vencida(receta)).isFalse();
+
+        receta.setFecha(java.time.LocalDateTime.now().minusDays(200));
+        assertThat(servicio.vencida(receta)).isTrue();
+    }
+
+    @Test
+    void porPeriodos_noCuentaEnClavesPendientes() {
+        clave.setPiezasEntregadas(5);
+        clave.getMedicamento().setNombreGenerico("Carvedilol");
+        when(recetas.findByEstadoInAndFolioNotLikeOrderByFechaDesc(any(), any())).thenReturn(List.of(receta));
+        when(faltantes.findByClaveRecetaRecetaIdOrderByFechaAsc(1L)).thenReturn(List.of(faltante(ServicioEntregas.POR_PERIODOS)));
+        assertThat(servicio.clavesPendientes()).isEmpty();
+
+        when(faltantes.findByClaveRecetaRecetaIdOrderByFechaAsc(1L)).thenReturn(List.of(faltante("El paciente no lo quiso")));
+        assertThat(servicio.clavesPendientes()).hasSize(1);
+    }
+
+    @Test
+    void reconoceLasFormasDeEscribirPorPeriodos() {
+        assertThat(ServicioEntregas.esPorPeriodos(ServicioEntregas.POR_PERIODOS)).isTrue();
+        assertThat(ServicioEntregas.esPorPeriodos("  POR PERÍODOS cada 2 meses")).isTrue();
+        assertThat(ServicioEntregas.esPorPeriodos("Sin existencia suficiente")).isFalse();
+        assertThat(ServicioEntregas.esPorPeriodos(null)).isFalse();
+    }
+
+    private RecetaFaltante faltante(String motivo) {
+        RecetaFaltante f = new RecetaFaltante();
+        f.setClaveReceta(clave);
+        f.setTipo(RecetaFaltante.PARCIAL);
+        f.setPiezas(5);
+        f.setMotivo(motivo);
+        return f;
+    }
+
     private RecetaFaltante guardado() {
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<RecetaFaltante>> captor = ArgumentCaptor.forClass(List.class);

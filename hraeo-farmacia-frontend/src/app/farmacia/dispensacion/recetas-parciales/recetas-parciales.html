@@ -50,7 +50,11 @@
                       <td>{{ receta.paciente }}<small class="sub">Exp. {{ receta.expediente }}</small></td>
                       <td>{{ fecha(receta.fecha) }}</td>
                       <td class="number">{{ receta.claves.length }}</td>
-                      <td><span class="estado" [class]="'estado ' + receta.estado">{{ estadoTexto[receta.estado] }}</span>
+                      <td>@if (receta.estado === 'PARCIAL' && recetaPorPeriodos(receta)) {
+                          <span class="estado POR_PERIODOS">Por periodos</span>
+                        } @else {
+                          <span class="estado" [class]="'estado ' + receta.estado">{{ estadoTexto[receta.estado] }}</span>
+                        }
                         @if (receta.vencida) { <span class="estado NO_DISPENSADA">Vencida</span> }</td>
                     </tr>
                   } @empty {
@@ -120,7 +124,11 @@
                     <ul class="historial">
                       @for (f of faltantes; track f.fecha + f.clave) {
                         <li>
-                          <strong>{{ fecha(f.fecha) }}</strong> · {{ f.clave }} · {{ f.tipo === 'NO_DISPENSADA' ? 'No dispensada' : 'Entrega parcial' }} · faltaron {{ f.piezas }} pz
+                          @if (f.tipo === 'PARCIAL' && esPorPeriodos(f.motivo)) {
+                            <strong>{{ fecha(f.fecha) }}</strong> · {{ f.clave }} · Por periodos · quedaron {{ f.piezas }} pz para los siguientes periodos
+                          } @else {
+                            <strong>{{ fecha(f.fecha) }}</strong> · {{ f.clave }} · {{ f.tipo === 'NO_DISPENSADA' ? 'No dispensada' : 'Entrega parcial' }} · faltaron {{ f.piezas }} pz
+                          }
                           <small>{{ f.motivo }} · {{ f.usuario }}</small>
                         </li>
                       }
@@ -131,8 +139,11 @@
                 }
 
                 @if (receta.vencida) {
-                  <p class="hint">Venció: lo que faltó solo se entrega durante 30 días desde la primera entrega. El paciente necesita una receta nueva.</p>
+                  <p class="hint">Venció: lo que faltó solo se entrega durante {{ recetaPorPeriodos(receta) ? '6 meses (por periodos)' : '30 días' }} desde la primera entrega. El paciente necesita una receta nueva.</p>
                 } @else {
+                  @if (recetaPorPeriodos(receta)) {
+                    <p class="hint">📅 Se surte por periodos (indicación médica): lo que falta se entrega durante 6 meses desde la primera entrega.</p>
+                  }
                   <a class="btn block" routerLink="/farmacia/dispensacion/nueva" [queryParams]="{ receta: receta.folio }">Completar entrega</a>
                 }
               } @else {

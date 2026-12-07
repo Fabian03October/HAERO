@@ -59,6 +59,12 @@ public class ServicioEntregas {
 
     static final String SIN_EXISTENCIA = "Sin existencia";
     static final String SIN_EXISTENCIA_SUFICIENTE = "Sin existencia suficiente";
+    /**
+     * Entrega parcial que no es faltante: el médico indicó surtir por bloques (por ejemplo, 2 cajas cada 2 meses de un
+     * total de 4). No pide existencia, no cuenta en "Claves pendientes" y la receta vale 6 meses en vez de 30 días.
+     */
+    static final String POR_PERIODOS = "Por periodos (indicación médica)";
+    static final int VIGENCIA_POR_PERIODOS_DIAS = 183;
     private static final int LARGO_MOTIVO = 300;
     private static final int LARGO_CURP = 18;
 
@@ -124,7 +130,8 @@ public class ServicioEntregas {
         } else if (vencida(receta)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "La receta " + receta.getFolio() + " venció: se surtió por primera vez el "
                     + receta.getFecha().toLocalDate().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
-                    + " y lo que faltó solo se entrega durante " + vigenciaDias + " días. El paciente necesita una receta nueva.");
+                    + " y lo que faltó solo se entrega durante " + (porPeriodos(receta) ? "6 meses (se surte por periodos)" : vigenciaDias + " días")
+                    + ". El paciente necesita una receta nueva.");
         }
 
         Map<String, ClaveReceta> porClave = new LinkedHashMap<>();
@@ -491,8 +498,10 @@ public class ServicioEntregas {
         Map<String, int[]> totales = new LinkedHashMap<>();
         Map<String, String> nombres = new HashMap<>();
         for (Receta receta : recetaRepository.findByEstadoInAndFolioNotLikeOrderByFechaDesc(List.of(Receta.PARCIAL, Receta.NO_DISPENSADA), ServicioCarrito.PREFIJO_FOLIO + "%")) {
+            Map<String, String> motivos = ultimoMotivoPorClave(receta);
             for (ClaveReceta clave : receta.getClaves()) {
-                if (clave.pendiente() > 0) {
+                // Lo que queda para el siguiente periodo no es faltante: así lo indicó el médico.
+                if (clave.pendiente() > 0 && !esPorPeriodos(motivos.get(clave.getMedicamento().getClave()))) {
                     int[] total = totales.computeIfAbsent(clave.getMedicamento().getClave(), k -> new int[2]);
                     total[0] += clave.pendiente();
                     total[1]++;
@@ -512,7 +521,42 @@ public class ServicioEntregas {
      * Quimioterapia, Quirófano) no vencen: son del día.
      */
     boolean vencida(Receta receta) {
-        return !interna(receta) && receta.getFecha() != null && inicioDelSurtido(receta).isBefore(LocalDateTime.now().minusDays(vigenciaDias));
+        if (interna(receta) || receta.getFecha() == null) {
+            return false;
+        }
+        int dias = porPeriodos(receta) ? Math.max(vigenciaDias, VIGENCIA_POR_PERIODOS_DIAS) : vigenciaDias;
+        return inicioDelSurtido(receta).isBefore(LocalDateTime.now().minusDays(dias));
+    }
+
+    /** El motivo empieza con "Por periodo(s)": se surte por bloques como lo indicó el médico, no es faltante. */
+    static boolean esPorPeriodos(String motivo) {
+        if (motivo == null) {
+            return false;
+        }
+        String normal = java.text.Normalizer.normalize(motivo, java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").trim();
+        return normal.startsWith("por periodo");
+    }
+
+    /** Lo pendiente de la receta se dejó para el siguiente periodo (el último motivo de alguna clave pendiente). */
+    boolean porPeriodos(Receta receta) {
+        if (receta.getId() == null) {
+            return false;
+        }
+        Map<String, String> motivos = ultimoMotivoPorClave(receta);
+        return receta.getClaves().stream().anyMatch(c -> c.pendiente() > 0 && !c.isNoDispensada()
+                && esPorPeriodos(motivos.get(c.getMedicamento().getClave())));
+    }
+
+    /** El motivo más reciente del historial de faltantes de cada clave de la receta. */
+    private Map<String, String> ultimoMotivoPorClave(Receta receta) {
+        Map<String, String> motivos = new HashMap<>();
+        if (receta.getId() != null) {
+            for (RecetaFaltante f : faltantes.findByClaveRecetaRecetaIdOrderByFechaAsc(receta.getId())) {
+                motivos.put(f.getClaveReceta().getMedicamento().getClave(), f.getMotivo());
+            }
+        }
+        return motivos;
     }
 
     /** Desde cuándo corre la vigencia: la primera entrega o, si se resurtió, el último resurtido. */
