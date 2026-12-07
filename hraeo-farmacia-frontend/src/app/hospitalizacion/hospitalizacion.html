@@ -67,535 +67,387 @@
         </section>
 
         @if (areaActual(); as a) {
-          <div class="hosp" [class.con-detalle]="!!camaElegida()" [class.sin-lateral]="vista() === 'CARRITO'">
-            <section class="card">
-              <div class="barra">
-                <div>
-                  <h2>{{ a.nombre }}</h2>
-                  <small class="sub">{{ a.camas }} camas · {{ a.ocupadas }} ocupadas · {{ a.libres }} libres · {{ a.pacientes }} pacientes</small>
+          @if (vista() === 'MAPA') {
+            <!-- (a) Mapa de camas: color + texto por cama; al elegir una se abre su panel. -->
+            <div class="hosp" [class.sin-lateral]="!camaElegida()">
+              <section class="card">
+                <div class="barra">
+                  <div>
+                    <h2>{{ a.nombre }}</h2>
+                    <small class="sub">{{ a.camas }} camas · {{ a.ocupadas }} ocupadas · {{ a.libres }} libres · {{ a.pacientes }} pacientes</small>
+                  </div>
+                  <span class="acciones">
+                    <button class="btn secondary" type="button" (click)="irAlCarrito(null, 'INDICACIONES')">📋 Indicaciones</button>
+                    <button class="btn" type="button" title="Carrito del área con todos los pacientes" (click)="irAlCarrito(null, 'CARRITO')">🛒 Surtir</button>
+                  </span>
                 </div>
-                <div class="filtros" role="tablist" aria-label="Vista">
-                  <button type="button" role="tab" [class.activo]="vista() === 'CAMAS'" (click)="cambiarVista('CAMAS')">▦ Camas</button>
-                  <button type="button" role="tab" [class.activo]="vista() === 'LISTA'" (click)="cambiarVista('LISTA')">☰ Lista</button>
-                  <button type="button" role="tab" [class.activo]="vista() === 'CARRITO'" (click)="cambiarVista('CARRITO')">🛒 Despachar carrito</button>
-                  <button type="button" role="tab" [class.activo]="vista() === 'SURTIDOS'" (click)="cambiarVista('SURTIDOS')">🧾 Surtidos del día</button>
+                <div class="barra">
+                  <input class="buscar" [ngModel]="busqueda()" (ngModelChange)="busqueda.set($event)" placeholder="Buscar cama, paciente o expediente" />
+                  <button class="link" type="button" title="Detalle por paciente y bajas por volumen de un día, para reimprimir" (click)="cambiarVista('SURTIDOS')">🧾 Surtidos del día</button>
                 </div>
-              </div>
-
-              @if (vista() === 'CAMAS' || vista() === 'LISTA') {
-              <div class="barra">
-                <div class="filtros" role="tablist" aria-label="Filtrar camas">
-                  @for (f of filtros(); track f.valor) {
-                    <button type="button" role="tab" [class.activo]="filtro() === f.valor" (click)="filtro.set(f.valor)">{{ f.etiqueta }} <span>{{ f.total }}</span></button>
+                <div class="leyenda" aria-hidden="true">
+                  <span><i class="muestra pendiente"></i> ◐ Pendiente</span>
+                  <span><i class="muestra surtido"></i> ✔ Surtido</span>
+                  <span><i class="muestra nuevo"></i> ● Aviso nuevo</span>
+                  <span><i class="muestra cancelado"></i> ✕ Cancelado por sacar</span>
+                  <span><i class="muestra vacia"></i> Vacía</span>
+                </div>
+                <div class="camas">
+                  @for (cama of camasFiltradas(); track cama.espacio) {
+                    @let est = estadoCama(cama);
+                    <button type="button" [class]="'cama ' + est.clase" [class.elegida]="camaElegida() === cama.espacio" (click)="elegirCama(cama.espacio)">
+                      <span class="cama-cabecera">
+                        <strong>{{ cama.espacio }}</strong>
+                        @if (cama.novedades) {
+                          <span class="aviso" [attr.aria-label]="cama.novedades + ' novedades'">{{ cama.novedades }}</span>
+                        }
+                      </span>
+                      <span class="cama-icono" aria-hidden="true">🛏</span>
+                      @if (est.texto) { <span class="cama-estado">{{ est.texto }}</span> }
+                      @if (primerPaciente(cama); as p) {
+                        <span class="cama-paciente">{{ p.nombre ?? 'Paciente' }}</span>
+                        <small>Exp. {{ p.expediente ?? '—' }} · {{ dias(p.diasInternado) }}</small>
+                        @if (cama.pacientes.length > 1) {
+                          <small class="mas">+{{ cama.pacientes.length - 1 }} más</small>
+                        }
+                      }
+                    </button>
+                  } @empty {
+                    <p class="empty-box">{{ camas().length ? 'Ninguna cama coincide con la búsqueda.' : 'Cargando camas…' }}</p>
                   }
                 </div>
-                <input class="buscar" [ngModel]="busqueda()" (ngModelChange)="busqueda.set($event)" placeholder="Buscar cama, paciente o expediente" />
-              </div>
+              </section>
 
-              <div class="leyenda" aria-hidden="true">
-                <span><i class="muestra libre"></i> Libre</span>
-                <span><i class="muestra ocupada"></i> Ocupada</span>
-                <span><i class="muestra novedad"></i> Con novedades</span>
-              </div>
-              }
-
-              @if (vista() === 'CARRITO') {
-                <!-- Despachar carrito: 1 imprimir indicaciones, 2 surtir, 3 finalizar (baja por volumen) -->
-                <ol class="pasos" aria-label="Pasos del despacho">
-                  <li><button type="button" [class.activo]="paso() === 1" (click)="irAPaso(1)">1 · Indicaciones</button></li>
-                  <li><button type="button" [class.activo]="paso() === 2" (click)="irAPaso(2)">2 · Surtir</button></li>
-                  <li>
-                    <button type="button" [class.activo]="paso() === 3" (click)="irAPaso(3)">3 · Finalizar
-                      @if (porDecidir()) { <span class="aviso en-linea-aviso">{{ porDecidir() }}</span> }
-                    </button>
-                  </li>
-                </ol>
-
-                @if (carrito(); as c) {
-                  <div class="avance">
-                    <div class="avance-fila">
-                      <span><strong>{{ c.surtidas }} de {{ c.lineas }}</strong> medicamentos en el carrito · {{ pacientesDelDia().length }} pacientes con indicaciones hoy</span>
+              @if (camaElegida()) {
+                <aside class="card lateral-hosp">
+                  <div class="card-heading">
+                    <div>
+                      <p class="eyebrow">Actualizaciones</p>
+                      <h2>Cama {{ camaElegida() }}</h2>
                     </div>
-                    <span class="barra-ocupacion avance-barra"><span [style.width.%]="avanceCarrito()"></span></span>
-                    <small class="sub">Lo indicado desde las 12 de la noche y lo pendiente de ayer. Lo que no se entregue o llegue después de la {{ c.horaCorte }} sale mañana como pendiente.</small>
+                    <button class="cerrar-x" type="button" aria-label="Cerrar panel" (click)="cerrarDetalle()">⊗</button>
                   </div>
-                }
 
-                @if (mensajeCarrito()) {
-                  <div class="banner" [class.error]="tipoMensajeCarrito() === 'error'" [class.warn]="tipoMensajeCarrito() === 'warn'" [class.info]="tipoMensajeCarrito() === 'info'">{{ mensajeCarrito() }}</div>
-                }
-
-                @if (historial(); as h) {
-                  <section class="historial-cama">
-                    <div class="historial-titulo">
-                      <strong>Historial · cama {{ h.espacio }}</strong>
-                      <span>{{ h.paciente ?? 'Paciente' }} · Exp. {{ h.expediente ?? '—' }}</span>
-                      @if (puedeSurtir) {
-                        <button class="btn" type="button" [disabled]="!clavesElegidas().size" (click)="surtirSeleccionados()">Surtir seleccionados ({{ clavesElegidas().size }}) →</button>
-                      }
-                      <button class="link" type="button" (click)="historial.set(null)">Cerrar</button>
-                    </div>
-
-                    <!-- 1) Lo que quedó sin surtir: cada medicamento una sola vez -->
-                    <div class="historial-dia">
-                      <div class="historial-dia-cabecera">
-                        <strong>Sin surtir en días anteriores</strong>
-                      </div>
-                      <ul>
-                        @for (p of pendientesHistorial(); track p.linea.clave) {
-                          <li class="fila-historial">
-                            @if (puedeSurtir) {
-                              <input type="checkbox" [attr.aria-label]="'Surtir ' + p.linea.medicamento" [checked]="seleccionHistorial().has('previos|' + p.linea.clave)" (change)="alternarSeleccionHistorial('previos|' + p.linea.clave)" />
-                            }
-                            <span class="linea-nombre">{{ p.linea.medicamento }}
-                              <small class="sub">{{ p.linea.clave }}{{ p.linea.posologia ? ' · ' + p.linea.posologia : '' }}</small>
-                            </span>
-                            <span class="estado-linea pendiente">Sin surtir desde {{ diaLargo(p.desde) }}</span>
-                          </li>
-                        } @empty {
-                          <li class="fila-historial"><span class="sub">Nada pendiente: todo lo de días anteriores se surtió (o no está en el catálogo).</span></li>
-                        }
-                      </ul>
-                    </div>
-                    <p class="nota">Marca lo que vas a surtir (aquí arriba o en cualquier día de abajo) y da "Surtir seleccionados": pasas al paso 2 y te pide las piezas de cada uno, uno tras otro. Entra al carrito y a la hoja de baja de hoy.</p>
-
-                    <!-- 2) Día por día: solo para consultar y volver a imprimir la indicación -->
-                    @for (d of h.dias; track d.dia) {
-                      <div class="historial-dia">
-                        <div class="historial-dia-cabecera">
-                          <strong>{{ d.dia === carrito()?.dia ? 'Hoy' : diaLargo(d.dia) }}</strong>
-                          <button class="link" type="button" (click)="imprimirIndicaciones([h.idIngreso], d.dia)">🖨 Indicaciones de ese día</button>
-                        </div>
-                        <ul>
-                          @for (l of d.lineas; track (l.clave ?? '') + l.medicamento) {
-                            <li class="fila-historial" [class.sin-clave]="!l.enCatalogo">
-                              @if (puedeSurtir && surtibleDesdeHistorial(d, l)) {
-                                <input type="checkbox" [attr.aria-label]="'Surtir ' + l.medicamento" [checked]="seleccionHistorial().has(d.dia + '|' + l.clave)" (change)="alternarSeleccionHistorial(d.dia + '|' + l.clave)" />
-                              }
-                              <span class="linea-nombre">{{ l.medicamento }}
-                                <small class="sub">{{ l.clave ?? 'Sin clave del catálogo' }}{{ l.posologia ? ' · ' + l.posologia : '' }}{{ l.entregadas ? ' · ' + l.entregadas + ' pzs' : '' }}{{ l.lotes ? ' · lote ' + l.lotes : '' }}</small>
-                              </span>
-                              <span class="estado-linea" [class.surtido]="l.estado === 'SURTIDO' || (!!l.clave && d.surtidasDespues.includes(l.clave))" [class.pendiente]="l.estado === 'PENDIENTE' && l.enCatalogo && !(l.clave && d.surtidasDespues.includes(l.clave))">{{ estadoHistorial(d, l) }}</span>
-                            </li>
-                          }
-                        </ul>
-                      </div>
-                    } @empty {
-                      <p class="vacio">Sin indicaciones de medicamento en los últimos 7 días.</p>
-                    }
-
-                    <!-- 3) Todo lo que se le ha indicado desde que ingresó, separado por fecha de indicación -->
-                    <div class="historial-dia-cabecera">
-                      <h3 class="subtitulo-historial">Todas sus indicaciones desde que ingresó</h3>
-                      @if (indicacionesPorDia().length) {
-                        <span class="en-linea">
-                          @if (puedeSurtir && !varios()) {
-                            <button class="link" type="button" (click)="abrirVarios()" title="Marca varios medicamentos y se meten juntos al carrito (de hoy o de otro día)">Meter varios al carrito</button>
-                          }
-                          <button class="link" type="button" (click)="imprimirIndicaciones([h.idIngreso], undefined, false, true)">🖨 Imprimir desde que ingresó</button>
-                        </span>
-                      }
-                    </div>
-                    @if (varios(); as v) {
-                      <div class="confirmar">
-                        <p class="eyebrow">Meter varios al carrito · cama {{ h.espacio }}</p>
-                        <small class="sub">Marca abajo los medicamentos y escribe sus piezas: se meten juntos al carrito de ese día. Si es un día anterior, sus hojas se imprimen al terminar con el botón del carrito. Solo se pueden marcar los que estaban indicados ese día.</small>
-                        <span class="en-linea">
-                          <label>Día del carrito
-                            <input type="date" [min]="eneroCarrito" [max]="hoyCarrito" [ngModel]="v.dia" (ngModelChange)="varios.set({ dia: $event, piezas: v.piezas })" />
-                          </label>
-                          <button class="btn" type="button" [disabled]="!puedeGuardarVarios()" (click)="guardarVarios()">
-                            {{ guardandoDiaAnterior() ? 'Metiendo…' : 'Meter al carrito (' + marcadosVarios().length + ')' }}</button>
-                          <button class="btn secondary" type="button" (click)="varios.set(null)">Cancelar</button>
+                  @if (cargandoDetalle()) {
+                    <p class="empty-box">Cargando…</p>
+                  } @else if (detalle(); as d) {
+                    @for (item of d.pacientes; track item.paciente.idIngreso) {
+                      <div class="paciente-hosp">
+                        <strong>👤 {{ item.paciente.nombre ?? 'Paciente' }}</strong>
+                        <small>Exp. {{ item.paciente.expediente ?? '—' }} · {{ item.paciente.servicio ?? '' }} · {{ dias(item.paciente.diasInternado) }}</small>
+                        <span class="acciones-cama">
+                          <button class="btn chico" type="button" (click)="irAlCarrito(item.paciente.idIngreso, 'CARRITO')">🛒 Surtir</button>
+                          <button class="btn secondary chico" type="button" (click)="irAlCarrito(item.paciente.idIngreso, 'INDICACIONES')">📋 Indicaciones</button>
                         </span>
                       </div>
-                    }
-                    @for (g of indicacionesPorDia(); track g.dia) {
-                      <div class="historial-dia">
-                        <div class="historial-dia-cabecera">
-                          <strong>{{ g.dia ? 'Indicado el ' + diaLargo(g.dia) : 'Sin fecha' }}</strong>
-                        </div>
-                        <ul>
-                          @for (i of g.lista; track $index) {
-                            <li class="fila-historial">
-                              @if (varios(); as v) {
-                                <input type="checkbox" [disabled]="!enRango(i, v.dia)" [checked]="v.piezas.has(i) && enRango(i, v.dia)"
-                                       [title]="enRango(i, v.dia) ? 'Se dio ese día' : 'Ese día no estaba indicada'"
-                                       [attr.aria-label]="'Marcar ' + i.medicamento" (change)="marcarVarios(i, $any($event.target).checked)" />
-                              }
-                              <span class="linea-nombre">{{ i.medicamento }}
-                                <small class="sub">{{ i.clave ?? 'Sin clave' }}{{ i.posologia ? ' · ' + i.posologia : '' }}{{ i.indicado ? ' · ' + hora(i.indicado) : '' }}{{ i.folio ? ' · folio ' + i.folio : '' }}{{ i.piezasSurtidas ? ' · surtidas en SICOMED: ' + i.piezasSurtidas + ' pzs' : '' }}</small>
-                              </span>
-                              @if (varios()?.piezas?.has(i) && enRango(i, varios()!.dia)) {
-                                <label class="sub">Piezas
-                                  <input type="number" min="1" class="pz-varios" [ngModel]="varios()!.piezas.get(i)" (ngModelChange)="piezasVarios(i, $event)" />
-                                </label>
-                              }
-                              <span class="estado-linea" [class.surtido]="i.activo">{{ i.activo ? 'Activa' : 'Suspendida' }}</span>
-                              @if (!varios() && i.clave && rangoDiaAnterior(i).min <= rangoDiaAnterior(i).max) {
-                                <button class="link" type="button" (click)="abrirDiaAnterior(i)" title="Se dio un día anterior y no se capturó">Registrar surtido de otro día</button>
-                              }
+
+                      <details class="seccion-panel" open>
+                        <summary>Indicaciones de hoy ({{ indicacionesDeHoy(d.actualizaciones).length }})</summary>
+                        <ol class="linea">
+                          @for (e of indicacionesDeHoy(d.actualizaciones); track e.id) {
+                            <li [class]="'evento ' + e.tipo">
+                              <span class="evento-tipo">{{ tipoTexto[e.tipo] }}</span>
+                              <span>{{ e.detalle }}</span>
+                              <small>{{ hora(e.fecha) }}{{ e.medico ? ' · ' + e.medico : '' }}</small>
                             </li>
-                            @if (diaAnterior()?.indicacion === i) {
-                              <li class="fila-historial">
-                                <label>Día en que se dio
-                                  <input type="date" [min]="rangoDiaAnterior(i).min" [max]="rangoDiaAnterior(i).max" [ngModel]="diaAnterior()!.dia"
-                                         (ngModelChange)="diaAnterior.set({ indicacion: i, dia: $event, piezas: diaAnterior()!.piezas })" />
-                                </label>
-                                <label>Piezas
-                                  <input type="number" min="1" [ngModel]="diaAnterior()!.piezas"
-                                         (ngModelChange)="diaAnterior.set({ indicacion: i, dia: diaAnterior()!.dia, piezas: $event })" />
-                                </label>
-                                <span class="acciones">
-                                  <button class="btn" type="button" [disabled]="guardandoDiaAnterior() || !diaAnterior()!.piezas" (click)="guardarDiaAnterior()">
-                                    {{ guardandoDiaAnterior() ? 'Metiendo…' : 'Meter al carrito de ese día' }}</button>
-                                  <button class="btn secondary" type="button" (click)="diaAnterior.set(null)">Cancelar</button>
-                                </span>
+                          } @empty {
+                            <li class="sub">Sin indicaciones nuevas, cambios de dosis ni cancelaciones hoy.</li>
+                          }
+                        </ol>
+                      </details>
+
+                      <details class="seccion-panel">
+                        <summary>Medicamentos activos ({{ item.paciente.medicamentosActivos }})</summary>
+                        <ul class="meds">
+                          @for (m of item.medicamentos; track m.id) {
+                            @if (m.activo) {
+                              <li>
+                                <span>{{ m.descripcion }}</span>
+                                <small>{{ m.clave ?? 'Sin clave' }} · indicado {{ hora(m.indicadoEn) }}</small>
                               </li>
                             }
                           }
                         </ul>
-                      </div>
+                      </details>
                     } @empty {
-                      <p class="vacio">Intelisis no tiene indicaciones de medicamento de esta estancia.</p>
+                      <p class="empty-box">La cama está libre.</p>
                     }
-                  </section>
-                }
 
-                @if (paso() === 1) {
-                  @if (carrito()?.cerradoEn) {
-                    <div class="despues">
-                      <strong>🚨 Carrito de urgencia</strong>
-                      <small class="sub">El carrito del día se terminó a las {{ hora(carrito()!.cerradoEn) }} ({{ carrito()!.cerradoPor }}). Si llegó algo urgente: busca al paciente, imprime su hoja y surte. Al finalizar se suma a la baja por volumen del día (mismo folio).</small>
-                    </div>
+                    <details class="seccion-panel" [open]="!d.pacientes.length">
+                      <summary>Historial ({{ d.actualizaciones.length }})</summary>
+                      <small class="sub">{{ d.pacientes.length ? 'Todo lo de esta estancia: ingreso, indicaciones nuevas, cambios de dosis, cancelados y egreso.' : 'Movimientos de los últimos 7 días.' }}</small>
+                      <ol class="linea">
+                        @for (e of d.actualizaciones; track e.id) {
+                          <li [class]="'evento ' + e.tipo">
+                            <span class="evento-tipo">{{ tipoTexto[e.tipo] }}</span>
+                            <span>{{ e.detalle }}</span>
+                            <small>{{ hora(e.fecha) }}{{ e.medico ? (esMovimientoCama(e.tipo) ? ' · registró ' : ' · ') + e.medico : '' }}</small>
+                          </li>
+                        } @empty {
+                          <li class="sub">Sin movimientos.</li>
+                        }
+                      </ol>
+                    </details>
+                    <p class="nota">Datos de Intelisis {{ hace(d.sincronizadoEn) }}. Esta consulta queda registrada con tu usuario.</p>
                   }
-                  <div class="barra">
-                    <input class="buscar" [ngModel]="busquedaCarrito()" (ngModelChange)="busquedaCarrito.set($event)" placeholder="Buscar por cama, expediente o paciente" />
-                    <span class="acciones">
-                      <button class="btn" type="button" [disabled]="!pacientesDelDia().length" (click)="imprimirTodas()">🖨 Imprimir {{ busquedaCarrito().trim() ? pacientesDelDia().length : 'todas' }}</button>
-                      <button class="btn secondary" type="button" [disabled]="!elegidosImprimir().size" (click)="imprimirElegidos()">🖨 Imprimir elegidos ({{ elegidosImprimir().size }})</button>
+                </aside>
+              }
+            </div>
+          } @else if (vista() === 'INDICACIONES') {
+            <!-- (b) Indicaciones médicas del área: elegir a quién (o qué) imprimir. -->
+            <section class="card">
+              <div class="barra">
+                <button class="link" type="button" (click)="cambiarVista('MAPA')">← Mapa</button>
+                <h2>Indicaciones médicas del área: {{ a.nombre }}</h2>
+                <button class="btn" type="button" (click)="cambiarVista('CARRITO')">Ir a surtir →</button>
+              </div>
+              @if (mensajeCarrito()) {
+                <div class="banner flotante" [class.error]="tipoMensajeCarrito() === 'error'" [class.warn]="tipoMensajeCarrito() === 'warn'" [class.info]="tipoMensajeCarrito() === 'info'">
+                  {{ mensajeCarrito() }} <button class="link" type="button" aria-label="Cerrar aviso" (click)="mensajeCarrito.set('')">✕</button>
+                </div>
+              }
+              <div class="barra">
+                <label class="check"><input type="checkbox" [checked]="todosElegidos()" (change)="alternarTodos($any($event.target).checked)" /> Todos</label>
+                <input class="buscar" [ngModel]="busquedaCarrito()" (ngModelChange)="busquedaCarrito.set($event)" placeholder="Buscar por cama, expediente o paciente" />
+                <button class="btn" type="button" [disabled]="!pacientesDelDia().length" (click)="imprimirElegidos()">
+                  🖨 {{ totalElegidos() ? 'Imprimir seleccionados (' + totalElegidos() + ')' : 'Imprimir todo' }}</button>
+              </div>
+              <ul class="lista-pacientes">
+                @for (cama of pacientesDelDia(); track cama.idIngreso) {
+                  @let marcadas = seleccionImprimir().get(cama.idIngreso)?.size ?? 0;
+                  <li class="fila-paciente" [class.arriba]="pacienteArriba() === cama.idIngreso">
+                    <input type="checkbox" [attr.aria-label]="'Imprimir cama ' + cama.espacio" [checked]="elegidosImprimir().has(cama.idIngreso)" (change)="alternarElegido(cama.idIngreso)" />
+                    <span class="paciente-nombre">
+                      <strong>Cama {{ cama.espacio }} · {{ cama.paciente ?? 'Paciente' }} 👤</strong>
+                      <small class="sub">Exp. {{ cama.expediente ?? '—' }} · {{ cama.lineas.length }} {{ cama.lineas.length === 1 ? 'medicamento' : 'medicamentos' }}{{ marcadas ? ' · ' + marcadas + ' marcadas para imprimir' : '' }}</small>
                     </span>
-                  </div>
-                  @if (elegidosImprimir().size) {
-                    <p class="nota-elegidos">{{ elegidosImprimir().size }} {{ elegidosImprimir().size === 1 ? 'paciente elegido' : 'pacientes elegidos' }}: en «2 · Surtir» aparecen solo ellos (ahí puedes ver a todos si lo necesitas).</p>
-                  }
-                  <div class="carrito">
-                    @for (cama of pacientesDelDia(); track cama.idIngreso) {
-                      <div class="carrito-cama">
-                        <div class="carrito-cama-cabecera">
-                          <input type="checkbox" [attr.aria-label]="'Elegir cama ' + cama.espacio" [checked]="elegidosImprimir().has(cama.idIngreso)" (change)="alternarElegido(cama.idIngreso)" />
-                          <strong>{{ cama.espacio }}</strong>
-                          <span>{{ cama.paciente ?? 'Paciente' }}</span>
-                          <small>Exp. {{ cama.expediente ?? '—' }} · {{ cama.lineas.length }} {{ cama.lineas.length === 1 ? 'medicamento' : 'medicamentos' }}</small>
-                          <button class="link imprimir-cama" type="button" (click)="imprimirIndicaciones([cama.idIngreso])">🖨 Su hoja</button>
-                          <button class="link imprimir-cama" type="button" (click)="imprimirIndicaciones([cama.idIngreso], undefined, true)">Elegir qué imprimir</button>
-                          <button class="link" type="button" [disabled]="cargandoHistorial() === cama.idIngreso" (click)="verHistorial(cama)">{{ historial()?.idIngreso === cama.idIngreso ? 'Cerrar historial' : 'Historial' }}</button>
-                        </div>
-                      </div>
-                    } @empty {
-                      <p class="empty-box">{{ !carrito() ? 'Cargando…' : busquedaCarrito().trim() ? 'Ningún paciente con indicaciones hoy coincide.' : 'Ningún paciente del área tiene indicaciones de medicamento hoy.' }}</p>
-                    }
-                  </div>
-                  <p class="nota">Solo salen los pacientes con indicaciones de medicamento del día (incluye lo pendiente de ayer). Con las hojas impresas se toma el medicamento.</p>
-                  <div class="acciones-paso">
-                    <button class="btn" type="button" (click)="irAPaso(2)">Siguiente: surtir →</button>
-                  </div>
+                    <button class="icono" type="button" title="Historial de indicaciones" [attr.aria-label]="'Historial de cama ' + cama.espacio" (click)="abrirModal(cama.idIngreso, 'HISTORIAL')">
+                      🕘 @if (pendientesPrevios(cama.idIngreso)) { <span class="aviso">{{ pendientesPrevios(cama.idIngreso) }}</span> }
+                    </button>
+                    <button class="icono" type="button" title="Indicaciones del día" [attr.aria-label]="'Indicaciones del día de cama ' + cama.espacio" (click)="abrirModal(cama.idIngreso, 'DIA')">⋯</button>
+                  </li>
+                } @empty {
+                  <li class="empty-box">{{ !carrito() ? 'Cargando…' : busquedaCarrito().trim() ? 'Ningún paciente con indicaciones hoy coincide.' : 'Ningún paciente del área tiene indicaciones de medicamento hoy.' }}</li>
                 }
-
-                @if (paso() !== 1 && carrito(); as c) {
-                  @if (despuesDelCarrito().suspendidos.length) {
-                    <div class="despues cancelados">
-                      <strong>⚠ Se cancelaron después de meterlos al carrito</strong>
-                      @for (d of despuesDelCarrito().suspendidos; track d.cama.idIngreso + (d.linea.clave ?? '')) {
-                        <div class="despues-fila">
-                          <span class="pill-cancelado">Cancelado {{ d.linea.canceladoEn ? hora(d.linea.canceladoEn) : '' }}</span>
-                          <span>Cama {{ d.cama.espacio }} · {{ d.linea.medicamento }} ({{ d.linea.entregadas }} pzs){{ d.linea.canceladoPor ? ' · ' + d.linea.canceladoPor : '' }}</span>
-                          @if (puedeSurtir) {
-                            <button class="link danger" type="button" (click)="sacarDelCarrito(d.cama, d.linea)">Devolver a Farmacia</button>
-                          }
-                        </div>
-                      }
-                    </div>
-                  }
-
-                  @if (despuesDelCarrito().egresados.length) {
-                    <div class="despues cancelados">
-                      <strong>⚠ Egresaron después de surtirles (alta, defunción, ingreso cancelado)</strong>
-                      @for (d of despuesDelCarrito().egresados; track d.cama.idIngreso + (d.linea.clave ?? '')) {
-                        <div class="despues-fila">
-                          <span class="pill-cancelado">Egresó</span>
-                          <span>Cama {{ d.cama.espacio }} · {{ d.cama.motivoEgreso ?? (d.cama.paciente + ' ya no está en cama') }} · {{ d.linea.medicamento }} ({{ d.linea.entregadas }} pzs)</span>
-                          @if (puedeSurtir) {
-                            <button class="link danger" type="button" (click)="sacarDelCarrito(d.cama, d.linea)">Devolver a Farmacia</button>
-                          }
-                        </div>
-                      }
-                      <small class="sub">Si ya se le aplicó, déjalo: al finalizar cuenta como aplicado y se queda en la baja.</small>
-                    </div>
-                  }
-
-                  @if (paso() === 2 && despuesDelCarrito().nuevos.length) {
-                    <div class="despues">
-                      <strong>Llegó después de la {{ c.horaCorte }} (surtir si urge; si no, mañana sale como pendiente)</strong>
-                      @for (d of despuesDelCarrito().nuevos; track d.cama.idIngreso + (d.linea.clave ?? '')) {
-                        <div class="despues-fila">
-                          <span class="pill-nuevo">{{ hora(d.linea.indicadoEn) }}</span>
-                          <span>Cama {{ d.cama.espacio }} · {{ d.linea.medicamento }}</span>
-                        </div>
-                      }
-                    </div>
-                  }
-                }
-
-                @if (paso() === 2) {
-                  @if (puedeSurtir) {
-                    <div class="barra" [class.despues]="fechaSurtido() < hoyCarrito">
-                      <label class="sub" title="Si todo este carrito se surtió otro día: se pone una vez y aplica a todo lo que surtas">Fecha del carrito
-                        <input type="date" [min]="eneroCarrito" [max]="hoyCarrito" [ngModel]="fechaSurtido()" (ngModelChange)="cambiarFechaCarrito($event)" />
-                      </label>
-                      @if (fechaSurtido() < hoyCarrito) {
-                        <strong>Todo lo que surtas se guarda con fecha del {{ diaLargo(fechaSurtido()) }} (con el folio que le toca por su fecha), no en el carrito de hoy.</strong>
-                        @if (sesionDiaAnterior(); as ses) {
-                          <button class="btn" type="button" (click)="imprimirSesionDiaAnterior()">🖨 Imprimir hojas ({{ ses.ingresos.length }} {{ ses.ingresos.length === 1 ? 'paciente' : 'pacientes' }}, {{ ses.surtidos }} surtidos)</button>
-                        }
-                        <button class="link" type="button" (click)="cambiarFechaCarrito(hoyCarrito)">Volver a hoy</button>
-                      }
-                    </div>
-                    <div class="scanner">
-                      <input #campoCodigo [(ngModel)]="codigoEscaneado" (keyup.enter)="escanear()" placeholder="Escanea la caja del medicamento y presiona Enter" autocomplete="off" />
-                      <button type="button" title="Leer código" (click)="escanear()">▣</button>
-                      <button type="button" title="Escanear con la cámara" aria-label="Escanear con la cámara" (click)="camaraAbierta.set(true)">📷</button>
-                    </div>
-                    @if (camaraAbierta()) {
-                      <app-escaner-camara (leido)="codigoDesdeCamara($event)" (cerrar)="camaraAbierta.set(false)" />
-                    }
-                  }
-
-                  @if (codigoDesconocido(); as desconocido) {
-                    <div class="codigo-nuevo">
-                      <div class="confirmar-cabecera">
-                        <div>
-                          <p class="eyebrow">Caja nueva · código {{ desconocido.codigo }}</p>
-                          <strong>¿Qué medicamento es?</strong>
-                          <small class="sub">Solo aparecen los que algún paciente del área tiene pendientes.</small>
-                        </div>
-                        <button class="link" type="button" (click)="codigoDesconocido.set(null)">Cancelar</button>
-                      </div>
-                      <input
-                        id="filtro-codigo-nuevo"
-                        class="filtro-codigo-nuevo"
-                        placeholder="Busca por clave o nombre"
-                        [ngModel]="filtroDesconocido()"
-                        (ngModelChange)="filtroDesconocido.set($event)"
-                      />
-                      <div class="opciones-codigo">
-                        @for (c of clavesPendientes(); track c.clave) {
-                          <button type="button" (click)="asignarCodigo(c.clave)">
-                            <strong>{{ c.medicamento }}</strong><small>{{ c.clave }}</small>
-                          </button>
-                        } @empty {
-                          <p class="sub">Ningún medicamento pendiente coincide.</p>
-                        }
-                      </div>
-                    </div>
-                  }
-
-                  @if (clavePara(); as cl) {
-                    <app-cambiar-clave area="HOSPITALIZACION" [referencia]="'' + cl.cama.idIngreso" [claveOriginal]="cl.linea.claveIndicada"
-                                       [medicamento]="cl.linea.medicamento" [soloPara]="'este paciente (cama ' + cl.cama.espacio + ')'"
-                                       (cambiada)="claveCambiada(cl.linea, $event)" (cancelar)="clavePara.set(null)" />
-                  }
-                  @if (aditivoPara(); as ad) {
-                    <div class="confirmar">
-                      <p class="eyebrow">Surtir aditivo · cama {{ ad.cama.espacio }}</p>
-                      <strong>Para {{ ad.linea.medicamento }}</strong>
-                      <small class="sub">Busca la clave que vas a surtir (basta con unos números, ej. 0524 cloruro de potasio). Se da de baja esa clave; la solución no. Puedes meter varios aditivos, uno tras otro.</small>
-                      @if (ad.agregados?.length) {
-                        <small class="sub">Ya van: <b>{{ ad.agregados!.join(' · ') }}</b>. ¿Otro aditivo para esta solución?</small>
-                      }
-                      <app-buscador-medicamento placeholder="Clave o nombre del aditivo" (elegido)="elegirAditivo($event)" />
-                      <button class="link" type="button" (click)="cerrarAditivo()">{{ ad.agregados?.length ? 'Listo' : 'Cancelar' }}</button>
-                    </div>
-                  }
-                  @if (porSurtir(); as e) {
-                    <div class="confirmar">
-                      <div class="confirmar-cabecera">
-                        <div>
-                          <p class="eyebrow">Meter al carrito{{ colaHistorial().length ? ' · del historial, faltan ' + colaHistorial().length : '' }}</p>
-                          <strong>{{ e.medicamento }}</strong> <app-marca-seguridad [clave]="e.clave" />
-                          <small class="sub">{{ e.clave }} · {{ e.lote ? 'lote ' + e.lote + ' (del código)' : 'lote que caduca primero' }}</small>
-                          @for (p of previasCarrito(); track p.folioEntrega) {
-                            <small class="pill-revisar" title="Revisa que no se duplique">⚠ Ya se le dio por {{ p.area }} el {{ hora(p.fecha) }} ({{ p.piezas }} pz, receta {{ p.receta }})</small>
-                          }
-                        </div>
-                        <button class="link" type="button" (click)="cancelarSurtido()">Cancelar</button>
-                      </div>
-                      @if (e.candidatos.length > 1) {
-                        <p class="sub">{{ e.candidatos.length }} pacientes lo tienen pendiente; elige a quién va:</p>
-                      }
-                      <div class="candidatos">
-                        @for (cand of e.candidatos; track cand.idIngreso) {
-                          <button type="button" class="candidato" [class.elegido]="candidato()?.idIngreso === cand.idIngreso" (click)="elegirCandidato(cand)">
-                            <strong>{{ cand.espacio }}</strong>
-                            <span>{{ cand.paciente ?? 'Paciente' }}</span>
-                            @if (cand.entregadas) { <small class="pill-revisar">Ya se le surtieron {{ cand.entregadas }} pzs en este carrito</small> }
-                            @if (cand.aditivoNombre) { <small class="pill-nuevo">Aditivo de {{ cand.aditivoNombre }}</small> }
-                            @if (cand.sugeridas) { <small>Referencia: {{ cand.sugeridas }} {{ cand.sugeridas === 1 ? "pieza" : "piezas" }} en el día</small> }
-                          </button>
-                        }
-                      </div>
-                      <div class="en-linea confirmar-piezas">
-                        <label for="piezas-carrito">¿Cuántas piezas?</label>
-                        <app-cantidad-piezas idCampo="piezas-carrito" [clave]="porSurtir()?.clave" [(piezas)]="piezas" (enter)="confirmarSurtido()"
-                                             [placeholder]="candidato()?.sugeridas ? '' : 'Anota'" />
-                        <small class="sub">{{ candidato()?.sugeridas ? 'Sugerido según la indicación; cámbialo si entregas otra cantidad.' : 'La indicación no permite calcularlo: anota lo que entregas.' }}</small>
-                        @if (fechaSurtido() < hoyCarrito && !candidato()?.aditivoDe) {
-                          <small class="pill-revisar">Se guarda con fecha del {{ diaLargo(fechaSurtido()) }} (fecha del carrito), no en el carrito de hoy</small>
-                        }
-                        <button class="btn" type="button" [disabled]="!candidato() || !piezas() || surtiendo()" (click)="confirmarSurtido()">{{ surtiendo() ? 'Guardando…' : (candidato() ? 'Meter al carrito · cama ' + candidato()!.espacio : 'Elige a qué paciente va') }}</button>
-                      </div>
-                    </div>
-                  }
-
-                  <div class="barra">
-                    <label class="check"><input type="checkbox" [checked]="soloPendientes()" (change)="soloPendientes.set($any($event.target).checked)" /> Solo pendientes</label>
-                    @if (elegidosImprimir().size) {
-                      <label class="check"><input type="checkbox" [checked]="soloElegidos()" (change)="verTodosAlSurtir.set(!$any($event.target).checked)" /> Solo los {{ elegidosImprimir().size }} elegidos en el paso 1</label>
-                    }
-                  </div>
-
-                  <div class="carrito">
-                    @for (cama of camasCarrito(); track cama.idIngreso) {
-                      <div class="carrito-cama">
-                        <div class="carrito-cama-cabecera">
-                          <strong>{{ cama.espacio }}</strong>
-                          <span>{{ cama.paciente ?? 'Paciente' }}</span>
-                          <small>Exp. {{ cama.expediente ?? '—' }}</small>
-                          <button class="link imprimir-cama" type="button" [disabled]="cargandoHistorial() === cama.idIngreso" (click)="verHistorial(cama)">
-                            {{ historial()?.idIngreso === cama.idIngreso ? 'Cerrar historial' : cargandoHistorial() === cama.idIngreso ? 'Cargando…' : 'Historial' }}
-                          </button>
-                          @if (puedeSurtir && tieneSurtido(cama)) {
-                            <button class="link" type="button" title="Todo lo de esta cama en el carrito se surtió otro día: sale de hoy y queda con esa fecha (una hoja)"
-                                    (click)="fechaLinea.set({ idIngreso: cama.idIngreso, clave: '*', dia: '' })">Cambiar fecha de la cama</button>
-                          }
-                        </div>
-                        @if (fechaLinea(); as f) {
-                          @if (f.idIngreso === cama.idIngreso && f.clave === '*') {
-                            <span class="en-linea">
-                              <label class="sub">Todo lo surtido de la cama {{ cama.espacio }} se dio el
-                                <input type="date" [min]="eneroCarrito" [max]="hoyCarrito" [ngModel]="f.dia" (ngModelChange)="fechaLinea.set({ idIngreso: f.idIngreso, clave: '*', dia: $event })" />
-                              </label>
-                              <button class="btn chico" type="button" [disabled]="!f.dia || f.dia >= hoyCarrito || surtiendo()" (click)="pasarADia(cama)">Guardar e imprimir hoja</button>
-                              <button class="link" type="button" (click)="fechaLinea.set(null)">Cancelar</button>
-                            </span>
-                          }
-                        }
-                        <ul>
-                          @for (l of cama.lineas; track (l.clave ?? '') + l.medicamento) {
-                            <li [class]="'linea-carrito ' + l.estado" [class.sin-clave]="!l.enCatalogo">
-                              <span class="estado-linea">{{ l.enCatalogo || l.estado !== 'PENDIENTE' ? estadoLineaTexto[l.estado] : 'No se surte' }}</span>
-                              <span class="linea-nombre">
-                                {{ l.medicamento }}
-                                @if (l.pendienteDeAyer) { <span class="pill-ayer">Pendiente de ayer</span> }
-                                @if (l.despuesDelCierre) { <span class="pill-nuevo">Después de la {{ carrito()?.horaCorte }}</span> }
-                                @if (l.modificado) { <span class="pill-nuevo">Cambió la dosis</span> }
-                                @if (revisar(l)) { <span class="pill-revisar" title="Las piezas no coinciden con la dosis del día">⚠ Revisar piezas</span> }
-                                <small class="sub">
-                                  {{ l.enCatalogo ? l.clave : (l.clave ? l.clave + ' · ' : '') + 'Sin clave del catálogo: elige la clave correcta para surtirlo' }}{{ l.posologia ? ' · ' + l.posologia : '' }}{{ l.dosis24h ? ' · ' + l.dosis24h + ' dosis en 24 h' : '' }}{{ l.piezasDia ? ' = ' + l.piezasDia + (l.piezasDia === 1 ? ' pieza' : ' piezas') : '' }}{{ l.indicadoEn ? ' · indicado ' + hora(l.indicadoEn) : '' }}
-                                </small>
-                                @if (l.lotes) { <small class="sub">En carrito: {{ l.entregadas }} pzs · lote {{ l.lotes }}</small> }
-                                @if (l.surtidasAntes > 0) { <small class="pill-revisar">Ya se surtieron {{ l.surtidasAntes }} pzs hoy en otro carrito: revisa que toque otra tanda</small> }
-                                @if (l.claveIndicada && l.clave && l.claveIndicada !== l.clave) {
-                                  <small class="sub">El médico indicó {{ l.claveIndicada }}; Farmacia la cambió por {{ l.clave }}</small>
-                                }
-                                @if (sugerenciaDe(l); as s) {
-                                  <button class="pill-revisar" type="button" title="Abrir Cambiar clave" (click)="abrirCambioClave(cama, l)">
-                                    ¿Será la {{ s.clave }}? Hay {{ s.existencia }} pz{{ l.enCatalogo ? ' y de esta no' : '' }}
-                                  </button>
-                                }
-                                @if (l.estado === 'SUSPENDIDO') { <small class="sub cancelado-texto">Cancelado {{ l.canceladoEn ? hora(l.canceladoEn) : '' }}{{ l.canceladoPor ? ' por ' + l.canceladoPor : '' }}</small> }
-                              </span>
-                              <span class="linea-cifras">{{ l.entregadas ? l.entregadas + ' pzs' : '' }}</span>
-                              @if (puedeSurtir && !l.enCatalogo && l.estado !== 'SUSPENDIDO') {
-                                <button class="link" type="button" title="Llegó sin clave del catálogo" (click)="abrirCambioClave(cama, l)">Elegir clave</button>
-                              }
-                              @if (puedeSurtir && l.enCatalogo && l.estado === 'PENDIENTE') {
-                                <button class="link" type="button" title="El médico escribió una clave que no es (ej. .00 en vez de .01)" (click)="abrirCambioClave(cama, l)">Cambiar clave</button>
-                              }
-                              @if (puedeSurtir && l.enCatalogo) {
-                                @if (l.solucion) {
-                                  <button class="link" type="button" title="Ej. cloruro de potasio para esta solución: se da de baja la clave que se surte" (click)="abrirAditivo(cama, l)">Surtir aditivo</button>
-                                }
-                                @if (l.estado === 'PENDIENTE') {
-                                  <button class="link" type="button" title="Solo si la caja no trae código de barras: el lote se toma por caducidad (FEFO)" (click)="surtirRenglon(cama, l)">Surtir sin escanear</button>
-                                } @else {
-                                  @if (l.estado === 'SURTIDO') {
-                                    <!-- Segunda tanda en el mismo carrito: se agrega, no se saca lo anterior. -->
-                                    <button class="link" type="button" title="Otra tanda: agrega piezas sin quitar lo ya surtido" (click)="surtirRenglon(cama, l)">Surtir más</button>
-                                  }
-                                  <button class="link danger" type="button" (click)="sacarDelCarrito(cama, l)">Sacar</button>
-                                  @if (l.entregadas > 0 && l.clave) {
-                                    <button class="link" type="button" title="Se surtió otro día: sale del carrito de hoy y queda con esa fecha"
-                                            (click)="fechaLinea.set({ idIngreso: cama.idIngreso, clave: l.clave, dia: '' })">Cambiar fecha</button>
-                                  }
-                                }
-                                @if (fechaLinea(); as f) {
-                                  @if (f.idIngreso === cama.idIngreso && f.clave === l.clave) {
-                                    <span class="en-linea">
-                                      <label class="sub">Se surtió el
-                                        <input type="date" [min]="eneroCarrito" [max]="hoyCarrito" [ngModel]="f.dia" (ngModelChange)="fechaLinea.set({ idIngreso: f.idIngreso, clave: f.clave, dia: $event })" />
-                                      </label>
-                                      <button class="btn chico" type="button" [disabled]="!f.dia || f.dia >= hoyCarrito || surtiendo()" (click)="pasarADia(cama)">Guardar e imprimir hoja</button>
-                                      <button class="link" type="button" (click)="fechaLinea.set(null)">Cancelar</button>
-                                    </span>
-                                  }
-                                }
-                              }
-                            </li>
-                          }
-                        </ul>
-                      </div>
-                    } @empty {
-                      <p class="empty-box">{{ carrito() ? 'No hay indicaciones nuevas ni pendientes por surtir en esta área.' : 'Cargando el carrito…' }}</p>
-                    }
-                  </div>
-                  <p class="nota">Escanea cada caja; "Surtir sin escanear" es solo para cajas que no traen código de barras. La cantidad la captura quien surte (la dosis es referencia; si no coincide se marca para revisar). Al meter algo al carrito se descuenta del inventario de Farmacia.</p>
-                  <div class="acciones-paso">
-                    <button class="btn secondary" type="button" (click)="irAPaso(1)">← Indicaciones</button>
-                    <button class="btn" type="button" (click)="irAPaso(3)">Siguiente: finalizar →</button>
-                  </div>
-                }
-
-                @if (paso() === 3) {
-                  <div class="table-wrap">
-                    <table>
-                      <thead>
-                        <tr><th>Medicamento</th><th>Clave</th><th class="number">Pacientes</th><th class="number">Piezas</th></tr>
-                      </thead>
-                      <tbody>
-                        @for (t of totalCarrito(); track t.clave) {
-                          <tr><td>{{ t.medicamento }}</td><td>{{ t.clave }}</td><td class="number">{{ t.pacientes }}</td><td class="number"><strong>{{ t.piezas }}</strong></td></tr>
-                        } @empty {
-                          <tr><td colspan="4" class="empty">Todavía no se ha surtido nada hoy.</td></tr>
-                        }
-                      </tbody>
-                    </table>
-                  </div>
-                  <p class="nota">Al finalizar se imprime la baja por volumen (totales por clave y lote) para capturarla en Intelisis con su folio en Observaciones. El detalle por paciente queda en "Surtidos del día". Si ya finalizaste hoy, lo nuevo se suma a la misma baja del día.</p>
-                  <div class="acciones-paso">
-                    <button class="btn secondary" type="button" (click)="irAPaso(2)">← Surtir</button>
-                    @if (puedeSurtir) {
-                      <button class="btn" type="button" [disabled]="terminando()" (click)="terminarCarrito()">{{ terminando() ? 'Finalizando…' : 'Finalizar despacho' }}</button>
-                    }
-                  </div>
-                }
-              } @else if (vista() === 'SURTIDOS') {
-                <!-- Surtidos del día: detalle por paciente (SICOMED) y bajas por volumen (Intelisis) -->
+              </ul>
+              <p class="nota">La casilla imprime la hoja del día del paciente. Con 🕘 o ⋯ marcas indicaciones sueltas (de cualquier día): salen juntas en una sola hoja por paciente.</p>
+            </section>
+          } @else if (vista() === 'CARRITO') {
+            <!-- (c) Carrito del área: tarjetas por paciente a la izquierda, lo surtido a la derecha. -->
+            <div class="carrito-vista">
+              <section class="card">
                 <div class="barra">
-                  <input type="date" [ngModel]="diaSurtidos()" (ngModelChange)="diaSurtidos.set($event); cargarSurtidos()" aria-label="Día" />
-                  <input class="buscar" [ngModel]="filtroSurtidos()" (ngModelChange)="filtroSurtidos.set($event)" placeholder="Buscar por cama, expediente o paciente" />
+                  <button class="link" type="button" (click)="cambiarVista('INDICACIONES')">← Indicaciones</button>
+                  <h2>Carrito del área: {{ a.nombre }}
+                    <label class="fecha-carrito" [class.otro-dia]="fechaSurtido() < hoyCarrito" title="Si todo este carrito se surtió otro día: aplica a todo lo que surtas">de la fecha:
+                      <input type="date" [min]="eneroCarrito" [max]="hoyCarrito" [ngModel]="fechaSurtido()" (ngModelChange)="cambiarFechaCarrito($event)" [disabled]="!puedeSurtir" />
+                    </label>
+                  </h2>
+                  <button class="link" type="button" (click)="cambiarVista('MAPA')">Mapa</button>
                 </div>
 
+                @if (carrito()?.cerradoEn) {
+                  <div class="despues">
+                    <strong>🚨 Carrito de urgencia</strong>
+                    <small class="sub">El carrito del día se terminó a las {{ hora(carrito()!.cerradoEn) }} ({{ carrito()!.cerradoPor }}). Lo que surtas ahora se suma a la baja por volumen del día (mismo folio).</small>
+                  </div>
+                }
+                @if (fechaSurtido() < hoyCarrito) {
+                  <div class="despues">
+                    <strong>Todo lo que surtas se guarda con fecha del {{ diaLargo(fechaSurtido()) }}, no en el carrito de hoy.</strong>
+                    <span class="acciones">
+                      @if (sesionDiaAnterior(); as ses) {
+                        <button class="btn chico" type="button" (click)="imprimirSesionDiaAnterior()">🖨 Imprimir hojas ({{ ses.ingresos.length }} {{ ses.ingresos.length === 1 ? 'paciente' : 'pacientes' }}, {{ ses.surtidos }} surtidos)</button>
+                      }
+                      <button class="link" type="button" (click)="cambiarFechaCarrito(hoyCarrito)">Volver a hoy</button>
+                    </span>
+                  </div>
+                }
+                @if (despuesDelCarrito().nuevos.length) {
+                  <details class="despues">
+                    <summary><strong>{{ despuesDelCarrito().nuevos.length }} llegaron después de la {{ carrito()?.horaCorte }}</strong> (surtir si urge; si no, mañana salen como pendientes)</summary>
+                    @for (d of despuesDelCarrito().nuevos; track d.cama.idIngreso + (d.linea.clave ?? '')) {
+                      <div class="despues-fila"><span class="pill-nuevo">{{ hora(d.linea.indicadoEn) }}</span> Cama {{ d.cama.espacio }} · {{ d.linea.medicamento }}</div>
+                    }
+                  </details>
+                }
+
+                @if (puedeSurtir) {
+                  <div class="scanner">
+                    <input #campoCodigo [(ngModel)]="codigoEscaneado" (keyup.enter)="escanear()" placeholder="Escanea la caja del medicamento y presiona Enter" autocomplete="off" />
+                    <button type="button" title="Leer código" (click)="escanear()">▣</button>
+                    <button type="button" title="Escanear con la cámara" aria-label="Escanear con la cámara" (click)="camaraAbierta.set(true)">📷</button>
+                  </div>
+                  @if (camaraAbierta()) {
+                    <app-escaner-camara (leido)="codigoDesdeCamara($event)" (cerrar)="camaraAbierta.set(false)" />
+                  }
+                }
+                @if (mensajeCarrito()) {
+                  <div class="banner flotante" [class.error]="tipoMensajeCarrito() === 'error'" [class.warn]="tipoMensajeCarrito() === 'warn'" [class.info]="tipoMensajeCarrito() === 'info'">
+                    {{ mensajeCarrito() }} <button class="link" type="button" aria-label="Cerrar aviso" (click)="mensajeCarrito.set('')">✕</button>
+                  </div>
+                }
+
+                <div class="carrito">
+                  @for (cama of camasCarrito(); track cama.idIngreso) {
+                    <div class="carrito-cama" [class.arriba]="pacienteArriba() === cama.idIngreso">
+                      <div class="carrito-cama-cabecera">
+                        <strong>Cama {{ cama.espacio }} · {{ cama.paciente ?? 'Paciente' }} 👤</strong>
+                        <small>Exp. {{ cama.expediente ?? '—' }} · {{ diaLargo(fechaSurtido()) }}</small>
+                        <button class="icono" type="button" title="Historial: agrega a esta tarjeta lo de días anteriores" [attr.aria-label]="'Historial de cama ' + cama.espacio" (click)="abrirModal(cama.idIngreso, 'HISTORIAL')">
+                          🕘 @if (pendientesPrevios(cama.idIngreso)) { <span class="aviso" title="Sin surtir en días anteriores">{{ pendientesPrevios(cama.idIngreso) }}</span> }
+                        </button>
+                        @if (puedeSurtir && tieneSurtido(cama)) {
+                          <details class="menu">
+                            <summary class="icono" aria-label="Más opciones de la cama">⋯</summary>
+                            <div class="menu-lista">
+                              <button type="button" title="Todo lo de esta cama en el carrito se surtió otro día" (click)="fechaLinea.set({ idIngreso: cama.idIngreso, clave: '*', dia: '' }); $any($event.target).closest('details').open = false">Cambiar fecha de la cama</button>
+                            </div>
+                          </details>
+                        }
+                      </div>
+                      @if (fechaLinea(); as f) {
+                        @if (f.idIngreso === cama.idIngreso) {
+                          <div class="cambio-fecha">
+                            <label class="sub">{{ f.clave === '*' ? 'Todo lo surtido de la cama ' + cama.espacio : f.clave }} se dio el
+                              <input type="date" [min]="eneroCarrito" [max]="hoyCarrito" [ngModel]="f.dia" (ngModelChange)="fechaLinea.set({ idIngreso: f.idIngreso, clave: f.clave, dia: $event })" />
+                            </label>
+                            <button class="btn chico" type="button" [disabled]="!f.dia || f.dia >= hoyCarrito || surtiendo()" (click)="pasarADia(cama)">Guardar e imprimir hoja</button>
+                            <button class="link" type="button" (click)="fechaLinea.set(null)">Cancelar</button>
+                          </div>
+                        }
+                      }
+                      <div class="renglones" role="table" [attr.aria-label]="'Medicamentos de la cama ' + cama.espacio">
+                        <div class="renglon cabeza" role="row">
+                          <span role="columnheader">Medicamento</span><span role="columnheader">Sugerencia</span><span role="columnheader">Lote</span>
+                          <span role="columnheader">Fecha</span><span role="columnheader"></span><span role="columnheader"></span>
+                        </div>
+                        @for (l of cama.lineas; track (l.clave ?? '') + l.medicamento) {
+                          <div [class]="'renglon ' + l.estado" [class.sin-clave]="!l.enCatalogo" role="row">
+                            <span class="linea-nombre" role="cell">
+                              <b>{{ l.medicamento }}</b>
+                              @if (l.pendienteDeAyer) { <span class="pill-ayer">De ayer</span> }
+                              @if (l.despuesDelCierre) { <span class="pill-nuevo">Después de la {{ carrito()?.horaCorte }}</span> }
+                              @if (l.modificado) { <span class="pill-nuevo">Cambió la dosis</span> }
+                              @if (l.estado === 'SUSPENDIDO') { <span class="pill-cancelado">Cancelado {{ l.canceladoEn ? hora(l.canceladoEn) : '' }}</span> }
+                              <small class="sub">{{ l.enCatalogo ? l.clave : (l.clave ? l.clave + ' · ' : '') + 'Sin clave del catálogo: usa ⋯ › Cambiar clave' }}{{ l.posologia ? ' · ' + l.posologia : '' }}</small>
+                              @if (l.claveIndicada && l.clave && l.claveIndicada !== l.clave) { <small class="sub">El médico indicó {{ l.claveIndicada }}; se surte {{ l.clave }}</small> }
+                              @if (l.surtidasAntes > 0) { <small class="pill-revisar">Ya se surtieron {{ l.surtidasAntes }} pzs hoy en otro carrito</small> }
+                            </span>
+                            <span role="cell">
+                              {{ l.piezasDia ? l.piezasDia + ' pzs' : l.dosis24h ? l.dosis24h + ' dosis' : '—' }}
+                              @if (sugerenciaDe(l); as s) {
+                                <button class="pill-revisar" type="button" title="Abrir Cambiar clave" (click)="abrirCambioClave(cama, l)">¿Será la {{ s.clave }}? Hay {{ s.existencia }} pz</button>
+                              }
+                            </span>
+                            <span role="cell">
+                              @if (l.entregadas > 0) {
+                                <small>{{ l.lotes }}</small>
+                              } @else if (l.enCatalogo && l.estado === 'PENDIENTE' && puedeSurtir) {
+                                <select class="lote" [attr.aria-label]="'Lote de ' + l.medicamento" [ngModel]="loteDe(cama.idIngreso, l.clave)" (ngModelChange)="elegirLote(cama.idIngreso, l.clave, $event)">
+                                  <option value="">{{ lotesDe(l.clave)[0] ? lotesDe(l.clave)[0].lote + ' · FEFO' : 'Sin existencia' }}</option>
+                                  @for (lo of lotesDe(l.clave).slice(1); track lo.id) {
+                                    <option [value]="lo.lote">{{ lo.lote }} · cad {{ lo.caducidad.slice(5, 7) }}/{{ lo.caducidad.slice(2, 4) }} · {{ lo.piezas }} pz</option>
+                                  }
+                                </select>
+                              } @else { <small class="sub">—</small> }
+                            </span>
+                            <span role="cell"><small>{{ l.indicadoEn ? hora(l.indicadoEn) : '—' }}</small></span>
+                            <span role="cell">
+                              @if (l.entregadas > 0 && l.estado !== 'SUSPENDIDO') {
+                                <span class="ya-surtido" [class.revisar]="revisar(l)" [title]="revisar(l) ? 'Las piezas no coinciden con la dosis del día' : ''">✔ {{ l.entregadas }} pzs</span>
+                              } @else if (puedeSurtir && l.enCatalogo && l.estado === 'PENDIENTE') {
+                                <button class="btn chico" type="button" title="Surtir sin escanear: solo si la caja no trae código" (click)="surtirRenglon(cama, l)">S.S.E.</button>
+                              } @else if (l.estado === 'SUSPENDIDO' && l.entregadas > 0) {
+                                <button class="link danger" type="button" (click)="sacarDelCarrito(cama, l)">Sacar ({{ l.entregadas }})</button>
+                              }
+                            </span>
+                            <span role="cell">
+                              @if (puedeSurtir && l.estado !== 'SUSPENDIDO') {
+                                <details class="menu">
+                                  <summary class="icono" [attr.aria-label]="'Más opciones de ' + l.medicamento">⋯</summary>
+                                  <div class="menu-lista" (click)="$any($event.currentTarget).parentElement.open = false">
+                                    <button type="button" (click)="abrirCambioClave(cama, l)">{{ l.enCatalogo ? 'Cambiar clave' : 'Elegir clave' }}</button>
+                                    @if (l.enCatalogo && l.solucion) { <button type="button" (click)="abrirAditivo(cama, l)">Surtir aditivo</button> }
+                                    @if (l.enCatalogo && l.entregadas > 0) { <button type="button" title="Otra tanda: agrega piezas sin quitar lo ya surtido" (click)="surtirRenglon(cama, l)">Surtir más</button> }
+                                    @if (l.entregadas > 0 && l.clave) { <button type="button" title="Se surtió otro día: sale del carrito de hoy y queda con esa fecha" (click)="fechaLinea.set({ idIngreso: cama.idIngreso, clave: l.clave, dia: '' })">Cambiar fecha</button> }
+                                  </div>
+                                </details>
+                              }
+                            </span>
+                          </div>
+                        }
+                        @for (e of extras().get(cama.idIngreso) ?? []; track e.llave) {
+                          <div class="renglon PENDIENTE extra" role="row">
+                            <span class="linea-nombre" role="cell">
+                              <b>{{ e.medicamento }}</b> <span class="pill-nuevo">Del historial</span>
+                              <small class="sub">{{ e.clave }}{{ e.posologia ? ' · ' + e.posologia : '' }}{{ e.indicado ? ' · indicado ' + hora(e.indicado) : '' }}</small>
+                            </span>
+                            <span role="cell">—</span>
+                            <span role="cell">
+                              <select class="lote" [attr.aria-label]="'Lote de ' + e.medicamento" [ngModel]="loteDe(cama.idIngreso, e.clave)" (ngModelChange)="elegirLote(cama.idIngreso, e.clave, $event)">
+                                <option value="">{{ lotesDe(e.clave)[0] ? lotesDe(e.clave)[0].lote + ' · FEFO' : 'Sin existencia' }}</option>
+                                @for (lo of lotesDe(e.clave).slice(1); track lo.id) {
+                                  <option [value]="lo.lote">{{ lo.lote }} · cad {{ lo.caducidad.slice(5, 7) }}/{{ lo.caducidad.slice(2, 4) }} · {{ lo.piezas }} pz</option>
+                                }
+                              </select>
+                            </span>
+                            <span role="cell">
+                              <input class="fecha-renglon" type="date" [min]="e.min" [max]="e.max" [ngModel]="e.fecha" (ngModelChange)="fechaExtra(cama.idIngreso, e, $event)"
+                                     [attr.aria-label]="'Día en que se surte ' + e.medicamento" title="Día del carrito en que entra (hoy o el día en que se dio)" />
+                            </span>
+                            <span role="cell"><button class="btn chico" type="button" title="Surtir sin escanear" (click)="surtirExtra(cama, e)">S.S.E.</button></span>
+                            <span role="cell"><button class="icono" type="button" title="Quitar de la tarjeta (no se surtió)" [attr.aria-label]="'Quitar ' + e.medicamento" (click)="quitarExtra(cama.idIngreso, e.llave)">✕</button></span>
+                          </div>
+                        }
+                      </div>
+                    </div>
+                  } @empty {
+                    <p class="empty-box">{{ carrito() ? 'No hay indicaciones nuevas ni pendientes por surtir en esta área.' : 'Cargando el carrito…' }}</p>
+                  }
+                </div>
+                <p class="nota">Escanea cada caja (toma el lote de la caja). S.S.E. = surtir sin escanear, con el lote del renglón (FEFO si no lo cambias). Al meterlo al carrito se descuenta del inventario de Farmacia.</p>
+              </section>
+
+              <!-- Panel 🛒: lo que ya se metió al carrito -->
+              <aside class="card panel-carrito">
+                <div class="card-heading">
+                  <h2>🛒 Carrito</h2>
+                  <small class="sub">{{ enCarrito().length }} {{ enCarrito().length === 1 ? 'surtido' : 'surtidos' }}</small>
+                </div>
+                <ul class="lista-carrito">
+                  @for (r of enCarrito(); track r.cama.idIngreso + (r.linea.clave ?? '')) {
+                    <li [class.por-decidir]="r.linea.estado === 'SUSPENDIDO' || r.cama.egresado">
+                      <span>
+                        <b>{{ r.linea.medicamento }}</b>
+                        <small class="sub">Cama {{ r.cama.espacio }}{{ r.linea.estado === 'SUSPENDIDO' ? ' · cancelado' : r.cama.egresado ? ' · egresó' : '' }}</small>
+                      </span>
+                      <input type="number" min="1" class="cantidad" [attr.aria-label]="'Piezas de ' + r.linea.medicamento" [ngModel]="r.linea.entregadas"
+                             [disabled]="!puedeSurtir || surtiendo() || r.linea.estado === 'SUSPENDIDO' || r.cama.egresado" (change)="cambiarCantidad(r.cama, r.linea, $any($event.target).value)" />
+                      @if (puedeSurtir) {
+                        <button class="icono" type="button" title="Sacar del carrito (regresa al inventario)" [attr.aria-label]="'Sacar ' + r.linea.medicamento" (click)="sacarDelCarrito(r.cama, r.linea)">✕</button>
+                      }
+                    </li>
+                  } @empty {
+                    <li class="sub">Todavía no hay nada en el carrito.</li>
+                  }
+                </ul>
+                @if (puedeSurtir) {
+                  <button class="btn ancho" type="button" [disabled]="!enCarrito().length" (click)="resumenAbierto.set(true)">
+                    Finalizar @if (porDecidir()) { <span class="aviso en-linea-aviso">{{ porDecidir() }}</span> }
+                  </button>
+                }
+              </aside>
+            </div>
+          } @else {
+            <!-- Surtidos del día: reimprimir el detalle por paciente y las bajas por volumen -->
+            <section class="card">
+              <div class="barra">
+                <button class="link" type="button" (click)="cambiarVista('MAPA')">← Mapa</button>
+                <h2>Surtidos del día · {{ a.nombre }}</h2>
+                <input type="date" [ngModel]="diaSurtidos()" (ngModelChange)="diaSurtidos.set($event); cargarSurtidos()" aria-label="Día" />
+                <input class="buscar" [ngModel]="filtroSurtidos()" (ngModelChange)="filtroSurtidos.set($event)" placeholder="Buscar por cama, expediente o paciente" />
+              </div>
                 <h3 class="subtitulo">Baja por volumen del día (la que se captura en Intelisis)</h3>
                 <div class="table-wrap">
                   <table>
@@ -652,143 +504,211 @@
                   </table>
                 </div>
                   <app-paginador [control]="pagHojas" />
-              } @else if (vista() === 'CAMAS') {
-                <div class="camas">
-                  @for (cama of camasFiltradas(); track cama.espacio) {
-                    <button type="button" class="cama" [class.libre]="cama.estado === 'LIBRE'" [class.ocupada]="cama.estado === 'OCUPADA'"
-                            [class.elegida]="camaElegida() === cama.espacio" (click)="elegirCama(cama.espacio)">
-                      <span class="cama-cabecera">
-                        <strong>{{ cama.espacio }}</strong>
-                        @if (cama.novedades) {
-                          <span class="aviso" [attr.aria-label]="cama.novedades + ' novedades'">{{ cama.novedades }}</span>
+            </section>
+          }
+
+          <!-- (b.1) Historial / indicaciones del día de un paciente -->
+          @if (modal(); as m) {
+            @let h = historiales().get(m.idIngreso);
+            @let cm = camaDe(m.idIngreso);
+            <div class="modal-fondo" (click)="modal.set(null)">
+              <div class="modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+                <div class="modal-cabecera">
+                  <h2>{{ m.tipo === 'HISTORIAL' ? 'Historial de las indicaciones del paciente' : 'Indicaciones del día del paciente' }}: {{ cm?.paciente ?? h?.paciente ?? 'Paciente' }}</h2>
+                  <button class="cerrar-x" type="button" aria-label="Cerrar" (click)="modal.set(null)">⊗</button>
+                </div>
+                <small class="sub">Cama {{ cm?.espacio ?? h?.espacio }} · Exp. {{ cm?.expediente ?? h?.expediente ?? '—' }}. Marca para imprimir; "Surtir" lo agrega a su tarjeta del carrito (se descuenta al escanear o con S.S.E.).</small>
+                @if (!h) {
+                  <p class="empty-box">Cargando…</p>
+                } @else {
+                  <div class="modal-cuerpo">
+                    @if (m.tipo === 'HISTORIAL') {
+                      @for (g of porDia(h); track g.dia) {
+                        <h3 class="dia-titulo">{{ g.dia ? diaLargo(g.dia) : 'Sin fecha' }}</h3>
+                        @for (i of g.lista; track $index) {
+                          <ng-container *ngTemplateOutlet="filaIndicacion; context: { $implicit: i, id: m.idIngreso, h: h }" />
                         }
-                      </span>
-                      <span class="cama-icono" aria-hidden="true">🛏</span>
-                      @if (primerPaciente(cama); as p) {
-                        <span class="cama-paciente">{{ p.nombre ?? 'Paciente' }}</span>
-                        <small>Exp. {{ p.expediente ?? '—' }} · {{ dias(p.diasInternado) }}</small>
-                        <small>{{ p.medicamentosActivos }} {{ p.medicamentosActivos === 1 ? 'medicamento' : 'medicamentos' }}</small>
-                        @if (cama.pacientes.length > 1) {
-                          <small class="mas">+{{ cama.pacientes.length - 1 }} más</small>
-                        }
-                      } @else {
-                        <span class="cama-paciente">Disponible</span>
-                        <small>{{ cama.tipo ?? '' }}</small>
+                      } @empty {
+                        <p class="empty-box">Intelisis no tiene indicaciones de medicamento de esta estancia.</p>
                       }
+                    } @else {
+                      @for (i of delDia(h); track $index) {
+                        <ng-container *ngTemplateOutlet="filaIndicacion; context: { $implicit: i, id: m.idIngreso, h: h }" />
+                      } @empty {
+                        <p class="empty-box">Sin indicaciones activas.</p>
+                      }
+                    }
+                  </div>
+                  <div class="modal-pie">
+                    <button class="btn secondary" type="button" (click)="modal.set(null)">Listo</button>
+                    <button class="btn" type="button" [disabled]="!seleccionImprimir().get(m.idIngreso)?.size" (click)="imprimirDelPaciente(m.idIngreso)">
+                      🖨 Imprimir ({{ seleccionImprimir().get(m.idIngreso)?.size ?? 0 }})</button>
+                  </div>
+                }
+              </div>
+            </div>
+          }
+
+          <ng-template #filaIndicacion let-i let-id="id" let-h="h">
+            <div class="fila-indicacion" [class.suspendida]="!i.activo">
+              <input type="checkbox" [attr.aria-label]="'Imprimir ' + i.medicamento" [checked]="marcadaParaImprimir(id, i)" (change)="alternarImprimir(id, i)" />
+              <span>
+                <b>{{ i.medicamento }}</b>
+                <small class="sub">{{ i.clave ?? 'Sin clave' }}{{ i.posologia ? ' · ' + i.posologia : '' }}{{ i.indicado ? ' · ' + hora(i.indicado) : '' }}{{ i.folio ? ' · folio ' + i.folio : '' }}{{ i.piezasSurtidas ? ' · surtidas: ' + i.piezasSurtidas + ' pzs' : '' }}</small>
+              </span>
+              <span class="estado-linea" [class.surtido]="i.activo" [class.pendiente]="sinSurtir(h, i.clave)">{{ sinSurtir(h, i.clave) ? 'Sin surtir' : i.activo ? 'Activa' : 'Suspendida' }}</span>
+              @if (puedeSurtir) {
+                @if (yaEnTarjeta(id, i)) {
+                  <span class="sub">✔ En su tarjeta</span>
+                } @else {
+                  <button class="btn chico" type="button" [disabled]="!i.clave || !camaDe(id)" [title]="!i.clave ? 'Sin clave del catálogo' : 'Agregar a su tarjeta del carrito'" (click)="agregarATarjeta(id, i)">Surtir</button>
+                }
+              }
+            </div>
+          </ng-template>
+
+          <!-- Ventanas del surtido: caja escaneada / S.S.E., código nuevo, cambiar clave, aditivo -->
+          @if (porSurtir(); as e) {
+            <div class="modal-fondo">
+              <div class="modal" role="dialog" aria-modal="true">
+                <div class="modal-cabecera">
+                  <div>
+                    <p class="eyebrow">Meter al carrito</p>
+                    <h2>{{ e.medicamento }} <app-marca-seguridad [clave]="e.clave" /></h2>
+                    <small class="sub">{{ e.clave }} · {{ e.lote ? 'lote ' + e.lote : (candidato() && loteDe(candidato()!.idIngreso, e.clave)) ? 'lote ' + loteDe(candidato()!.idIngreso, e.clave) + ' (elegido)' : 'lote que caduca primero (FEFO)' }}</small>
+                  </div>
+                  <button class="cerrar-x" type="button" aria-label="Cancelar" (click)="cancelarSurtido()">⊗</button>
+                </div>
+                @for (p of previasCarrito(); track p.folioEntrega) {
+                  <small class="pill-revisar" title="Revisa que no se duplique">⚠ Ya se le dio por {{ p.area }} el {{ hora(p.fecha) }} ({{ p.piezas }} pz, receta {{ p.receta }})</small>
+                }
+                @if (e.candidatos.length > 1) {
+                  <p class="sub">{{ e.candidatos.length }} pacientes lo tienen pendiente; elige a quién va:</p>
+                }
+                <div class="candidatos">
+                  @for (cand of e.candidatos; track cand.idIngreso) {
+                    <button type="button" class="candidato" [class.elegido]="candidato()?.idIngreso === cand.idIngreso" (click)="elegirCandidato(cand)">
+                      <strong>{{ cand.espacio }}</strong>
+                      <span>{{ cand.paciente ?? 'Paciente' }}</span>
+                      @if (cand.entregadas) { <small class="pill-revisar">Ya se le surtieron {{ cand.entregadas }} pzs en este carrito</small> }
+                      @if (cand.aditivoNombre) { <small class="pill-nuevo">Aditivo de {{ cand.aditivoNombre }}</small> }
+                      @if ($any(cand).historial) { <small class="pill-nuevo">Del historial · {{ diaLargo($any(cand).fecha) }}</small> }
+                      @if (cand.sugeridas) { <small>Referencia: {{ cand.sugeridas }} {{ cand.sugeridas === 1 ? "pieza" : "piezas" }} en el día</small> }
                     </button>
-                  } @empty {
-                    <p class="empty-box">Ninguna cama coincide con el filtro.</p>
                   }
                 </div>
-              } @else {
+                <div class="en-linea confirmar-piezas">
+                  <label for="piezas-carrito">¿Cuántas piezas?</label>
+                  <app-cantidad-piezas idCampo="piezas-carrito" [clave]="e.clave" [(piezas)]="piezas" (enter)="confirmarSurtido()"
+                                       [placeholder]="candidato()?.sugeridas ? '' : 'Anota'" />
+                </div>
+                <small class="sub">{{ candidato()?.sugeridas ? 'Sugerido según la indicación; cámbialo si entregas otra cantidad.' : 'La indicación no permite calcularlo: anota lo que entregas.' }}</small>
+                @if ((candidato()?.fecha ?? fechaSurtido()) < hoyCarrito && !candidato()?.aditivoDe) {
+                  <small class="pill-revisar">Se guarda con fecha del {{ diaLargo(candidato()?.fecha ?? fechaSurtido()) }}, no en el carrito de hoy</small>
+                }
+                <div class="modal-pie">
+                  <button class="btn secondary" type="button" (click)="cancelarSurtido()">Cancelar</button>
+                  <button class="btn" type="button" [disabled]="!candidato() || !piezas() || surtiendo()" (click)="confirmarSurtido()">{{ surtiendo() ? 'Guardando…' : (candidato() ? 'Meter al carrito · cama ' + candidato()!.espacio : 'Elige a qué paciente va') }}</button>
+                </div>
+              </div>
+            </div>
+          }
+
+          @if (codigoDesconocido(); as desconocido) {
+            <div class="modal-fondo">
+              <div class="modal" role="dialog" aria-modal="true">
+                <div class="modal-cabecera">
+                  <div>
+                    <p class="eyebrow">Caja nueva · código {{ desconocido.codigo }}</p>
+                    <h2>¿Qué medicamento es?</h2>
+                    <small class="sub">Solo aparecen los que algún paciente del área tiene pendientes.</small>
+                  </div>
+                  <button class="cerrar-x" type="button" aria-label="Cancelar" (click)="codigoDesconocido.set(null)">⊗</button>
+                </div>
+                <input class="filtro-codigo-nuevo" placeholder="Busca por clave o nombre" [ngModel]="filtroDesconocido()" (ngModelChange)="filtroDesconocido.set($event)" />
+                <div class="opciones-codigo">
+                  @for (c of clavesPendientes(); track c.clave) {
+                    <button type="button" (click)="asignarCodigo(c.clave)"><strong>{{ c.medicamento }}</strong><small>{{ c.clave }}</small></button>
+                  } @empty {
+                    <p class="sub">Ningún medicamento pendiente coincide.</p>
+                  }
+                </div>
+              </div>
+            </div>
+          }
+
+          @if (clavePara(); as cl) {
+            <div class="modal-fondo">
+              <div class="modal" role="dialog" aria-modal="true">
+                <app-cambiar-clave area="HOSPITALIZACION" [referencia]="'' + cl.cama.idIngreso" [claveOriginal]="cl.linea.claveIndicada"
+                                   [medicamento]="cl.linea.medicamento" [soloPara]="'este paciente (cama ' + cl.cama.espacio + ')'"
+                                   (cambiada)="claveCambiada(cl.linea, $event)" (cancelar)="clavePara.set(null)" />
+              </div>
+            </div>
+          }
+
+          @if (aditivoPara(); as ad) {
+            <div class="modal-fondo">
+              <div class="modal" role="dialog" aria-modal="true">
+                <div class="modal-cabecera">
+                  <div>
+                    <p class="eyebrow">Surtir aditivo · cama {{ ad.cama.espacio }}</p>
+                    <h2>Para {{ ad.linea.medicamento }}</h2>
+                  </div>
+                  <button class="cerrar-x" type="button" aria-label="Cerrar" (click)="cerrarAditivo()">⊗</button>
+                </div>
+                <small class="sub">Busca la clave que vas a surtir (basta con unos números, ej. 0524 cloruro de potasio). Se da de baja esa clave; la solución no.</small>
+                @if (ad.agregados?.length) {
+                  <small class="sub">Ya van: <b>{{ ad.agregados!.join(' · ') }}</b>. ¿Otro aditivo para esta solución?</small>
+                }
+                <app-buscador-medicamento placeholder="Clave o nombre del aditivo" (elegido)="elegirAditivo($event)" />
+                <div class="modal-pie">
+                  <button class="btn secondary" type="button" (click)="cerrarAditivo()">{{ ad.agregados?.length ? 'Listo' : 'Cancelar' }}</button>
+                </div>
+              </div>
+            </div>
+          }
+
+          <!-- (D) Resumen del carrito: totales y lo que hay que decidir antes de finalizar -->
+          @if (resumenAbierto() && carrito(); as c) {
+            <div class="modal-fondo" (click)="resumenAbierto.set(false)">
+              <div class="modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+                <div class="modal-cabecera">
+                  <div>
+                    <h2>Resumen del carrito</h2>
+                    <small class="sub">{{ a.nombre }} · fecha de surtido: {{ diaLargo(c.dia) }}{{ c.cerradoEn ? ' · urgencia' : '' }}</small>
+                  </div>
+                  <button class="cerrar-x" type="button" aria-label="Cerrar" (click)="resumenAbierto.set(false)">⊗</button>
+                </div>
+                @for (d of porDecidirLista(); track d.cama.idIngreso + (d.linea.clave ?? '')) {
+                  <div class="despues-fila decidir">
+                    <span class="pill-cancelado">{{ d.cama.egresado ? 'Egresó' : 'Cancelado' }}</span>
+                    <span>Cama {{ d.cama.espacio }} · {{ d.linea.medicamento }} ({{ d.linea.entregadas }} pzs)</span>
+                    <button class="link danger" type="button" (click)="sacarDelCarrito(d.cama, d.linea)">Devolver a Farmacia</button>
+                  </div>
+                }
+                @if (porDecidir()) {
+                  <small class="sub">Lo que no devuelvas cuenta como YA APLICADO y se queda en la baja.</small>
+                }
                 <div class="table-wrap">
                   <table>
-                    <thead>
-                      <tr><th>Cama</th><th>Estado</th><th>Paciente</th><th>Expediente</th><th>Servicio</th><th class="number">Días</th><th class="number">Medicamentos</th><th>Novedades</th></tr>
-                    </thead>
+                    <thead><tr><th>Medicamento</th><th class="number">Total pacientes</th><th class="number">Cantidad</th></tr></thead>
                     <tbody>
-                      @for (cama of camasFiltradas(); track cama.espacio) {
-                        <tr class="fila" [class.elegida]="camaElegida() === cama.espacio" (click)="elegirCama(cama.espacio)">
-                          <td><strong>{{ cama.espacio }}</strong><small class="sub">{{ cama.tipo ?? '' }}</small></td>
-                          <td><span class="estado" [class.ok]="cama.estado === 'LIBRE'" [class.mal]="cama.estado === 'OCUPADA'">{{ cama.estado === 'LIBRE' ? 'Libre' : 'Ocupada' }}</span></td>
-                          @if (primerPaciente(cama); as p) {
-                            <td>{{ p.nombre ?? '—' }}@if (cama.pacientes.length > 1) {<small class="sub">+{{ cama.pacientes.length - 1 }} más</small>}</td>
-                            <td>{{ p.expediente ?? '—' }}</td>
-                            <td>{{ p.servicio ?? '—' }}</td>
-                            <td class="number">{{ p.diasInternado ?? '—' }}</td>
-                            <td class="number">{{ p.medicamentosActivos }}</td>
-                          } @else {
-                            <td colspan="5" class="sub">Disponible</td>
-                          }
-                          <td>@if (cama.novedades) {<span class="aviso en-linea-aviso">{{ cama.novedades }}</span>}</td>
-                        </tr>
+                      @for (t of totalCarrito(); track t.clave) {
+                        <tr><td>{{ t.medicamento }}<small class="sub">{{ t.clave }}</small></td><td class="number">{{ t.pacientes }}</td><td class="number"><strong>{{ t.piezas }}</strong></td></tr>
                       } @empty {
-                        <tr><td colspan="8" class="empty">Ninguna cama coincide con el filtro.</td></tr>
+                        <tr><td colspan="3" class="empty">Todavía no se ha surtido nada.</td></tr>
                       }
                     </tbody>
                   </table>
                 </div>
-              }
-            </section>
-
-            <!-- Panel lateral: la cama elegida o las novedades del área (al despachar el carrito no se muestra) -->
-            @if (vista() !== 'CARRITO') {
-            <aside class="card lateral-hosp">
-              @if (camaElegida()) {
-                <div class="card-heading">
-                  <div>
-                    <p class="eyebrow">Cama</p>
-                    <h2>{{ camaElegida() }}</h2>
-                    @if (detalle()?.cama?.tipo) {
-                      <small class="sub">{{ detalle()!.cama.tipo }}</small>
-                    }
-                  </div>
-                  <button class="link" type="button" (click)="cerrarDetalle()">Cerrar</button>
+                <div class="modal-pie">
+                  <button class="btn secondary" type="button" (click)="resumenAbierto.set(false)">Seguir surtiendo</button>
+                  <button class="btn" type="button" [disabled]="terminando()" (click)="terminarCarrito()">{{ terminando() ? 'Finalizando…' : 'Surtir y imprimir' }}</button>
                 </div>
-
-                @if (cargandoDetalle()) {
-                  <p class="empty-box">Cargando…</p>
-                } @else if (detalle(); as d) {
-                  @for (item of d.pacientes; track item.paciente.idIngreso) {
-                    <div class="paciente-hosp">
-                      <strong>{{ item.paciente.nombre ?? 'Paciente' }}</strong>
-                      <small>Expediente {{ item.paciente.expediente ?? '—' }} · {{ item.paciente.servicio ?? '' }}</small>
-                      <small>Ingresó {{ hora(item.paciente.fechaIngreso) }} · {{ dias(item.paciente.diasInternado) }}</small>
-                    </div>
-
-                    <h3 class="subtitulo">Medicamentos indicados</h3>
-                    <ul class="meds">
-                      @for (m of item.medicamentos; track m.id) {
-                        <li [class.suspendido]="!m.activo">
-                          <span>{{ m.descripcion }}</span>
-                          <small>{{ m.clave ?? 'Sin clave' }} · {{ m.activo ? 'indicado ' + hora(m.indicadoEn) : 'suspendido ' + hora(m.suspendidoEn) }}</small>
-                        </li>
-                      } @empty {
-                        <li class="sub">Sin medicamentos activos.</li>
-                      }
-                    </ul>
-                  } @empty {
-                    <p class="empty-box">La cama está libre.</p>
-                  }
-
-                  <h3 class="subtitulo">Actualizaciones (7 días)</h3>
-                  <ol class="linea">
-                    @for (e of d.actualizaciones; track e.id) {
-                      <li [class]="'evento ' + e.tipo">
-                        <span class="evento-tipo">{{ tipoTexto[e.tipo] }}</span>
-                        <span>{{ e.detalle }}</span>
-                        <small>{{ hora(e.fecha) }}{{ e.medico ? (esMovimientoCama(e.tipo) ? ' · registró ' : ' · ') + e.medico : '' }}</small>
-                      </li>
-                    } @empty {
-                      <li class="sub">Sin cambios en los últimos 7 días.</li>
-                    }
-                  </ol>
-                  <p class="nota">Datos de Intelisis {{ hace(d.sincronizadoEn) }}. Esta consulta queda registrada con tu usuario.</p>
-                }
-              } @else {
-                <div class="card-heading">
-                  <div>
-                    <p class="eyebrow">Desde las 12 de la noche</p>
-                    <h2>Indicaciones nuevas del área</h2>
-                  </div>
-                </div>
-                <ol class="linea">
-                  @for (e of novedades(); track e.id) {
-                    <li [class]="'evento ' + e.tipo" [class.visto]="e.visto" (click)="e.espacio && elegirCama(e.espacio)">
-                      <span class="evento-tipo">{{ tipoTexto[e.tipo] }} · {{ e.espacio }}</span>
-                      <span>{{ e.paciente ?? '' }}</span>
-                      <span>{{ e.detalle }}</span>
-                      <small>{{ hora(e.fecha) }}{{ e.medico ? ' · ' + e.medico : '' }}</small>
-                    </li>
-                  } @empty {
-                    <li class="sub">Sin indicaciones nuevas ni suspendidas desde las 12 de la noche.</li>
-                  }
-                </ol>
-                <p class="nota">Elige una cama para ver al paciente, sus medicamentos y sus actualizaciones.</p>
-              }
-            </aside>
-            }
-          </div>
+              </div>
+            </div>
+          }
         }
 
         <p class="nota privacidad">Datos clínicos de pacientes: solo Farmacia, conforme a las políticas de uso y privacidad. No se guardan diagnósticos ni indicaciones generales.</p>

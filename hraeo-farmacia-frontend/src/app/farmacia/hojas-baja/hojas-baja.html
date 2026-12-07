@@ -69,11 +69,11 @@
                       <td colspan="8">
                         <div class="en-linea">
                           <label class="field">Fecha real <input type="date" name="nuevaFecha" [min]="inicioAnio" [max]="hoyIso" [(ngModel)]="nuevaFecha" /></label>
-                          <label class="field">¿Por qué? <input name="motivoFecha" maxlength="300" [(ngModel)]="motivoFecha" placeholder="Ej. se surtió ayer y se capturó hoy" /></label>
+                          <span class="motivos-rapidos">@for (m of motivosFecha; track m) {<button type="button" class="chip" [class.activo]="motivoFecha === m" (click)="motivoFecha = motivoFecha === m ? '' : m">{{ m }}</button>}</span>
+                          <label class="field">¿Por qué? (opcional) <input name="motivoFecha" maxlength="300" [(ngModel)]="motivoFecha" placeholder="Elige uno o escribe otro" /></label>
                           <button class="link" type="button" (click)="cambiandoFecha.set(null)">Cancelar</button>
-                          <button class="btn" type="button" [disabled]="!nuevaFecha || !motivoFecha.trim()" (click)="guardarFecha(s)">Guardar fecha</button>
+                          <button class="btn" type="button" [disabled]="!nuevaFecha" (click)="guardarFecha(s)">Guardar fecha</button>
                         </div>
-                        @if (!motivoFecha.trim()) { <small class="sub">Escribe el motivo para poder guardar la fecha.</small> }
                         @if (error()) { <div class="banner error" role="alert">{{ error() }}</div> }
                       </td>
                     </tr>

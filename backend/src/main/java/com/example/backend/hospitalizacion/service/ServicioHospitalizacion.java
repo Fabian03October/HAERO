@@ -171,7 +171,9 @@ public class ServicioHospitalizacion {
         }
 
         List<Integer> ingresos = cama.getPacientes().stream().map(PacienteInternado::getIdIngreso).toList();
-        List<Object> parametros = new ArrayList<>(List.of(usuario.getId(), Timestamp.valueOf(LocalDateTime.now().minus(ACTUALIZACIONES_EN_DETALLE))));
+        // Cama ocupada: el historial de toda la estancia del paciente (ingreso, indicaciones, cambios, cancelados); libre: 7 días.
+        LocalDateTime desde = ingresos.isEmpty() ? LocalDateTime.now().minus(ACTUALIZACIONES_EN_DETALLE) : LocalDateTime.of(2000, 1, 1, 0, 0);
+        List<Object> parametros = new ArrayList<>(List.of(usuario.getId(), Timestamp.valueOf(desde)));
         String where;
         if (ingresos.isEmpty()) {
             // Cama libre: sus movimientos recientes (quién salió y cuándo).
@@ -187,7 +189,7 @@ public class ServicioHospitalizacion {
             parametros.add(espacio);
             parametros.addAll(ingresos);
         }
-        List<EventoHospitalizacion> actualizaciones = eventos(where, parametros, 100);
+        List<EventoHospitalizacion> actualizaciones = eventos(where, parametros, 500);
         return new DetalleCama(cama, pacientes, actualizaciones, ultimaLectura());
     }
 

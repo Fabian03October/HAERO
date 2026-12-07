@@ -83,7 +83,8 @@ public class ServicioCambioClave {
         String referencia = ServicioInventarioFarmacia.texto(r.referencia());
         if (referencia == null || referencia.length() > 60) throw malo("Falta el paciente o la receta");
         String motivo = ServicioInventarioFarmacia.texto(r.motivo());
-        if (motivo == null) throw malo("Escribe por qué se cambia la clave");
+        // El motivo es opcional: quién y cuándo siempre se guardan.
+        if (motivo == null) motivo = "Sin motivo escrito";
         String nueva = ServicioInventarioFarmacia.texto(r.claveNueva());
         if (nueva == null || medicamentos.findById(nueva).isEmpty()) throw malo("Elige una clave del catálogo");
         String origen = ServicioCarrito.origenSinClave(ServicioInventarioFarmacia.texto(r.claveOriginal()), r.medicamento());

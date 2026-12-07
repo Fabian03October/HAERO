@@ -55,9 +55,12 @@
 .leyenda { display: flex; flex-wrap: wrap; gap: 14px; margin: 0 0 12px; color: var(--color-text-muted); font-size: 12px; }
 .leyenda span { display: inline-flex; align-items: center; gap: 6px; }
 .muestra { width: 14px; height: 14px; border-radius: 4px; }
-.muestra.libre { border: 2px solid var(--color-success-text); background: var(--color-success-bg); }
-.muestra.ocupada { border: 2px solid var(--color-guinda-medio); background: var(--color-guinda-suave); }
-.muestra.novedad { border-radius: 50%; background: var(--color-warn-accent); }
+.muestra.pendiente, .cama.pendiente { border-color: var(--color-warn-accent); background: var(--color-warn-bg); }
+.muestra.surtido, .cama.surtido { border-color: var(--color-success-text); background: var(--color-success-bg); }
+.muestra.nuevo, .cama.nuevo { border-color: var(--color-info-text); background: #e8f2f7; }
+.muestra.cancelado, .cama.cancelado { border-color: var(--color-error-text); background: var(--color-error-bg); }
+.muestra.vacia, .cama.vacia { border-color: var(--color-border); background: var(--color-chip-bg); }
+.muestra { border: 2px solid; }
 
 /* Tarjetas de cama */
 .camas { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
@@ -75,12 +78,28 @@
   transition: transform 0.1s, box-shadow 0.1s;
 }
 .cama:hover { transform: translateY(-2px); box-shadow: 0 10px 20px rgb(60 40 20 / 8%); }
-.cama.libre { border-color: #b9dfc2; background: #f1faf3; color: var(--color-success-text); }
-.cama.ocupada { border-color: var(--color-info-border); background: #fbf4f6; color: var(--color-text-secundario); }
+.cama { color: var(--color-text-secundario); }
+.cama.vacia { color: var(--color-text-muted); }
+.cama.ocupada { border-color: var(--color-info-border); background: #fbf4f6; }
+/* Estado del surtido: color y texto (el color nunca va solo). */
+.cama-estado { font-size: 11px; font-weight: 700; }
+.cama.pendiente .cama-estado { color: var(--color-warn-text); }
+.cama.surtido .cama-estado { color: var(--color-success-text); }
+.cama.nuevo .cama-estado { color: var(--color-info-text); }
+.cama.cancelado .cama-estado { color: var(--color-error-text); }
+.estado-cama { padding: 2px 8px; border: 1px solid; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.estado-cama.pendiente { border-color: var(--color-warn-accent); background: var(--color-warn-bg); color: var(--color-warn-text); }
+.estado-cama.surtido { border-color: var(--color-success-text); background: var(--color-success-bg); color: var(--color-success-text); }
+.estado-cama.nuevo { border-color: var(--color-info-text); background: #e8f2f7; color: var(--color-info-text); }
+.estado-cama.cancelado { border-color: var(--color-error-text); background: var(--color-error-bg); color: var(--color-error-text); }
+.estado-cama.vacia, .estado-cama.ocupada { border-color: var(--color-border); color: var(--color-text-muted); }
+.acciones-cama { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.historial-panel summary { cursor: pointer; list-style: revert; }
+.historial-panel summary h3 { display: inline; }
 .cama.elegida { border-color: var(--color-guinda-medio); box-shadow: 0 0 0 3px var(--color-guinda-borde); }
 .cama-cabecera { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .cama-cabecera strong { overflow: hidden; color: inherit; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.cama.ocupada .cama-cabecera strong { color: var(--color-guinda); }
+.cama:not(.vacia) .cama-cabecera strong { color: var(--color-guinda); }
 .cama-icono { font-size: 22px; line-height: 1.2; }
 .cama-paciente { overflow: hidden; font-size: 12px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .cama small { color: var(--color-text-muted); font-size: 11px; }
@@ -122,47 +141,17 @@
   .areas { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 }
 
-/* Carrito del día */
-.avance { display: grid; gap: 6px; margin-bottom: 14px; color: var(--color-text-muted); font-size: 13px; }
-.avance strong { color: var(--color-guinda); }
-.avance-barra { height: 8px; }
-.avance-barra span { background: var(--color-success-text); }
-.confirmar { display: grid; gap: 10px; margin: 0 0 14px; padding: 14px; border: 2px solid var(--color-warn-accent); border-radius: 12px; background: #fffaf0; }
-.confirmar-cabecera { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.confirmar-cabecera strong { color: var(--color-guinda); font-size: 14px; }
-.candidatos { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-.candidato { display: grid; gap: 2px; padding: 8px 10px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-card); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
-.candidato strong { color: var(--color-guinda); }
-.candidato small { color: var(--color-text-muted); }
-.candidato.elegido { border-color: var(--color-guinda-medio); box-shadow: 0 0 0 3px var(--color-guinda-borde); }
-.confirmar-piezas { align-items: center; font-size: 13px; }
-.confirmar-piezas label { color: var(--color-text-muted); font-weight: 700; }
-.confirmar-piezas input { flex-grow: 0; width: 90px; padding: 8px 10px; border: 1px solid var(--color-border-campo); border-radius: 8px; font: inherit; }
 .check { display: inline-flex; align-items: center; gap: 6px; color: var(--color-text-secundario); font-size: 13px; }
 
 .carrito { display: grid; gap: 10px; }
-.carrito-cama { border: 1px solid var(--color-linea); border-radius: 12px; overflow: hidden; }
+.carrito-cama { border: 1px solid var(--color-linea); border-radius: 12px; }
+.carrito-cama-cabecera { border-radius: 12px 12px 0 0; }
 .carrito-cama-cabecera { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; padding: 8px 12px; background: var(--color-guinda-suave); font-size: 13px; }
 .carrito-cama-cabecera strong { color: var(--color-guinda); }
 .carrito-cama-cabecera small { color: var(--color-text-muted); }
 .carrito-cama ul { margin: 0; padding: 0; list-style: none; }
-.linea-carrito { display: grid; grid-template-columns: 90px minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 8px 12px; border-top: 1px solid #f3efe9; font-size: 12px; }
 .linea-nombre { min-width: 0; }
 .linea-cifras { color: var(--color-text-secundario); font-weight: 800; }
-.estado-linea { justify-self: start; padding: 2px 8px; border-radius: 999px; background: var(--color-chip-bg); color: var(--color-text-muted); font-size: 11px; font-weight: 700; }
-.linea-carrito.PENDIENTE .estado-linea { background: #fff3e2; color: var(--color-warn-strong); }
-.linea-carrito.PARCIAL .estado-linea { background: var(--color-dorado-suave); color: #7a5b17; }
-.linea-carrito.SURTIDO .estado-linea { background: var(--color-success-bg); color: var(--color-success-text); }
-.linea-carrito.SURTIDO .linea-nombre { color: var(--color-text-tenue); }
-.linea-carrito.SUSPENDIDO .linea-nombre { color: var(--color-text-tenue); text-decoration: line-through; }
-.linea-carrito.sin-clave { opacity: 0.65; }
-
-@media (max-width: 640px) {
-  .linea-carrito { grid-template-columns: minmax(0, 1fr) auto; }
-  .estado-linea { grid-column: 1 / -1; }
-}
-
-.avance-fila { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .despues { display: grid; gap: 6px; margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--color-warn-border); border-left: 5px solid var(--color-warn-accent); border-radius: 12px; background: var(--color-warn-bg-soft); font-size: 12px; }
 .despues > strong { color: var(--color-warn-text); font-size: 13px; }
 .despues-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -172,68 +161,101 @@
 .pill-ayer { background: var(--color-error-text); color: #fff; }
 .pill-revisar { background: var(--color-warn-bg); color: var(--color-warn-text); }
 
-/* Despachar carrito: pasos 1 indicaciones, 2 surtir, 3 finalizar. */
-.pasos { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; padding: 0; list-style: none; }
-.pasos button { padding: 8px 14px; border: 1px solid #d8d2c8; border-radius: 999px; background: var(--color-card); font: inherit; font-weight: 700; cursor: pointer; }
-.pasos button.activo { border-color: var(--color-guinda-medio); background: var(--color-guinda-medio); color: #fff; }
-.acciones-paso { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 14px; }
-.solo-impresion { display: none; }
-
-/* Impresión del carrito: solo el formato, sin menús, áreas ni botones. */
-@media print {
-  :host ::ng-deep app-topbar, :host ::ng-deep app-sidebar { display: none !important; }
-  .main { padding: 0; background: var(--color-card); }
-  .hero, .areas, .lateral-hosp, .no-imprimir, .barra, .leyenda, .privacidad, .confirmar { display: none !important; }
-  .hosp { display: block; }
-  .card { padding: 0; border: 0; box-shadow: none; }
-  .solo-impresion { display: block; }
-  .encabezado-impresion { margin-bottom: 10px; }
-  .encabezado-impresion h2 { margin: 2px 0; font-size: 16px; }
-  .encabezado-impresion span, .encabezado-impresion strong { font-size: 11px; }
-  .carrito-cama { break-inside: avoid; border-color: #999; }
-  .carrito-cama-cabecera { background: #eee; }
-  .linea-carrito { grid-template-columns: 70px minmax(0, 1fr) 50px; font-size: 11px; }
-  .firmas { display: grid !important; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 40px; font-size: 11px; text-align: center; }
-  .firmas span { display: block; height: 36px; border-bottom: 1px solid #000; margin-bottom: 4px; }
-}
-
 .despues.cancelados { border-color: var(--color-error-border); border-left-color: var(--color-error-text); background: var(--color-error-bg); }
 .despues.cancelados > strong { color: var(--color-error-text); }
-.carrito-cama-cabecera .imprimir-cama { margin-left: auto; }
 .cancelado-texto { color: var(--color-error-text); font-weight: 700; }
 .link.danger { color: var(--color-danger-link); }
 .EVENTO_MODIFICADO, .evento.MEDICAMENTO_MODIFICADO { border-left-color: #6f5bd1; }
 
-/* HU42: elegir de qué medicamento es una caja con código nuevo. */
-.codigo-nuevo { display: grid; gap: 10px; margin-top: 12px; padding: 14px; border: 1px solid var(--color-warn-border); border-radius: 10px; background: var(--color-warn-bg-soft); }
-.filtro-codigo-nuevo { padding: 8px 10px; border: 1px solid var(--color-border-campo); border-radius: 7px; font: inherit; }
 .opciones-codigo { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; max-height: 260px; overflow-y: auto; }
 .opciones-codigo button { display: grid; gap: 2px; text-align: left; padding: 8px 10px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-card); font: inherit; cursor: pointer; }
 .opciones-codigo button:hover, .opciones-codigo button:focus-visible { border-color: var(--color-guinda-medio); }
 .opciones-codigo small { color: var(--color-text-muted); }
-
-/* Historial de la cama (7 días) dentro del carrito. */
-.historial-cama { display: grid; gap: 10px; margin-bottom: 14px; padding: 12px; border: 1px solid var(--color-linea); border-radius: 12px; background: var(--color-fondo-suave, #faf8f5); }
-.historial-dia { border: 1px solid var(--color-linea); border-radius: 10px; overflow: hidden; background: var(--color-card); }
-.historial-dia-cabecera { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; font-size: 13px; text-transform: capitalize; }
-.historial-titulo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
-.historial-titulo strong { color: var(--color-guinda); }
-.historial-titulo button { margin-left: auto; }
-.fila-historial { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 12px; border-top: 1px solid #f3efe9; font-size: 12px; }
-.fila-historial:not(:has(input)) { grid-template-columns: minmax(0, 1fr) auto; }
-.fila-historial.sin-clave { opacity: 0.65; }
-.estado-linea.pendiente { background: #fff3e2; color: var(--color-warn-strong); }
-.estado-linea.surtido { background: var(--color-success-bg); color: var(--color-success-text); }
-
-
-.nota-elegidos { margin: 0 0 10px; color: var(--color-text-muted); font-size: 12px; }
-
-/* Todas las indicaciones de la estancia, debajo del historial de 7 días. */
-.subtitulo-historial { margin: 18px 0 6px; font-size: 1rem; }
 
 /* Buscador de pacientes en todas las áreas. */
 .buscar-todas { display: flex; gap: 8px; margin-bottom: 12px; }
 .buscar-todas input { flex: 1 1 auto; min-width: 0; }
 .resultados-busqueda { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
 .resultado { display: flex; flex-wrap: wrap; gap: 8px; text-align: left; padding: 8px 10px; border: 1px solid var(--color-borde, #ddd); border-radius: 8px; background: var(--color-card); cursor: pointer; }
-.pz-varios { width: 70px; }
+
+/* El paciente que se eligió en el mapa: primero y resaltado. */
+.carrito-cama.arriba { border-color: var(--color-guinda-medio); box-shadow: 0 0 0 3px var(--color-guinda-borde); }
+
+/* Botones de ícono (🕘, ⋯, ✕) y cierre de ventanas (⊗). */
+.icono { position: relative; display: inline-grid; place-items: center; min-width: 32px; height: 32px; padding: 0 6px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-card); font: inherit; font-size: 16px; line-height: 1; cursor: pointer; list-style: none; }
+.icono::-webkit-details-marker { display: none; }
+.icono:hover { border-color: var(--color-guinda-medio); }
+.icono .aviso { position: absolute; top: -8px; right: -8px; min-width: 18px; height: 18px; font-size: 10px; }
+.cerrar-x { border: 0; background: none; color: var(--color-text-muted); font-size: 22px; line-height: 1; cursor: pointer; }
+.cerrar-x:hover { color: var(--color-guinda); }
+
+/* Panel de la cama en el mapa: secciones plegables. */
+.seccion-panel { margin-top: 10px; }
+.seccion-panel > summary { margin-bottom: 8px; color: var(--color-guinda); font-size: 13px; font-weight: 800; cursor: pointer; }
+
+/* (b) Indicaciones del área: un renglón por paciente. */
+.lista-pacientes { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.fila-paciente { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--color-linea); border-radius: 12px; }
+.fila-paciente strong { color: var(--color-guinda); font-size: 13px; }
+.fila-paciente.arriba, .carrito-cama.arriba { border-color: var(--color-guinda-medio); box-shadow: 0 0 0 3px var(--color-guinda-borde); }
+
+/* Ventanas (historial, indicaciones del día, surtir, resumen). */
+.modal-fondo { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: rgb(30 20 15 / 45%); }
+.modal { display: grid; gap: 10px; width: min(720px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; padding: 18px 20px; border-radius: 16px; background: var(--color-card); box-shadow: 0 20px 50px rgb(0 0 0 / 25%); }
+.modal-cabecera { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.modal-cabecera h2 { margin: 0; color: var(--color-guinda); font-size: 17px; }
+.modal-cuerpo { display: grid; gap: 6px; }
+.modal-pie { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+.dia-titulo { margin: 10px 0 2px; color: var(--color-guinda); font-size: 13px; text-transform: capitalize; }
+.fila-indicacion { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--color-linea); border-radius: 10px; font-size: 12px; }
+.fila-indicacion.suspendida b { color: var(--color-text-tenue); text-decoration: line-through; }
+.estado-linea { justify-self: start; padding: 2px 8px; border-radius: 999px; background: var(--color-chip-bg); color: var(--color-text-muted); font-size: 11px; font-weight: 700; white-space: nowrap; }
+.estado-linea.surtido { background: var(--color-success-bg); color: var(--color-success-text); }
+.estado-linea.pendiente { background: #fff3e2; color: var(--color-warn-strong); }
+
+/* (c) Carrito: tarjetas a la izquierda, panel 🛒 a la derecha. */
+.carrito-vista { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); gap: 18px; align-items: start; }
+.carrito-vista h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
+.fecha-carrito { display: inline-flex; align-items: center; gap: 6px; color: var(--color-text-muted); font-size: 13px; font-weight: 600; }
+.fecha-carrito input { padding: 4px 8px; border: 1px solid var(--color-border-campo); border-radius: 8px; font: inherit; }
+.fecha-carrito.otro-dia input { border-color: var(--color-warn-accent); background: var(--color-warn-bg); }
+.carrito-cama-cabecera { align-items: center; }
+.carrito-cama-cabecera .icono:first-of-type { margin-left: auto; }
+.cambio-fecha { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; background: var(--color-warn-bg-soft); }
+.renglones { display: grid; }
+.renglon { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(70px, 0.7fr) minmax(150px, 1.2fr) 92px 84px 36px; align-items: center; gap: 10px; padding: 8px 12px; border-top: 1px solid #f3efe9; font-size: 12px; }
+.renglon.cabeza { padding-block: 5px; color: var(--color-text-muted); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; }
+.renglon.SURTIDO .linea-nombre b { color: var(--color-text-tenue); }
+.renglon.SUSPENDIDO .linea-nombre b { color: var(--color-text-tenue); text-decoration: line-through; }
+.renglon.sin-clave { opacity: 0.7; }
+.renglon.extra { background: var(--color-dorado-suave); }
+.renglon .lote, .fecha-renglon { width: 100%; min-width: 0; padding: 5px 6px; border: 1px solid var(--color-border-campo); border-radius: 6px; font: inherit; font-size: 12px; background: var(--color-card); }
+.ya-surtido { color: var(--color-success-text); font-weight: 800; white-space: nowrap; }
+.ya-surtido.revisar { color: var(--color-warn-text); }
+.ya-surtido.revisar::after { content: ' ⚠'; }
+.menu { position: relative; }
+.menu-lista { position: absolute; right: 0; z-index: 20; display: grid; min-width: 180px; padding: 6px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-card); box-shadow: 0 12px 30px rgb(0 0 0 / 15%); }
+.menu-lista button { padding: 8px 10px; border: 0; border-radius: 6px; background: none; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.menu-lista button:hover { background: var(--color-guinda-suave); }
+.panel-carrito { position: sticky; top: 16px; display: grid; gap: 10px; max-height: calc(100dvh - 32px); overflow-y: auto; }
+.panel-carrito h2 { margin: 0; }
+.lista-carrito { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.lista-carrito li { display: grid; grid-template-columns: minmax(0, 1fr) 64px auto; align-items: center; gap: 8px; padding: 8px; border: 1px solid var(--color-linea); border-radius: 10px; font-size: 12px; }
+.lista-carrito li.por-decidir { border-color: var(--color-error-border); background: var(--color-error-bg); }
+.lista-carrito .cantidad { width: 100%; padding: 5px 6px; border: 1px solid var(--color-border-campo); border-radius: 6px; font: inherit; text-align: right; }
+.btn.ancho { width: 100%; justify-content: center; }
+.despues-fila.decidir { padding: 6px 0; }
+details.despues > summary { cursor: pointer; }
+
+/* Avisos del carrito: siempre a la vista aunque se esté abajo en la lista. */
+.banner.flotante { position: sticky; top: 8px; z-index: 10; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+@media (max-width: 1100px) {
+  .carrito-vista { grid-template-columns: minmax(0, 1fr); }
+  .panel-carrito { position: static; max-height: none; }
+}
+@media (max-width: 760px) {
+  .renglon { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .renglon.cabeza { display: none; }
+  .renglon > :nth-child(2), .renglon > :nth-child(4) { grid-column: 1 / -1; }
+}

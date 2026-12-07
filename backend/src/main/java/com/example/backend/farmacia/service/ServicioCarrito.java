@@ -287,12 +287,19 @@ public class ServicioCarrito {
             }
         });
 
-        // Lo que se metió hoy al carrito y después se canceló: avisar para sacarlo.
+        // Lo que se metió hoy al carrito y después se canceló: avisar para sacarlo. Si ya estaba cancelado cuando se surtió,
+        // se surtió a propósito desde el historial: va como surtido, no como "por sacar".
         enCarrito.forEach((clave, piezas) -> {
             String solucion = aditivos.get(clave);
             if (!activos.containsKey(clave) && piezas > 0 && !(solucion != null && activos.containsKey(solucion))) {
                 Map<String, Object> cancelacion = cancelacion(idIngreso, clave);
                 String nombre = medicamentoRepository.findById(clave).map(Medicamento::getNombreGenerico).orElse(clave);
+                LocalDateTime surtido = primeraEntrega(folio(dia, idIngreso), clave);
+                if (!(cancelacion.get("en") instanceof Timestamp cancelado) || (surtido != null && !surtido.isBefore(cancelado.toLocalDateTime()))) {
+                    lineas.add(new LineaCarrito(clave, nombre, true, "Del historial", null, piezas, "SURTIDO", null, lotes.get(clave),
+                            false, false, false, null, null, null, 0, false, null));
+                    return;
+                }
                 lineas.add(new LineaCarrito(clave, nombre, true, null, null, piezas, "SUSPENDIDO", null, lotes.get(clave), false, false, false,
                         cancelacion.get("en") instanceof Timestamp t ? t.toLocalDateTime() : null, (String) cancelacion.get("por"), null, 0, false, null));
             }
@@ -300,6 +307,16 @@ public class ServicioCarrito {
         // Primero lo pendiente de ayer, luego lo de hoy y al final lo de después de la 1:00 p.m.
         lineas.sort(Comparator.comparingInt((LineaCarrito l) -> l.isPendienteDeAyer() ? 0 : l.isDespuesDelCierre() ? 2 : 1));
         return lineas;
+    }
+
+    /** Cuándo se surtió por primera vez esa clave en la receta del día (para saber si fue antes o después de cancelarse). */
+    private LocalDateTime primeraEntrega(String folio, String clave) {
+        Timestamp t = haero.queryForObject("""
+                SELECT MIN(e.fecha) FROM farmacia_entrega e JOIN farmacia_receta r ON r.id = e.receta_id
+                JOIN farmacia_entrega_partida p ON p.entrega_id = e.id JOIN farmacia_receta_clave rc ON rc.id = p.receta_clave_id
+                WHERE r.folio = ? AND rc.medicamento_clave = ?
+                """, Timestamp.class, folio, clave);
+        return t == null ? null : t.toLocalDateTime();
     }
 
     /** Cuándo y qué médico canceló el medicamento (el más reciente de esa clave). */
@@ -458,6 +475,8 @@ public class ServicioCarrito {
         LineaCarrito linea = delDia.stream()
                 .filter(l -> clave.equals(l.getClave()) && !"SUSPENDIDO".equals(l.getEstado())).findFirst()
                 .or(() -> request.isDesdeHistorial() ? noSurtidoEnHistorial(internado.idIngreso, clave, hoy) : java.util.Optional.empty())
+                // Desde el historial se puede surtir cualquier medicamento que se le indicó en la estancia (lo decide Farmacia).
+                .or(() -> request.isDesdeHistorial() ? indicadoEnEstancia(internado.idIngreso, clave) : java.util.Optional.empty())
                 // Aditivo de una solución: no hace falta que la clave esté indicada (se da de baja la clave que se surte).
                 .or(() -> aditivoDe != null ? java.util.Optional.of(new LineaCarrito(clave, null, true, "Aditivo de la solución " + aditivoDe, null, 0,
                         "PENDIENTE", null, null, false, false, false, null, null, null, 0, false, null)) : java.util.Optional.empty())
@@ -621,6 +640,13 @@ public class ServicioCarrito {
     }
 
     /** Lo que quedó pendiente en un día anterior (de los últimos 7) y no se surtió después. */
+    private java.util.Optional<LineaCarrito> indicadoEnEstancia(int idIngreso, String clave) {
+        List<String> nombres = haero.queryForList("SELECT TOP 1 medicamento FROM hosp_medicamento WHERE id_ingreso = ? AND clave = ? ORDER BY indicado_en DESC",
+                String.class, idIngreso, clave);
+        return nombres.isEmpty() ? java.util.Optional.empty() : java.util.Optional.of(new LineaCarrito(clave, nombres.get(0), true, "Del historial", null, 0,
+                "PENDIENTE", null, null, false, false, false, null, null, null, 0, false, null));
+    }
+
     private java.util.Optional<LineaCarrito> noSurtidoEnHistorial(int idIngreso, String clave, LocalDate hoy) {
         return diasHistorial(idIngreso, hoy).stream()
                 .filter(dia -> dia.dia().isBefore(hoy) && !dia.surtidasDespues().contains(clave))

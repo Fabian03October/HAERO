@@ -156,6 +156,11 @@ export interface IndicacionEstancia {
   piezasSurtidas: number;
 }
 
+/** Llave de una indicación para elegirla al imprimir (igual en el historial y en la hoja). */
+export function llaveIndicacion(clave: string | null, medicamento: string | null, folio: number | null): string {
+  return `${clave ?? medicamento ?? ''}|${folio ?? ''}`;
+}
+
 export interface CamaCarrito {
   espacio: string;
   idIngreso: number;

@@ -71,6 +71,7 @@ export class HojasBaja {
   readonly inicioAnio = `${new Date().getFullYear()}-01-01`;
   nuevaFecha = '';
   motivoFecha = '';
+  readonly motivosFecha = ['Se surtió otro día y se capturó después', 'Se equivocó de fecha al surtir', 'Error del médico en la indicación'];
   empezarCambioFecha(s: SurtidoHistorial): void {
     this.error.set('');
     this.aviso.set('');
@@ -79,7 +80,7 @@ export class HojasBaja {
     this.motivoFecha = '';
   }
   guardarFecha(s: SurtidoHistorial): void {
-    if (!this.nuevaFecha || !this.motivoFecha.trim()) return this.error.set('Pon la fecha real y el motivo.');
+    if (!this.nuevaFecha) return this.error.set('Pon la fecha real.');
     this.api.cambiarFechaSurtido(s.entregas, this.nuevaFecha, this.motivoFecha.trim()).subscribe({
       next: (cambiadas) => {
         this.cambiandoFecha.set(null);

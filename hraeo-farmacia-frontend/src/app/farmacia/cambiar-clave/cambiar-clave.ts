@@ -38,6 +38,8 @@ export class CambiarClave {
   readonly elegida = signal<{ clave: string; nombre: string } | null>(null);
   readonly paraTodos = signal<boolean | null>(null);
   readonly motivo = signal('');
+  // Motivos frecuentes: un toque y listo (también se puede escribir otro o dejarlo vacío).
+  readonly motivosRapidos = ['Error del médico en la clave', 'No hay existencia de la clave indicada', 'Misma presentación con otra clave', 'Llegó sin clave del catálogo'];
   readonly guardando = signal(false);
   readonly error = signal<string | null>(null);
 
@@ -58,7 +60,6 @@ export class CambiarClave {
     const motivo = this.motivo().trim();
     if (!elegida) return this.error.set('Elige la clave correcta.');
     if (paraTodos === null) return this.error.set(`Indica si es solo para ${this.soloPara()} o para todos.`);
-    if (!motivo) return this.error.set('Escribe por qué se cambia la clave.');
     this.error.set(null);
     this.guardando.set(true);
     this.api.cambiarClave({

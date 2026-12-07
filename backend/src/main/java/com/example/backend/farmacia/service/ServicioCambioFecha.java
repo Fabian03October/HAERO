@@ -35,7 +35,8 @@ public class ServicioCambioFecha {
     public int cambiar(List<Long> entregas, LocalDate dia, String motivo, String nombreUsuario) {
         String razon = ServicioInventarioFarmacia.texto(motivo);
         if (entregas == null || entregas.isEmpty()) throw malo("Elige el surtido");
-        if (razon == null) throw malo("Escribe por qué se cambia la fecha");
+        // El motivo es opcional: quién y cuándo siempre se guardan.
+        if (razon == null) razon = "Sin motivo escrito";
         if (dia == null || dia.isAfter(LocalDate.now()) || dia.isBefore(LocalDate.now().withDayOfYear(1))) {
             throw malo("La fecha puede ser de hoy o de días anteriores desde el 1 de enero");
         }

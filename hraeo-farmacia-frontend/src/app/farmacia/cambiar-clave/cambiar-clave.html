@@ -31,8 +31,13 @@
     <label><input type="radio" name="alcance" [checked]="paraTodos() === true" (change)="paraTodos.set(true)" /> Para todos (se recuerda la próxima vez que llegue {{ claveOriginal() ?? 'este medicamento' }})</label>
   </fieldset>
 
-  <label class="motivo">Motivo
-    <input type="text" maxlength="300" placeholder="Ej. el médico puso .00 y lo que hay es .01" [ngModel]="motivo()" (ngModelChange)="motivo.set($event)" />
+  <div class="motivos-rapidos" role="group" aria-label="Motivos frecuentes">
+    @for (m of motivosRapidos; track m) {
+      <button type="button" class="chip" [class.activo]="motivo() === m" (click)="motivo.set(motivo() === m ? '' : m)">{{ m }}</button>
+    }
+  </div>
+  <label class="motivo">Motivo (opcional)
+    <input type="text" maxlength="300" placeholder="Elige uno de arriba o escribe otro" [ngModel]="motivo()" (ngModelChange)="motivo.set($event)" />
   </label>
 
   @if (error()) { <p class="error" role="alert">{{ error() }}</p> }

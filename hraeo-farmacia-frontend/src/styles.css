@@ -283,3 +283,8 @@ h1 {
   max-width: 60ch;
   cursor: help;
 }
+
+/* Motivos frecuentes: botones de un toque arriba del campo de motivo (el motivo es opcional). */
+.motivos-rapidos { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+.motivos-rapidos .chip { padding: 5px 10px; border: 1px solid var(--color-border); border-radius: 999px; background: var(--color-card); color: var(--color-text-secundario); font: inherit; font-size: 12px; cursor: pointer; }
+.motivos-rapidos .chip.activo { border-color: var(--color-guinda-medio); background: var(--color-guinda-medio); color: #fff; }
