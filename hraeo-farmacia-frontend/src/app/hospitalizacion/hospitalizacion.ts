@@ -57,7 +57,8 @@ export interface RenglonExtra {
   max: string;
 }
 // Candidato con lo que el carrito necesita saber de un renglón extra.
-type Candidato = CandidatoCarrito & { historial?: boolean; fecha?: string; llaveExtra?: string };
+// egresado: ya salió del hospital; se registra lo que consumió en un día de su estancia (rango: días que se pueden elegir).
+type Candidato = CandidatoCarrito & { historial?: boolean; fecha?: string; llaveExtra?: string; egresado?: boolean; rango?: { min: string; max: string } };
 
 // Hospitalización: camas por área con quién está, sus medicamentos y las novedades que SICOMED
 // detecta en Intelisis (ingresos, egresos, cambios de cama, medicamentos nuevos o suspendidos).
@@ -157,9 +158,12 @@ export class Hospitalizacion {
   }
 
   // Carrito: los que siguen en cama con algo de hoy o con renglones agregados del historial (los egresados van en su aviso).
+  // Con pacientes marcados en el paso 1 solo salen esos; sin marcar, todos.
   readonly camasCarrito = computed(() => {
     const extras = this.extras();
-    return this.primeroArriba((this.carrito()?.camas ?? []).filter((cama) => !cama.egresado && (cama.lineas.length || extras.get(cama.idIngreso)?.length)));
+    const elegidos = this.elegidosImprimir();
+    return this.primeroArriba((this.carrito()?.camas ?? []).filter((cama) => !cama.egresado && (cama.lineas.length || extras.get(cama.idIngreso)?.length)
+      && (!elegidos.size || elegidos.has(cama.idIngreso))));
   });
 
   // Panel 🛒: lo que ya está en el carrito, renglón por renglón (incluye lo cancelado o de egresados, que se decide).
@@ -450,8 +454,17 @@ export class Hospitalizacion {
     this.codigoDesconocido.set(null);
     this.api.escanear(this.area(), codigo, lote).subscribe({
       next: (escaneo) => {
-        const conExtras = { ...escaneo, candidatos: [...escaneo.candidatos, ...this.candidatosExtra(escaneo.clave, escaneo.candidatos)] };
-        this.prepararSurtido(conExtras, conExtras.candidatos[0]);
+        const elegidos = this.elegidosImprimir();
+        const todos = [...escaneo.candidatos, ...this.candidatosExtra(escaneo.clave, escaneo.candidatos)];
+        // Con pacientes elegidos en el paso 1, la caja solo va a ellos.
+        const candidatos = elegidos.size ? todos.filter((c) => elegidos.has(c.idIngreso)) : todos;
+        if (!candidatos.length) {
+          this.avisarCarrito(`${escaneo.medicamento} lo tienen pendiente pacientes que no elegiste (cama ${todos.map((c) => c.espacio).join(', ')}). `
+            + 'Toca "Ver todos" para surtirles.', 'warn');
+          this.campoCodigo()?.nativeElement.focus();
+          return;
+        }
+        this.prepararSurtido({ ...escaneo, candidatos }, candidatos[0]);
       },
       error: (error) => {
         this.porSurtir.set(null);
@@ -655,6 +668,38 @@ export class Hospitalizacion {
     this.avisarCarrito(`${i.medicamento} se agregó a la tarjeta de la cama ${cama.espacio}. Escanéalo o usa S.S.E. y entra al carrito.`, 'info');
   }
 
+  /** Paciente que ya salió: "Surtir" registra lo que consumió en un día de su estancia (hasta ayer), con su hoja de ese día. */
+  surtirEgresado(idIngreso: number, i: IndicacionEstancia): void {
+    const h = this.historiales().get(idIngreso);
+    if (!i.clave || !h) return;
+    const rango = this.rangoDiaAnterior(i);
+    if (rango.min > rango.max) {
+      this.avisarCarrito(`${i.medicamento} se indicó hoy: solo se puede registrar en un día anterior.`, 'warn');
+      return;
+    }
+    const candidato: Candidato = { idIngreso, espacio: h.espacio, paciente: h.paciente, sugeridas: 0, entregadas: 0,
+      fecha: rango.max, egresado: true, rango };
+    this.prepararSurtido({ clave: i.clave, medicamento: i.medicamento, lote: null, candidatos: [candidato] }, candidato);
+  }
+
+  fechaCandidato(fecha: string): void {
+    const c = this.candidato();
+    if (!c?.rango || !fecha) return;
+    const dia = fecha < c.rango.min ? c.rango.min : fecha > c.rango.max ? c.rango.max : fecha;
+    this.candidato.set({ ...c, fecha: dia });
+  }
+
+  // Pacientes que ya salieron de la cama (últimos 15 días): su historial, para ver o registrar lo que consumieron.
+  verAnterior(idIngreso: number): void {
+    this.historiales.update((m) => { const n = new Map(m); n.delete(idIngreso); return n; });
+    this.abrirModal(idIngreso, 'HISTORIAL');
+  }
+
+  verTodosEnCarrito(): void {
+    this.elegidosImprimir.set(new Set());
+    this.pacienteArriba.set(null);
+  }
+
   quitarExtra(idIngreso: number, llave: string): void {
     this.extras.update((m) => {
       const lista = (m.get(idIngreso) ?? []).filter((e) => e.llave !== llave);
@@ -820,6 +865,25 @@ export class Hospitalizacion {
         this.cargarHistorial(candidato.idIngreso);
       }
     };
+    if (candidato.egresado) {
+      const pestana = pestanaParaImprimir();
+      this.surtiendo.set(true);
+      this.api.surtirDiaAnterior(candidato.idIngreso, fecha, escaneo.clave, piezas, lote).subscribe({
+        next: (r) => {
+          this.surtiendo.set(false);
+          this.porSurtir.set(null);
+          this.candidato.set(null);
+          this.listoDiaAnterior(r, `${piezas} pzs de ${escaneo.medicamento} (${candidato.paciente ?? 'paciente'}, ya egresado)`, pestana);
+          this.cargarHistorial(candidato.idIngreso);
+        },
+        error: (error) => {
+          pestana?.close();
+          this.surtiendo.set(false);
+          this.avisarCarrito(mensajeDeError(error, 'No se pudo registrar con esa fecha.'), 'error');
+        },
+      });
+      return;
+    }
     if (fecha < this.hoyCarrito && !candidato.aditivoDe) {
       const sesion = this.sesionDiaAnterior();
       this.surtiendo.set(true);
@@ -1052,10 +1116,11 @@ export class Hospitalizacion {
     });
   }
 
-  /** Desde el mapa: al carrito o a las indicaciones del área, con ese paciente hasta arriba; null = toda el área. */
-  irAlCarrito(idIngreso: number | null, vista: 'INDICACIONES' | 'CARRITO'): void {
+  /** "Surtir" del mapa: siempre al paso 1 (lista de pacientes para elegir); desde una cama, ese paciente ya marcado y arriba. */
+  irAlCarrito(idIngreso: number | null): void {
     this.pacienteArriba.set(idIngreso);
-    this.cambiarVista(vista);
+    if (idIngreso !== null) this.elegidosImprimir.set(new Set([idIngreso]));
+    this.cambiarVista('INDICACIONES');
   }
 
   /** Color y texto de la cama en el mapa (el color nunca va solo: siempre lleva su texto). */

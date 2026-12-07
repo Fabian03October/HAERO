@@ -236,7 +236,25 @@ export class AltaInicialFarmacia {
     };
   });
 
+  // Almacén: cuántas debería haber de cada lote según Intelisis (menos lo de Farmacia), en piezas; se sugiere al contar.
+  private readonly sugeridas = signal<Record<string, number>>({});
+
+  /** Cajas que debería haber del lote según Intelisis (null si Intelisis no lo tiene). */
+  sugerida(r: RenglonConteo): number | null {
+    const piezas = this.sugeridas()[`${r.clave}|${r.lote}`.toUpperCase()];
+    if (piezas === undefined) return null;
+    return Math.round((piezas / (r.piezasPorCaja || 1)) * 10) / 10;
+  }
+
+  usarSugerida(r: RenglonConteo): void {
+    const n = this.sugerida(r);
+    if (n === null) return;
+    this.escribir(r, String(Math.round(n)));
+    this.guardarCantidad(r);
+  }
+
   constructor() {
+    if (this.enAlmacen) this.api.sugeridasConteoAlmacen().subscribe({ next: (s) => this.sugeridas.set(s), error: () => this.sugeridas.set({}) });
     this.cargar();
     const reloj = setInterval(() => {
       if (!document.hidden && !this.guardando() && !this.estado()?.cerrado) this.cargar(true);

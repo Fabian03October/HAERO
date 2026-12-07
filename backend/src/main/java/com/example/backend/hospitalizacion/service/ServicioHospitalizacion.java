@@ -57,6 +57,8 @@ public class ServicioHospitalizacion {
     // Las notificaciones son de indicaciones médicas (medicamentos nuevos o suspendidos) desde las 12 de la noche.
     private static final String TIPOS_NOVEDAD = "('MEDICAMENTO_NUEVO', 'MEDICAMENTO_SUSPENDIDO', 'MEDICAMENTO_MODIFICADO')";
     private static final Duration ACTUALIZACIONES_EN_DETALLE = Duration.ofDays(7);
+    // Hasta cuántos días atrás se listan los pacientes que ya salieron de la cama (para no llenar el panel).
+    static final Duration ANTERIORES_EN_DETALLE = Duration.ofDays(15);
     private static final Duration SUSPENDIDOS_EN_DETALLE = Duration.ofHours(48);
 
     // Nombres de las centrales de enfermería que se conocen; las demás usan su servicio más común.
@@ -190,7 +192,19 @@ public class ServicioHospitalizacion {
             parametros.addAll(ingresos);
         }
         List<EventoHospitalizacion> actualizaciones = eventos(where, parametros, 500);
-        return new DetalleCama(cama, pacientes, actualizaciones, ultimaLectura());
+        // Egresados de esta cama en los últimos días (los que siguen internados en otra cama se buscan allá).
+        List<DetalleCama.PacienteAnterior> anteriores = haero.query("""
+                SELECT h.id_ingreso, MAX(h.paciente), MAX(h.expediente), MIN(h.fecha_ingreso), MAX(h.egreso_detectado)
+                FROM hosp_estancia h
+                WHERE h.espacio = ? AND h.activa = 0 AND h.egreso_detectado >= ?
+                  AND NOT EXISTS (SELECT 1 FROM hosp_estancia x WHERE x.id_ingreso = h.id_ingreso AND x.activa = 1)
+                GROUP BY h.id_ingreso
+                ORDER BY MAX(h.egreso_detectado) DESC
+                """, (rs, n) -> new DetalleCama.PacienteAnterior(rs.getInt(1), rs.getString(2), rs.getString(3),
+                        rs.getTimestamp(4) == null ? null : rs.getTimestamp(4).toLocalDateTime(),
+                        rs.getTimestamp(5) == null ? null : rs.getTimestamp(5).toLocalDateTime()),
+                espacio, Timestamp.valueOf(LocalDateTime.now().minus(ANTERIORES_EN_DETALLE)));
+        return new DetalleCama(cama, pacientes, actualizaciones, ultimaLectura(), anteriores);
     }
 
     /** Apaga el aviso de la cama para este usuario. */

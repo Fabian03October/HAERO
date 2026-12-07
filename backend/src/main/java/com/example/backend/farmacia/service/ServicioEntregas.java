@@ -109,6 +109,9 @@ public class ServicioEntregas {
         this.inventario = inventario;
     }
 
+    // Inicio del mensaje 409 de una receta cancelada: Ventanilla lo reconoce para ofrecer reabrirla.
+    public static final String RECETA_CANCELADA = "RECETA CANCELADA: la receta ";
+
     @Transactional
     public EntregaResponse registrar(RegistrarEntregaRequest request, String nombreUsuario) {
         String folio = ServicioInventarioFarmacia.texto(request.getFolioReceta());
@@ -122,8 +125,12 @@ public class ServicioEntregas {
         Receta receta = recetaRepository.findByFolioIgnoreCase(folio).orElse(null);
         if (receta == null) {
             receta = nuevaReceta(folio, request.getPaciente(), clavesPedidas, usuario);
+        } else if (Receta.CANCELADA.equals(receta.getEstado()) && !request.isReabrirCancelada()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, RECETA_CANCELADA + receta.getFolio() + " se canceló al devolverla en Devoluciones. "
+                    + "Si fue un error al capturar, se puede reabrir y surtir.");
         } else if (Receta.CANCELADA.equals(receta.getEstado())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "La receta " + receta.getFolio() + " se canceló (se devolvió por cancelación): ya no se surte");
+            // Reabierta: vuelve a quedar con lo que le falta; el estado se recalcula al guardar esta entrega.
+            receta.setEstado(estado(receta));
         } else if (Receta.SURTIDA.equals(receta.getEstado())) {
             // HU28 CA2: el folio no se registra dos veces; una receta surtida ya no recibe entregas.
             throw new ResponseStatusException(HttpStatus.CONFLICT, "La receta " + receta.getFolio() + " ya se surtió por completo");

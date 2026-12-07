@@ -77,8 +77,7 @@
                     <small class="sub">{{ a.camas }} camas · {{ a.ocupadas }} ocupadas · {{ a.libres }} libres · {{ a.pacientes }} pacientes</small>
                   </div>
                   <span class="acciones">
-                    <button class="btn secondary" type="button" (click)="irAlCarrito(null, 'INDICACIONES')">📋 Indicaciones</button>
-                    <button class="btn" type="button" title="Carrito del área con todos los pacientes" (click)="irAlCarrito(null, 'CARRITO')">🛒 Surtir</button>
+                    <button class="btn" type="button" title="Paso 1: elige a qué pacientes surtir (o imprimir sus indicaciones)" (click)="irAlCarrito(null)">🛒 Surtir</button>
                   </span>
                 </div>
                 <div class="barra">
@@ -136,8 +135,7 @@
                         <strong>👤 {{ item.paciente.nombre ?? 'Paciente' }}</strong>
                         <small>Exp. {{ item.paciente.expediente ?? '—' }} · {{ item.paciente.servicio ?? '' }} · {{ dias(item.paciente.diasInternado) }}</small>
                         <span class="acciones-cama">
-                          <button class="btn chico" type="button" (click)="irAlCarrito(item.paciente.idIngreso, 'CARRITO')">🛒 Surtir</button>
-                          <button class="btn secondary chico" type="button" (click)="irAlCarrito(item.paciente.idIngreso, 'INDICACIONES')">📋 Indicaciones</button>
+                          <button class="btn chico" type="button" title="Paso 1 con este paciente ya marcado; puedes marcar más" (click)="irAlCarrito(item.paciente.idIngreso)">🛒 Surtir</button>
                         </span>
                       </div>
 
@@ -188,6 +186,20 @@
                         }
                       </ol>
                     </details>
+                    @if (d.anteriores.length) {
+                      <details class="seccion-panel" [open]="!d.pacientes.length">
+                        <summary>Estuvieron en esta cama ({{ d.anteriores.length }}) · últimos 15 días</summary>
+                        <small class="sub">Ya salieron del hospital. Abre su historial para verlo o registrar lo que consumió (queda en su hoja de ese día).</small>
+                        <div class="anteriores">
+                          @for (p of d.anteriores; track p.idIngreso) {
+                            <button type="button" class="anterior" (click)="verAnterior(p.idIngreso)">
+                              <strong>👤 {{ p.paciente ?? 'Paciente' }}</strong>
+                              <small>Exp. {{ p.expediente ?? '—' }} · salió {{ hora(p.egreso) }}</small>
+                            </button>
+                          }
+                        </div>
+                      </details>
+                    }
                     <p class="nota">Datos de Intelisis {{ hace(d.sincronizadoEn) }}. Esta consulta queda registrada con tu usuario.</p>
                   }
                 </aside>
@@ -199,8 +211,9 @@
               <div class="barra">
                 <button class="link" type="button" (click)="cambiarVista('MAPA')">← Mapa</button>
                 <h2>Indicaciones médicas del área: {{ a.nombre }}</h2>
-                <button class="btn" type="button" (click)="cambiarVista('CARRITO')">Ir a surtir →</button>
+                <button class="btn" type="button" (click)="cambiarVista('CARRITO')">{{ elegidosImprimir().size ? 'Surtir ' + elegidosImprimir().size + (elegidosImprimir().size === 1 ? ' paciente' : ' pacientes') + ' →' : 'Surtir a todos →' }}</button>
               </div>
+              <p class="sub paso-uno"><strong>Paso 1:</strong> marca a qué pacientes vas a surtir; solo esos salen en el carrito (sin marcar, salen todos). La misma selección sirve para imprimir.</p>
               @if (mensajeCarrito()) {
                 <div class="banner flotante" [class.error]="tipoMensajeCarrito() === 'error'" [class.warn]="tipoMensajeCarrito() === 'warn'" [class.info]="tipoMensajeCarrito() === 'info'">
                   {{ mensajeCarrito() }} <button class="link" type="button" aria-label="Cerrar aviso" (click)="mensajeCarrito.set('')">✕</button>
@@ -230,7 +243,7 @@
                   <li class="empty-box">{{ !carrito() ? 'Cargando…' : busquedaCarrito().trim() ? 'Ningún paciente con indicaciones hoy coincide.' : 'Ningún paciente del área tiene indicaciones de medicamento hoy.' }}</li>
                 }
               </ul>
-              <p class="nota">La casilla imprime la hoja del día del paciente. Con 🕘 o ⋯ marcas indicaciones sueltas (de cualquier día): salen juntas en una sola hoja por paciente.</p>
+              <p class="nota">La casilla elige al paciente para surtir y para imprimir su hoja del día. Con 🕘 o ⋯ marcas indicaciones sueltas (de cualquier día): salen juntas en una sola hoja por paciente.</p>
             </section>
           } @else if (vista() === 'CARRITO') {
             <!-- (c) Carrito del área: tarjetas por paciente a la izquierda, lo surtido a la derecha. -->
@@ -288,6 +301,13 @@
                   </div>
                 }
 
+                @if (elegidosImprimir().size) {
+                  <div class="banner info filtro-pacientes">
+                    Solo los {{ elegidosImprimir().size }} {{ elegidosImprimir().size === 1 ? 'paciente elegido' : 'pacientes elegidos' }} en el paso 1.
+                    <button class="link" type="button" (click)="cambiarVista('INDICACIONES')">Cambiar</button>
+                    <button class="link" type="button" (click)="verTodosEnCarrito()">Ver todos</button>
+                  </div>
+                }
                 <div class="carrito">
                   @for (cama of camasCarrito(); track cama.idIngreso) {
                     <div class="carrito-cama" [class.arriba]="pacienteArriba() === cama.idIngreso">
@@ -517,7 +537,12 @@
                   <h2>{{ m.tipo === 'HISTORIAL' ? 'Historial de las indicaciones del paciente' : 'Indicaciones del día del paciente' }}: {{ cm?.paciente ?? h?.paciente ?? 'Paciente' }}</h2>
                   <button class="cerrar-x" type="button" aria-label="Cerrar" (click)="modal.set(null)">⊗</button>
                 </div>
-                <small class="sub">Cama {{ cm?.espacio ?? h?.espacio }} · Exp. {{ cm?.expediente ?? h?.expediente ?? '—' }}. Marca para imprimir; "Surtir" lo agrega a su tarjeta del carrito (se descuenta al escanear o con S.S.E.).</small>
+                <small class="sub">Cama {{ cm?.espacio ?? h?.espacio }} · Exp. {{ cm?.expediente ?? h?.expediente ?? '—' }}. {{ cm ? 'Marca para imprimir; "Surtir" lo agrega a su tarjeta del carrito (se descuenta al escanear o con S.S.E.).' : 'Ya salió del hospital: "Surtir" registra lo que consumió en un día de su estancia y abre la hoja de ese día.' }}</small>
+                @if (mensajeCarrito() && vista() === 'MAPA') {
+                  <div class="banner" [class.error]="tipoMensajeCarrito() === 'error'" [class.warn]="tipoMensajeCarrito() === 'warn'" [class.info]="tipoMensajeCarrito() === 'info'">
+                    {{ mensajeCarrito() }} <button class="link" type="button" aria-label="Cerrar aviso" (click)="mensajeCarrito.set('')">✕</button>
+                  </div>
+                }
                 @if (!h) {
                   <p class="empty-box">Cargando…</p>
                 } @else {
@@ -561,7 +586,11 @@
                 @if (yaEnTarjeta(id, i)) {
                   <span class="sub">✔ En su tarjeta</span>
                 } @else {
-                  <button class="btn chico" type="button" [disabled]="!i.clave || !camaDe(id)" [title]="!i.clave ? 'Sin clave del catálogo' : 'Agregar a su tarjeta del carrito'" (click)="agregarATarjeta(id, i)">Surtir</button>
+                  @if (camaDe(id)) {
+                    <button class="btn chico" type="button" [disabled]="!i.clave" [title]="!i.clave ? 'Sin clave del catálogo' : 'Agregar a su tarjeta del carrito'" (click)="agregarATarjeta(id, i)">Surtir</button>
+                  } @else {
+                    <button class="btn chico" type="button" [disabled]="!i.clave" [title]="!i.clave ? 'Sin clave del catálogo' : 'Registrar lo que consumió en un día de su estancia'" (click)="surtirEgresado(id, i)">Surtir</button>
+                  }
                 }
               }
             </div>
@@ -605,6 +634,9 @@
                 <small class="sub">{{ candidato()?.sugeridas ? 'Sugerido según la indicación; cámbialo si entregas otra cantidad.' : 'La indicación no permite calcularlo: anota lo que entregas.' }}</small>
                 @if (deMas(candidato(), piezas()); as sobran) {
                   <p class="banner warn" role="alert">⚠ Estás dando {{ sobran }} {{ sobran === 1 ? 'pieza' : 'piezas' }} de más: la indicación pide {{ candidato()!.sugeridas }} en el día. Se descuadra contra Intelisis.</p>
+                }
+                @if (candidato()?.rango; as r) {
+                  <label class="sub">¿Qué día lo consumió? <input type="date" [min]="r.min" [max]="r.max" [ngModel]="candidato()!.fecha" (ngModelChange)="fechaCandidato($event)" /></label>
                 }
                 @if ((candidato()?.fecha ?? fechaSurtido()) < hoyCarrito && !candidato()?.aditivoDe) {
                   <small class="pill-revisar">Se guarda con fecha del {{ diaLargo(candidato()?.fecha ?? fechaSurtido()) }}, no en el carrito de hoy</small>

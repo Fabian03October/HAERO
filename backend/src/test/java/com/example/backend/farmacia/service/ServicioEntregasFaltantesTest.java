@@ -180,6 +180,22 @@ class ServicioEntregasFaltantesTest {
     }
 
     @Test
+    void recetaCancelada_noSeSurteSinReabrirla_yAlReabrirlaSeEntrega() {
+        // El químico capturó 59 de 60, devolvió marcando "la receta se canceló" y luego quiso surtirla bien.
+        receta.setEstado(Receta.CANCELADA);
+        when(lotes.findByMedicamentoClave(CLAVE)).thenReturn(List.of(lote(50)));
+
+        assertThatThrownBy(() -> servicio.registrar(conCaja(pedido(false, null), 10), "juan"))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining(ServicioEntregas.RECETA_CANCELADA);
+
+        RegistrarEntregaRequest reabrir = conCaja(pedido(false, null), 10);
+        reabrir.setReabrirCancelada(true);
+        servicio.registrar(reabrir, "juan");
+        assertThat(receta.getEstado()).isEqualTo(Receta.SURTIDA);
+    }
+
+    @Test
     void recetaNueva_guardaElMedicoComoVieneEnIntelisis() {
         when(recetas.findByFolioIgnoreCase("R-200")).thenReturn(Optional.empty());
         when(inventario.medicamento(CLAVE)).thenReturn(clave.getMedicamento());

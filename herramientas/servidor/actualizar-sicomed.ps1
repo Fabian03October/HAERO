@@ -64,13 +64,26 @@ function Arriba([int]$segundos) {
     return $false
 }
 
+# jdbc:sqlserver://host[\instancia][:puerto];instanceName=..;portNumber=..  ->  host,puerto  o  host\instancia
+function ServidorDeUrl([string]$url) {
+    if ($url -notmatch '^jdbc:sqlserver://([^;]*)') { throw "DB_URL no es de SQL Server" }
+    $hostParte = $Matches[1] -replace '\\\\', '\'
+    $puerto = if ($hostParte -match ':(\d+)$') { $Matches[1] } elseif ($url -match '(?i);portNumber=(\d+)') { $Matches[1] } else { '' }
+    $hostParte = $hostParte -replace ':\d+$', ''
+    if (-not $hostParte) { $hostParte = 'localhost' }
+    $instancia = if ($hostParte -match '\\(.+)$') { $Matches[1] } elseif ($url -match '(?i);instanceName=([^;]+)') { $Matches[1] } else { '' }
+    $hostParte = $hostParte -replace '\\.*$', ''
+    if ($puerto) { return "$hostParte,$puerto" }
+    if ($instancia) { return "$hostParte\$instancia" }
+    return $hostParte
+}
+
 # Conexión a la base con los mismos datos de iniciar.bat (DB_URL, DB_USERNAME, DB_PASSWORD).
 function ConexionBase {
     $bat = Get-Content "$Backend\iniciar.bat" -Raw
     $valor = { param($n) if ($bat -match "(?im)^\s*set\s+`"?$n=([^`"\r\n]*)") { $Matches[1].Trim() } else { throw "No encontré $n en iniciar.bat" } }
     $url = & $valor 'DB_URL'
-    if ($url -notmatch '^jdbc:sqlserver://([^;]+)') { throw "DB_URL no es de SQL Server" }
-    $servidor = $Matches[1] -replace '\\\\', '\' -replace ':(\d+)$', ',$1'
+    $servidor = ServidorDeUrl $url
     $base = if ($url -match '(?i)databaseName=([^;]+)') { $Matches[1] } else { 'farmacia' }
     $cn = New-Object System.Data.SqlClient.SqlConnection("Server=$servidor;Database=$base;User ID=$(& $valor 'DB_USERNAME');Password=$(& $valor 'DB_PASSWORD');Connect Timeout=15")
     $cn.Open()
@@ -165,9 +178,10 @@ while ($true) {
             if (-not (Arriba 300)) { Anotar 'No arrancó en 5 minutos: revisa E:\SICOMED\backend\backend.log.' }
         }
         $version = Invoke-RestMethod -Uri $Api -Headers $Encabezados
-        $instalada = if (Test-Path $Instalada) { (Get-Content $Instalada -Raw).Trim() } else { '' }
-        $fallidas = if (Test-Path $Fallidas) { Get-Content $Fallidas } else { @() }
-        if ($version.tag_name -ne $instalada -and $fallidas -notcontains $version.tag_name) {
+        # Ojo: PowerShell no distingue mayúsculas; un $instalada aquí borraría la ruta $Instalada.
+        $tagInstalado = if (Test-Path $Instalada) { (Get-Content $Instalada -Raw).Trim() } else { '' }
+        $tagsFallidos = if (Test-Path $Fallidas) { Get-Content $Fallidas } else { @() }
+        if ($version.tag_name -ne $tagInstalado -and $tagsFallidos -notcontains $version.tag_name) {
             Instalar $version
         }
     } catch {

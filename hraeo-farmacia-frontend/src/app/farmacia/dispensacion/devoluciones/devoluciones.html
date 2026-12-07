@@ -9,6 +9,9 @@
       <div class="page">
         <header class="hero">
           <div>
+            @if (vieneDeOtraPantalla) {
+              <button class="link" type="button" (click)="volverAtras()">← Regresar a donde estabas</button>
+            }
             <p class="eyebrow">Ventanilla</p>
             <h1>Devoluciones</h1>
             <p class="hero-text">Medicamento que regresa un paciente o servicio. Se liga a su entrega y regresa al mismo lote de Farmacia; lo dañado no regresa al inventario y se registra como merma.</p>
@@ -46,6 +49,7 @@
             }
 
             @if (entrega(); as encontrada) {
+              <button class="link regresar" type="button" (click)="regresar()">← Regresar</button>
               <div class="paciente-devuelve">
                 <span class="eyebrow">Paciente que devuelve</span>
                 <strong>{{ encontrada.paciente }}</strong>

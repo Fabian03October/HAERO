@@ -549,7 +549,7 @@ public class ServicioCarrito {
         if (dia == null || !dia.isBefore(LocalDate.now()) || dia.isBefore(LocalDate.now().withDayOfYear(1))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Elige un día anterior a hoy, desde el 1 de enero");
         }
-        Internado internado = internado(idIngreso);
+        Internado internado = internadoOEgresado(idIngreso);
         if (!indicadoEseDia(idIngreso, dia, clave)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El " + dia.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
                     + " el paciente de la cama " + internado.espacio + " no tenía indicado " + clave);
@@ -581,7 +581,7 @@ public class ServicioCarrito {
      * quedó. Lo no surtido se puede surtir desde aquí y entra al carrito (y a la hoja de baja) de hoy.
      */
     public HistorialCamaResponse historial(int idIngreso) {
-        Internado internado = internado(idIngreso);
+        Internado internado = internadoOEgresado(idIngreso);
         return new HistorialCamaResponse(internado.idIngreso, internado.espacio, internado.paciente, internado.expediente,
                 diasHistorial(idIngreso, LocalDate.now()), indicacionesDeLaEstancia(idIngreso));
     }
@@ -775,6 +775,18 @@ public class ServicioCarrito {
                 + ServicioHospitalizacion.OCUPANTES + " e JOIN hosp_cama c ON c.espacio = e.espacio WHERE e.id_ingreso = ?", (rs, n) -> new Internado(rs.getInt(1), rs.getString(2), rs.getString(3), rs.getString(4)), idIngreso)
                 .stream().findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "El paciente ya no está internado en una cama"));
+    }
+
+    /**
+     * Como internado(), pero si ya egresó usa su última cama: para ver su historial o registrar lo que consumió
+     * en un día anterior (se conserva lo de los días de retención).
+     */
+    Internado internadoOEgresado(int idIngreso) {
+        return haero.query("SELECT TOP 1 e.id_ingreso, e.espacio, e.paciente, e.expediente FROM hosp_estancia e "
+                + "JOIN hosp_cama c ON c.espacio = e.espacio WHERE e.id_ingreso = ? ORDER BY e.activa DESC, e.fecha_ingreso DESC",
+                        (rs, n) -> new Internado(rs.getInt(1), rs.getString(2), rs.getString(3), rs.getString(4)), idIngreso)
+                .stream().findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No se encontró la estancia del paciente"));
     }
 
     static String folio(LocalDate dia, int idIngreso) {

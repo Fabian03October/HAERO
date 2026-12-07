@@ -17,4 +17,6 @@ public class RegistrarEntregaRequest {
     private String justificacionRepetida;
     // Día en que de verdad se surtió (vacío = hoy); si se captura después, queda registrado como cambio de fecha.
     private java.time.LocalDate fecha;
+    // La receta se cerró como cancelada en Devoluciones por error (ej. se capturaron 59 y eran 60): se reabre y se surte.
+    private boolean reabrirCancelada;
 }

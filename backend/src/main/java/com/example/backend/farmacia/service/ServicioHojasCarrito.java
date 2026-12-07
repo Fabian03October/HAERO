@@ -383,7 +383,7 @@ public class ServicioHojasCarrito {
         var entrega = carrito.surtirDiaAnterior(idIngreso, dia, clave, piezas, lote, nombreUsuario);
         Usuario usuario = inventario.usuario(nombreUsuario);
         Receta receta = recetas.findByFolioIgnoreCase(ServicioCarrito.folio(dia, idIngreso)).orElseThrow();
-        String espacio = carrito.internado(idIngreso).espacio();
+        String espacio = carrito.internadoOEgresado(idIngreso).espacio();
         // La hoja de ese día (si el paciente ya se había surtido ese día, su área se respeta).
         String central = haero.queryForList("SELECT central FROM farmacia_hoja_baja WHERE receta_id = ?", String.class, receta.getId()).stream().findFirst()
                 .orElseGet(() -> {

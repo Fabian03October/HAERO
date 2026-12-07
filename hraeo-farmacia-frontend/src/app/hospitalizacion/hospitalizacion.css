@@ -263,3 +263,8 @@ details.despues > summary { cursor: pointer; }
 /* Aviso que se puede tocar ("¿Será la …?"): igual que los demás avisos del renglón, sin borde de botón. */
 .pill-boton { margin-top: 3px; border: 0; font: inherit; font-size: 10px; font-weight: 800; text-align: left; cursor: pointer; }
 .pill-boton:hover { text-decoration: underline; }
+.anteriores { display: grid; gap: 6px; margin-top: 6px; }
+.anterior { display: grid; gap: 2px; text-align: left; padding: 8px 10px; border: 1px solid var(--color-border, #ddd); border-radius: 8px; background: #fff; cursor: pointer; font: inherit; }
+.anterior:hover { border-color: var(--color-dorado); }
+.paso-uno { margin: 0 0 8px; }
+.filtro-pacientes { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

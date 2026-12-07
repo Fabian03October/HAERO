@@ -99,6 +99,9 @@
                                  (keydown.enter)="enterCantidad($event, r)" (blur)="guardarCantidad(r)"
                                  [attr.aria-label]="unidadTitulo + ' de ' + r.medicamento + ' lote ' + r.lote" />
                           @if (desglose(r, valor(r)); as d) { <small class="sub desglose">{{ d }}</small> }
+                          @if (sugerida(r); as n) {
+                            <button class="link sugerida" type="button" title="Lo que Intelisis tiene de este lote, menos lo que ya está en Farmacia. Toca para usarlo." (click)="usarSugerida(r)">Intelisis: ~{{ n }} {{ unidad }}</button>
+                          }
                         }
                       </td>
                       <td>{{ r.contadoPor ?? '— falta' }}</td>
@@ -366,6 +369,10 @@
                            autocomplete="off" [(ngModel)]="piezasCaptura" />
                   </div>
                 }
+                @if (enAlmacen && sugerida(r) !== null) {
+                  <p class="previo">Según Intelisis debería haber <strong>~{{ sugerida(r) }} {{ unidad }}</strong> de este lote (ya sin lo que tiene Farmacia).
+                    <button class="link" type="button" (click)="piezasCaptura = '' + sugerida(r)!.toFixed(0)">Usar</button></p>
+                }
                 @if (errorCaptura()) {
                   <p class="error-captura" role="alert">{{ errorCaptura() }}</p>
                 }
@@ -417,6 +424,9 @@
                                  (keydown.enter)="enterCantidad($event, r)" (blur)="guardarCantidad(r)"
                                  [attr.aria-label]="unidadTitulo + ' de ' + r.medicamento + ' lote ' + r.lote" />
                           @if (desglose(r, valor(r)); as d) { <small class="sub desglose">{{ d }}</small> }
+                          @if (sugerida(r); as n) {
+                            <button class="link sugerida" type="button" title="Lo que Intelisis tiene de este lote, menos lo que ya está en Farmacia. Toca para usarlo." (click)="usarSugerida(r)">Intelisis: ~{{ n }} {{ unidad }}</button>
+                          }
                         }
                       </td>
                       <td>

@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.HashMap;
 import java.util.Map;
 
 /**
@@ -117,6 +118,25 @@ public class ServicioConteoInicial {
                 ORDER BY CASE WHEN MIN(e.fecha_caducidad) IS NULL THEN 1 ELSE 0 END, MIN(e.fecha_caducidad), e.serie_lote
                 """, (rs, n) -> new LoteIntelisis(rs.getString(1).trim(), rs.getDate(2) == null ? null : rs.getDate(2).toLocalDate(), rs.getBigDecimal(3)),
                 limpia);
+    }
+
+    /**
+     * Cuántas piezas debería haber de cada lote en Almacén, para sugerirlo al contar: lo que Intelisis tiene (Almacén y Farmacia
+     * son un solo inventario allá) menos lo que Farmacia ya tiene en SICOMED de ese lote. Llave "CLAVE|LOTE" en mayúsculas.
+     */
+    public Map<String, Integer> sugeridasAlmacen() {
+        Map<String, Integer> sugeridas = new HashMap<>();
+        haero.query("""
+                SELECT i.clave_base, i.serie_lote, i.piezas - COALESCE(f.piezas, 0)
+                FROM (SELECT e.clave_base, LTRIM(RTRIM(e.serie_lote)) AS serie_lote,
+                             SUM(CASE WHEN e.articulo LIKE '%-1' THEN e.existencia ELSE e.existencia * COALESCE(m.piezas_por_caja, 1) END) AS piezas
+                      FROM intelisis_existencia_lote e LEFT JOIN medicamento m ON m.clave = e.clave_base
+                      WHERE e.existencia > 0 GROUP BY e.clave_base, LTRIM(RTRIM(e.serie_lote))) i
+                LEFT JOIN farmacia_lote f ON f.medicamento_clave = i.clave_base AND f.numero_lote = i.serie_lote
+                """, rs -> {
+            sugeridas.put((rs.getString(1) + "|" + rs.getString(2)).toUpperCase(Locale.ROOT), Math.max(0, rs.getBigDecimal(3).intValue()));
+        });
+        return sugeridas;
     }
 
     @Transactional(readOnly = true)

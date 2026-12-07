@@ -180,6 +180,8 @@ export interface EntregaRequest {
   justificacionRepetida?: string;
   // Día real del surtido (AAAA-MM-DD); vacío = hoy.
   fecha?: string;
+  // Receta cancelada en Devoluciones por error: se reabre y se surte.
+  reabrirCancelada?: boolean;
 }
 
 /** Lo que ya se le entregó al paciente de una clave en los últimos días (7; Ventanilla, seis meses), en cualquier área. */
@@ -855,6 +857,11 @@ export class FarmaciaApi {
   /** Clave de un código: del catálogo o de lo ya escaneado en el conteo de Almacén o de Farmacia. */
   claveEnConteo(codigo: string, area: AreaConteo = 'farmacia'): Observable<{ clave: string; nombre: string }> {
     return this.http.get<{ clave: string; nombre: string }>(`${API_BASE_URL}/${area}/conteo-inicial/codigos/${encodeURIComponent(codigo)}`, this.cabeceras());
+  }
+
+  /** Almacén: piezas que debería haber de cada lote ("CLAVE|LOTE") según Intelisis, menos lo que ya tiene Farmacia. */
+  sugeridasConteoAlmacen(): Observable<Record<string, number>> {
+    return this.http.get<Record<string, number>>(`${API_BASE_URL}/almacen/conteo-inicial/sugeridas`, this.cabeceras());
   }
 
   lotesParaConteo(clave: string, area: AreaConteo = 'farmacia'): Observable<LoteIntelisisConteo[]> {

@@ -37,7 +37,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *    ID_IngHosp a vsa_Ingreso.ID; el paciente es Cte.Cliente = vsa_Ingreso.ExpKey.
  *    vsa_IngHosp ya no se usa. Un EgresoFecha ANTERIOR a la entrada a la cama no cuenta (pasa: Intelisis marca
  *    egreso y el paciente sigue internado en otra cama, 2026-11-30). Hay estancias "activas" cuyo ingreso ya tiene EgresoFecha o
- *    está cancelado: no se cuentan.
+ *    está cancelado: no se cuentan, salvo que haya indicaciones médicas DESPUÉS del EgresoFecha (Terapia Intensiva, 2026-12-07:
+ *    egreso marcado el 3/dic, la cama sigue abierta y le siguen indicando).
  *  - Medicamentos: vsa_IndMedicaMedicamento (Activo, SuspendeFecha) de las vsa_IndMedica del
  *    ingreso. No se leen diagnósticos ni indicaciones generales.
  */
@@ -60,7 +61,8 @@ public class ServicioSincronizacionHospitalizacion {
             FROM vsa_IngArea a WITH (NOLOCK)
             JOIN vsa_Ingreso i WITH (NOLOCK) ON i.ID = a.ID_IngHosp
             WHERE a.Activo = 1 AND a.FechaEgreso IS NULL AND i.FechaCancelado IS NULL
-              AND (i.EgresoFecha IS NULL OR i.EgresoFecha < a.FechaIngreso)
+              AND (i.EgresoFecha IS NULL OR i.EgresoFecha < a.FechaIngreso
+                   OR EXISTS (SELECT 1 FROM vsa_IndMedica mx WITH (NOLOCK) WHERE mx.ID_IngHosp = a.ID_IngHosp AND mx.Fecha > i.EgresoFecha))
             """;
 
     private final ConexionIntelisis conexion;
@@ -115,7 +117,7 @@ public class ServicioSincronizacionHospitalizacion {
                     """, (rs, n) -> new Object[]{texto(rs, 1), texto(rs, 2), texto(rs, 3), texto(rs, 4)});
             Map<Integer, Estancia> estancias = new LinkedHashMap<>();
             intelisis.query("SELECT a.ID_IngArea, a.ID_IngHosp, a.Espacio, a.Servicio, a.FechaIngreso, " + NombrePaciente.EXPEDIENTE_SQL + ", " + NombrePaciente.SQL + ", a.Usuario, c.CURP "
-                    + INTERNADOS.replace("WHERE", "LEFT JOIN Cte c WITH (NOLOCK) ON c.Cliente = i.ExpKey WHERE"), rs -> {
+                    + INTERNADOS.replaceFirst("WHERE", "LEFT JOIN Cte c WITH (NOLOCK) ON c.Cliente = i.ExpKey WHERE"), rs -> {
                 Timestamp fecha = rs.getTimestamp(5);
                 estancias.put(rs.getInt(1), new Estancia(rs.getInt(1), rs.getInt(2), texto(rs, 3), texto(rs, 4),
                         fecha == null ? null : fecha.toLocalDateTime(), texto(rs, 6), NombrePaciente.ordenar(texto(rs, 7), rs.getString(9)), texto(rs, 8)));

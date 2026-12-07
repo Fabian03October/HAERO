@@ -1,5 +1,6 @@
 import { ActivatedRoute } from '@angular/router';
 import { Component, computed, inject, signal } from '@angular/core';
+import { Location } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ROL_ETIQUETA, Session } from '../../../auth/session';
 import { Topbar } from '../../../shared/topbar/topbar';
@@ -110,6 +111,7 @@ export class Devoluciones {
     this.cargarDelDia();
     // Desde Hospitalización o el historial de hojas de baja: llega con la receta o el folio de la entrega ya buscado.
     const buscar = inject(ActivatedRoute).snapshot.queryParamMap.get('buscar');
+    this.vieneDeOtraPantalla = !!buscar;
     if (buscar) {
       this.busqueda.set(buscar);
       this.buscar();
@@ -149,6 +151,7 @@ export class Devoluciones {
     this.loteBuscado = gs1?.lote ?? null;
     // HU34 CA1: por folio de la entrega, folio de la receta, expediente o lote.
     this.buscando.set(true);
+    this.ultimaLista = [];
     this.entrega.set(null);
     this.encontradas.set([]);
     this.aviso.set('');
@@ -159,6 +162,7 @@ export class Devoluciones {
         lista = juntarPorReceta(lista);
         if (lista.length === 1) this.elegirEntrega(lista[0]);
         else if (lista.length > 1) {
+          this.ultimaLista = lista;
           this.encontradas.set(lista);
           this.aviso.set(`${lista.length} entregas coinciden; elige la que se devuelve.`);
         } else this.sinEntregas(this.busqueda().trim());
@@ -196,6 +200,28 @@ export class Devoluciones {
 
   fechaCorta(valor: string): string {
     return new Date(valor).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' });
+  }
+
+  // Llegó desde Hospitalización u Hojas de baja (con ?buscar=): "← Regresar" vuelve a esa pantalla.
+  readonly vieneDeOtraPantalla: boolean;
+  private readonly location = inject(Location);
+  volverAtras(): void {
+    this.location.back();
+  }
+
+  // Para "← Regresar": la lista de la última búsqueda (si trajo varias entregas).
+  private ultimaLista: EntregaApi[] = [];
+
+  /** Deja la entrega elegida sin registrar nada: vuelve a la lista de la búsqueda o al buscador. */
+  regresar(): void {
+    this.entrega.set(null);
+    this.encontradas.set(this.ultimaLista);
+    this.aviso.set(this.ultimaLista.length ? `${this.ultimaLista.length} entregas coinciden; elige la que se devuelve.` : '');
+    this.motivo.set('');
+    this.cancelarReceta.set(false);
+    this.codigoCaja.set('');
+    this.avisoCaja.set('');
+    this.error.set('');
   }
 
   elegirEntrega(entrega: EntregaApi): void {

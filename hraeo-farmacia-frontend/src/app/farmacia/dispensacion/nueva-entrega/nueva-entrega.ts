@@ -12,7 +12,7 @@ import { Medicamento, mensajeDeError } from '../../../almacen/almacen-api';
 import { FARMACIA_MENU } from '../../farmacia-nav';
 import { BuscadorMedicamento } from '../../buscador-medicamento/buscador-medicamento';
 import {
-  ClaveHermana, EntregaPrevia, EntregaReciente, FarmaciaApi, Faltante, LoteFarmacia, MESES_VIGENCIA_POR_PERIODOS, POR_PERIODOS, Receta,
+  ClaveHermana, EntregaPrevia, EntregaReciente, EntregaRequest, FarmaciaApi, Faltante, LoteFarmacia, MESES_VIGENCIA_POR_PERIODOS, POR_PERIODOS, Receta,
   RecetaIntelisis, esPorPeriodos, recetaPorPeriodos,
 } from '../../farmacia-api';
 import { CambiarClave, ClaveCambiada } from '../../cambiar-clave/cambiar-clave';
@@ -713,8 +713,7 @@ export class NuevaEntrega {
     this.guardando.set(true);
     const pestana = pestanaParaImprimir();
     const completando = !!this.recetaExistente();
-    this.api
-      .registrarEntrega({
+    this.enviarEntrega(pestana, {
         folioReceta: this.folioReceta().trim(),
         paciente: completando ? undefined : paciente,
         claves: this.claves()
@@ -729,7 +728,12 @@ export class NuevaEntrega {
         cajas: this.cajas().map((caja) => ({ clave: caja.clave, lote: caja.lote.trim() || undefined, piezas: caja.piezas })),
         justificacionRepetida: this.previasDeLaEntrega().length ? this.justificacionRepetida().trim() : undefined,
         fecha: this.fechaSurtido(),
-      })
+      });
+  }
+
+  private enviarEntrega(pestana: Window | null, solicitud: EntregaRequest): void {
+    this.api
+      .registrarEntrega(solicitud)
       .subscribe({
         next: (resultado) => {
           this.guardando.set(false);
@@ -749,9 +753,16 @@ export class NuevaEntrega {
           );
         },
         error: (error) => {
+          const mensaje = mensajeDeError(error, 'No se pudo guardar la entrega.');
+          // Se canceló en Devoluciones (por ejemplo, se capturaron 59 y eran 60): se puede reabrir y surtir.
+          if (error?.status === 409 && mensaje.startsWith('RECETA CANCELADA') && !solicitud.reabrirCancelada
+              && confirm(`${mensaje.replace('RECETA CANCELADA: l', 'L')}\n\n¿Reabrir la receta y guardar esta entrega?`)) {
+            this.enviarEntrega(pestana, { ...solicitud, reabrirCancelada: true });
+            return;
+          }
           this.guardando.set(false);
           pestana?.close();
-          this.mostrarMensaje(mensajeDeError(error, 'No se pudo guardar la entrega.'), 'error');
+          this.mostrarMensaje(mensaje, 'error');
         },
       });
   }

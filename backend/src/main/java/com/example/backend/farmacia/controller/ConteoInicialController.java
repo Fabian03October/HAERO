@@ -46,6 +46,12 @@ public class ConteoInicialController {
         return ResponseEntity.ok(servicio.lotesIntelisis(clave));
     }
 
+    /** Almacén: piezas que debería haber de cada lote según Intelisis (menos lo que ya tiene Farmacia), para sugerirlas al contar. */
+    @GetMapping("/sugeridas")
+    public ResponseEntity<java.util.Map<String, Integer>> sugeridas() {
+        return ResponseEntity.ok(servicio.sugeridasAlmacen());
+    }
+
     @PostMapping("/renglones")
     public ResponseEntity<ServicioConteoInicial.Renglon> agregar(@RequestBody ServicioConteoInicial.NuevoRenglon nuevo,
                                                                  HttpServletRequest request, Authentication authentication) {

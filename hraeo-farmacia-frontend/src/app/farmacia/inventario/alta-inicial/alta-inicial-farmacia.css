@@ -129,3 +129,4 @@ tr.falta .cantidad { border-color: var(--color-warn-accent); }
 .cajas-sueltas { display: flex; align-items: flex-end; gap: 10px; }
 .cajas-sueltas .field { flex: 1; }
 .cajas-sueltas .mas { padding-bottom: 10px; font-weight: 800; }
+.sugerida { display: block; font-size: 11px; white-space: nowrap; padding: 0; }
