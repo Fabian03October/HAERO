@@ -385,7 +385,7 @@
                     <td>
                       <span class="estado" [class]="'estado ' + item.estado">{{ estadoTexto[item.estado] }}</span>
                       @if (item.excede) {
-                        <small class="error-text">Más de lo indicado</small>
+                        <small class="error-text">⚠ Das {{ item.entregada }} y la receta pide {{ item.indicada }}: {{ item.entregada - item.indicada }} de más, se descuadra contra Intelisis</small>
                       }
                     </td>
                     <td>
