@@ -139,10 +139,10 @@
                 }
 
                 @if (receta.vencida) {
-                  <p class="hint">Venció: lo que faltó solo se entrega durante {{ recetaPorPeriodos(receta) ? '6 meses (por periodos)' : '30 días' }} desde la primera entrega. El paciente necesita una receta nueva.</p>
+                  <p class="hint">Venció: lo que faltó solo se entrega durante {{ recetaPorPeriodos(receta) ? '1 año (por periodos)' : '30 días' }} desde la primera entrega. El paciente necesita una receta nueva.</p>
                 } @else {
                   @if (recetaPorPeriodos(receta)) {
-                    <p class="hint">📅 Se surte por periodos (indicación médica): lo que falta se entrega durante 6 meses desde la primera entrega.</p>
+                    <p class="hint">📅 Se surte por periodos (indicación médica): lo que falta se entrega en los siguientes periodos, según lo que indicó el médico.</p>
                   }
                   <a class="btn block" routerLink="/farmacia/dispensacion/nueva" [queryParams]="{ receta: receta.folio }">Completar entrega</a>
                 }
