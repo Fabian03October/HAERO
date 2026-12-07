@@ -333,12 +333,12 @@
                               <small class="sub">{{ l.enCatalogo ? l.clave : (l.clave ? l.clave + ' · ' : '') + 'Sin clave del catálogo: usa ⋯ › Cambiar clave' }}{{ l.posologia ? ' · ' + l.posologia : '' }}</small>
                               @if (l.claveIndicada && l.clave && l.claveIndicada !== l.clave) { <small class="sub">El médico indicó {{ l.claveIndicada }}; se surte {{ l.clave }}</small> }
                               @if (l.surtidasAntes > 0) { <small class="pill-revisar">Ya se surtieron {{ l.surtidasAntes }} pzs hoy en otro carrito</small> }
+                              @if (sugerenciaDe(l); as s) {
+                                <button class="pill-revisar pill-boton" type="button" title="Abrir Cambiar clave" (click)="abrirCambioClave(cama, l)">¿Será la {{ s.clave }}? Hay {{ s.existencia }} pz{{ l.enCatalogo ? ' y de esta no' : '' }} ›</button>
+                              }
                             </span>
                             <span role="cell">
                               {{ l.piezasDia ? l.piezasDia + ' pzs' : l.dosis24h ? l.dosis24h + ' dosis' : '—' }}
-                              @if (sugerenciaDe(l); as s) {
-                                <button class="pill-revisar" type="button" title="Abrir Cambiar clave" (click)="abrirCambioClave(cama, l)">¿Será la {{ s.clave }}? Hay {{ s.existencia }} pz</button>
-                              }
                             </span>
                             <span role="cell">
                               @if (l.entregadas > 0) {

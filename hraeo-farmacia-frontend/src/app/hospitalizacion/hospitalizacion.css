@@ -259,3 +259,7 @@ details.despues > summary { cursor: pointer; }
   .renglon.cabeza { display: none; }
   .renglon > :nth-child(2), .renglon > :nth-child(4) { grid-column: 1 / -1; }
 }
+
+/* Aviso que se puede tocar ("¿Será la …?"): igual que los demás avisos del renglón, sin borde de botón. */
+.pill-boton { margin-top: 3px; border: 0; font: inherit; font-size: 10px; font-weight: 800; text-align: left; cursor: pointer; }
+.pill-boton:hover { text-decoration: underline; }
