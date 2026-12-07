@@ -588,15 +588,21 @@ public class ServicioCarrito {
 
     /** Todas las indicaciones de medicamento de la estancia (activas y suspendidas), de la más nueva a la más vieja. */
     private List<HistorialCamaResponse.Indicacion> indicacionesDeLaEstancia(int idIngreso) {
-        // Piezas surtidas en SICOMED por clave en toda la estancia (todas las hojas del carrito de este ingreso).
-        Map<String, Integer> surtidas = new HashMap<>();
+        // Cada entrega por clave en toda la estancia (todas las hojas del carrito de este ingreso): día de su hoja, quién y cuántas.
+        Map<String, List<HistorialCamaResponse.Surtido>> surtidos = new HashMap<>();
         haero.query("""
-                SELECT rc.medicamento_clave, SUM(p.piezas - p.piezas_devueltas)
+                SELECT rc.medicamento_clave, r.folio, e.fecha, SUM(p.piezas - p.piezas_devueltas), u.nombre_completo
                 FROM farmacia_entrega_partida p JOIN farmacia_entrega e ON e.id = p.entrega_id
                 JOIN farmacia_receta r ON r.id = e.receta_id JOIN farmacia_receta_clave rc ON rc.id = p.receta_clave_id
-                WHERE r.folio LIKE ? GROUP BY rc.medicamento_clave
+                JOIN usuario u ON u.id = e.usuario_id
+                WHERE r.folio LIKE ? GROUP BY rc.medicamento_clave, r.folio, e.id, e.fecha, u.nombre_completo
+                HAVING SUM(p.piezas - p.piezas_devueltas) > 0
+                ORDER BY e.fecha DESC
                 """, rs -> {
-            surtidas.put(rs.getString(1), rs.getInt(2));
+            String folio = rs.getString(2);
+            LocalDate dia = LocalDate.parse(folio.substring(PREFIJO_FOLIO.length(), PREFIJO_FOLIO.length() + 8), DIA);
+            surtidos.computeIfAbsent(rs.getString(1), k -> new ArrayList<>()).add(new HistorialCamaResponse.Surtido(dia,
+                    rs.getTimestamp(3).toLocalDateTime(), rs.getInt(4), rs.getString(5)));
         }, PREFIJO_FOLIO + "%-" + idIngreso);
         return haero.query("""
                 SELECT indicado_en, clave, medicamento, dosis, unidad, via, cada, cada_unidad, activo, suspendido_en, folio
@@ -614,7 +620,8 @@ public class ServicioCarrito {
             return new HistorialCamaResponse.Indicacion(indicado == null ? null : indicado.toLocalDateTime(), clave, rs.getString(3),
                     ServicioSincronizacionHospitalizacion.posologia(d, rs.getString(5), rs.getString(6), c, rs.getString(8)),
                     rs.getBoolean(9), suspendido == null ? null : suspendido.toLocalDateTime(), f,
-                    clave == null ? 0 : surtidas.getOrDefault(clave, 0));
+                    clave == null ? 0 : surtidos.getOrDefault(clave, List.of()).stream().mapToInt(HistorialCamaResponse.Surtido::piezas).sum(),
+                    clave == null ? List.of() : surtidos.getOrDefault(clave, List.of()));
         }, idIngreso);
     }
 

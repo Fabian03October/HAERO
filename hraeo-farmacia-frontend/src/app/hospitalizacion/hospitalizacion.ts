@@ -57,8 +57,7 @@ export interface RenglonExtra {
   max: string;
 }
 // Candidato con lo que el carrito necesita saber de un renglón extra.
-// egresado: ya salió del hospital; se registra lo que consumió en un día de su estancia (rango: días que se pueden elegir).
-type Candidato = CandidatoCarrito & { historial?: boolean; fecha?: string; llaveExtra?: string; egresado?: boolean; rango?: { min: string; max: string } };
+type Candidato = CandidatoCarrito & { historial?: boolean; fecha?: string; llaveExtra?: string };
 
 // Hospitalización: camas por área con quién está, sus medicamentos y las novedades que SICOMED
 // detecta en Intelisis (ingresos, egresos, cambios de cama, medicamentos nuevos o suspendidos).
@@ -668,29 +667,89 @@ export class Hospitalizacion {
     this.avisarCarrito(`${i.medicamento} se agregó a la tarjeta de la cama ${cama.espacio}. Escanéalo o usa S.S.E. y entra al carrito.`, 'info');
   }
 
-  /** Paciente que ya salió: "Surtir" registra lo que consumió en un día de su estancia (hasta ayer), con su hoja de ese día. */
-  surtirEgresado(idIngreso: number, i: IndicacionEstancia): void {
-    const h = this.historiales().get(idIngreso);
-    if (!i.clave || !h) return;
-    const rango = this.rangoDiaAnterior(i);
-    if (rango.min > rango.max) {
-      this.avisarCarrito(`${i.medicamento} se indicó hoy: solo se puede registrar en un día anterior.`, 'warn');
-      return;
-    }
-    const candidato: Candidato = { idIngreso, espacio: h.espacio, paciente: h.paciente, sugeridas: 0, entregadas: 0,
-      fecha: rango.max, egresado: true, rango };
-    this.prepararSurtido({ clave: i.clave, medicamento: i.medicamento, lote: null, candidatos: [candidato] }, candidato);
+  // Paciente que ya salió: varios medicamentos a la vez (llave de la indicación → piezas) y el día en que los consumió.
+  readonly egresadoElegidos = signal<Map<string, { i: IndicacionEstancia; piezas: number | null }>>(new Map());
+  readonly egresadoDia = signal('');
+  readonly registrandoEgresado = signal(false);
+
+  llave(i: IndicacionEstancia): string {
+    return llaveIndicacion(i.clave, i.medicamento, i.folio);
   }
 
-  fechaCandidato(fecha: string): void {
-    const c = this.candidato();
-    if (!c?.rango || !fecha) return;
-    const dia = fecha < c.rango.min ? c.rango.min : fecha > c.rango.max ? c.rango.max : fecha;
-    this.candidato.set({ ...c, fecha: dia });
+  egresadoMarcado(i: IndicacionEstancia): boolean {
+    return this.egresadoElegidos().has(llaveIndicacion(i.clave, i.medicamento, i.folio));
+  }
+
+  alternarEgresado(i: IndicacionEstancia): void {
+    const llave = llaveIndicacion(i.clave, i.medicamento, i.folio);
+    const m = new Map(this.egresadoElegidos());
+    if (!m.delete(llave)) m.set(llave, { i, piezas: null });
+    this.egresadoElegidos.set(m);
+    if (!this.egresadoDia()) this.egresadoDia.set(this.rangoDiaAnterior(i).max);
+  }
+
+  piezasEgresado(i: IndicacionEstancia, valor: number | string | null): void {
+    const llave = llaveIndicacion(i.clave, i.medicamento, i.folio);
+    const m = new Map(this.egresadoElegidos());
+    const n = Number(valor);
+    m.set(llave, { i, piezas: Number.isFinite(n) && n > 0 ? Math.floor(n) : null });
+    this.egresadoElegidos.set(m);
+  }
+
+  /** Por qué todavía no se puede registrar (vacío = listo). */
+  faltaEgresado(): string {
+    const lista = [...this.egresadoElegidos().values()];
+    if (!lista.length) return 'Marca los medicamentos que consumió.';
+    if (!this.egresadoDia()) return 'Elige el día en que los consumió.';
+    const sinPiezas = lista.filter((e) => !e.piezas).map((e) => e.i.medicamento);
+    if (sinPiezas.length) return `Escribe las piezas de: ${sinPiezas.join(', ')}.`;
+    const fuera = lista.filter((e) => { const r = this.rangoDiaAnterior(e.i); return this.egresadoDia() < r.min || this.egresadoDia() > r.max; });
+    if (fuera.length) return `Ese día no estaba indicado: ${fuera.map((e) => e.i.medicamento).join(', ')}.`;
+    return '';
+  }
+
+  /** Registra todos los marcados en la hoja de ese día (una sola hoja: comparten el cierre) y la abre para imprimir. */
+  registrarEgresado(idIngreso: number): void {
+    const lista = [...this.egresadoElegidos().values()];
+    const dia = this.egresadoDia();
+    if (this.faltaEgresado() || this.registrandoEgresado()) return;
+    const pestana = pestanaParaImprimir();
+    this.registrandoEgresado.set(true);
+    const hechos: string[] = [];
+    const siguiente = (n: number, cierre?: string, ultimo?: SurtidoDiaAnterior): void => {
+      if (n >= lista.length) {
+        this.registrandoEgresado.set(false);
+        this.egresadoElegidos.set(new Map());
+        this.cargarHistorial(idIngreso);
+        if (ultimo) this.listoDiaAnterior(ultimo, hechos.join(', '), pestana);
+        return;
+      }
+      const e = lista[n];
+      this.api.surtirDiaAnterior(idIngreso, dia, e.i.clave!, e.piezas!, undefined, cierre).subscribe({
+        next: (r) => {
+          hechos.push(`${e.piezas} pzs de ${e.i.medicamento}`);
+          siguiente(n + 1, r.cierre, r);
+        },
+        error: (error) => {
+          this.registrandoEgresado.set(false);
+          this.cargarHistorial(idIngreso);
+          // Lo ya guardado se queda; se avisa cuál falló para que no se repita lo anterior.
+          const guardados = new Set(lista.slice(0, n).map((x) => llaveIndicacion(x.i.clave, x.i.medicamento, x.i.folio)));
+          this.egresadoElegidos.update((m) => new Map([...m].filter(([k]) => !guardados.has(k))));
+          if (ultimo) this.listoDiaAnterior(ultimo, hechos.join(', '), pestana);
+          else pestana?.close();
+          this.avisarCarrito(`${hechos.length ? 'Se guardó: ' + hechos.join(', ') + '. ' : ''}No se pudo ${e.i.medicamento}: `
+            + mensajeDeError(error, 'error al registrar.'), 'error');
+        },
+      });
+    };
+    siguiente(0);
   }
 
   // Pacientes que ya salieron de la cama (últimos 15 días): su historial, para ver o registrar lo que consumieron.
   verAnterior(idIngreso: number): void {
+    this.egresadoElegidos.set(new Map());
+    this.egresadoDia.set('');
     this.historiales.update((m) => { const n = new Map(m); n.delete(idIngreso); return n; });
     this.abrirModal(idIngreso, 'HISTORIAL');
   }
@@ -865,25 +924,6 @@ export class Hospitalizacion {
         this.cargarHistorial(candidato.idIngreso);
       }
     };
-    if (candidato.egresado) {
-      const pestana = pestanaParaImprimir();
-      this.surtiendo.set(true);
-      this.api.surtirDiaAnterior(candidato.idIngreso, fecha, escaneo.clave, piezas, lote).subscribe({
-        next: (r) => {
-          this.surtiendo.set(false);
-          this.porSurtir.set(null);
-          this.candidato.set(null);
-          this.listoDiaAnterior(r, `${piezas} pzs de ${escaneo.medicamento} (${candidato.paciente ?? 'paciente'}, ya egresado)`, pestana);
-          this.cargarHistorial(candidato.idIngreso);
-        },
-        error: (error) => {
-          pestana?.close();
-          this.surtiendo.set(false);
-          this.avisarCarrito(mensajeDeError(error, 'No se pudo registrar con esa fecha.'), 'error');
-        },
-      });
-      return;
-    }
     if (fecha < this.hoyCarrito && !candidato.aditivoDe) {
       const sesion = this.sesionDiaAnterior();
       this.surtiendo.set(true);

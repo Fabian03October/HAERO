@@ -564,6 +564,14 @@
                       }
                     }
                   </div>
+                  @if (!cm && puedeSurtir && m.tipo === 'HISTORIAL') {
+                    <div class="pie-egresado">
+                      <label class="sub">Lo consumió el día <input type="date" [min]="eneroCarrito" [max]="hoyCarrito" [ngModel]="egresadoDia()" (ngModelChange)="egresadoDia.set($event || '')" /></label>
+                      <small class="sub">{{ faltaEgresado() || 'Listo: se guardan juntos en la hoja de ese día.' }}</small>
+                      <button class="btn" type="button" [disabled]="!!faltaEgresado() || registrandoEgresado()" (click)="registrarEgresado(m.idIngreso)">
+                        {{ registrandoEgresado() ? 'Guardando…' : 'Registrar ' + egresadoElegidos().size + (egresadoElegidos().size === 1 ? ' medicamento' : ' medicamentos') }}</button>
+                    </div>
+                  }
                   <div class="modal-pie">
                     <button class="btn secondary" type="button" (click)="modal.set(null)">Listo</button>
                     <button class="btn" type="button" [disabled]="!seleccionImprimir().get(m.idIngreso)?.size" (click)="imprimirDelPaciente(m.idIngreso)">
@@ -580,6 +588,9 @@
               <span>
                 <b>{{ i.medicamento }}</b>
                 <small class="sub">{{ i.clave ?? 'Sin clave' }}{{ i.posologia ? ' · ' + i.posologia : '' }}{{ i.indicado ? ' · ' + hora(i.indicado) : '' }}{{ i.folio ? ' · folio ' + i.folio : '' }}{{ i.piezasSurtidas ? ' · surtidas: ' + i.piezasSurtidas + ' pzs' : '' }}</small>
+                @for (s of i.surtidos; track s.registrado) {
+                  <small class="ya-surtido">✔ Hoja del {{ diaLargo(s.dia) }} · {{ s.piezas }} pz · {{ s.usuario }}@if (s.registrado.slice(0, 10) !== s.dia) { (lo capturó el {{ hora(s.registrado) }}) }</small>
+                }
               </span>
               <span class="estado-linea" [class.surtido]="i.activo" [class.pendiente]="sinSurtir(h, i.clave)">{{ sinSurtir(h, i.clave) ? 'Sin surtir' : i.activo ? 'Activa' : 'Suspendida' }}</span>
               @if (puedeSurtir) {
@@ -589,7 +600,13 @@
                   @if (camaDe(id)) {
                     <button class="btn chico" type="button" [disabled]="!i.clave" [title]="!i.clave ? 'Sin clave del catálogo' : 'Agregar a su tarjeta del carrito'" (click)="agregarATarjeta(id, i)">Surtir</button>
                   } @else {
-                    <button class="btn chico" type="button" [disabled]="!i.clave" [title]="!i.clave ? 'Sin clave del catálogo' : 'Registrar lo que consumió en un día de su estancia'" (click)="surtirEgresado(id, i)">Surtir</button>
+                    <span class="surtir-varios">
+                      <label class="check"><input type="checkbox" [disabled]="!i.clave" [checked]="egresadoMarcado(i)" (change)="alternarEgresado(i)" /> Surtir</label>
+                      @if (egresadoMarcado(i)) {
+                        <input class="celda corta" type="number" min="1" placeholder="pzs" [attr.aria-label]="'Piezas de ' + i.medicamento"
+                               [ngModel]="egresadoElegidos().get(llave(i))?.piezas" (ngModelChange)="piezasEgresado(i, $event)" />
+                      }
+                    </span>
                   }
                 }
               }
@@ -634,9 +651,6 @@
                 <small class="sub">{{ candidato()?.sugeridas ? 'Sugerido según la indicación; cámbialo si entregas otra cantidad.' : 'La indicación no permite calcularlo: anota lo que entregas.' }}</small>
                 @if (deMas(candidato(), piezas()); as sobran) {
                   <p class="banner warn" role="alert">⚠ Estás dando {{ sobran }} {{ sobran === 1 ? 'pieza' : 'piezas' }} de más: la indicación pide {{ candidato()!.sugeridas }} en el día. Se descuadra contra Intelisis.</p>
-                }
-                @if (candidato()?.rango; as r) {
-                  <label class="sub">¿Qué día lo consumió? <input type="date" [min]="r.min" [max]="r.max" [ngModel]="candidato()!.fecha" (ngModelChange)="fechaCandidato($event)" /></label>
                 }
                 @if ((candidato()?.fecha ?? fechaSurtido()) < hoyCarrito && !candidato()?.aditivoDe) {
                   <small class="pill-revisar">Se guarda con fecha del {{ diaLargo(candidato()?.fecha ?? fechaSurtido()) }}, no en el carrito de hoy</small>

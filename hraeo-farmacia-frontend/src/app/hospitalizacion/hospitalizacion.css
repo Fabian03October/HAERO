@@ -268,3 +268,6 @@ details.despues > summary { cursor: pointer; }
 .anterior:hover { border-color: var(--color-dorado); }
 .paso-uno { margin: 0 0 8px; }
 .filtro-pacientes { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ya-surtido { display: block; color: var(--color-success, #2e7d32); font-size: 11px; font-weight: 600; }
+.surtir-varios { display: inline-flex; gap: 6px; align-items: center; }
+.pie-egresado { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--color-linea); }

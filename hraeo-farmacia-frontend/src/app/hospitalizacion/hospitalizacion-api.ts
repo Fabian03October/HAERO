@@ -156,6 +156,8 @@ export interface IndicacionEstancia {
   folio: number | null;
   // Piezas de esa clave surtidas por SICOMED en toda la estancia.
   piezasSurtidas: number;
+  // Cada entrega de esa clave: día de su hoja, cuándo se capturó, piezas y quién la dio (lo más nuevo primero).
+  surtidos: { dia: string; registrado: string; piezas: number; usuario: string }[];
 }
 
 /** Llave de una indicación para elegirla al imprimir (igual en el historial y en la hoja). */

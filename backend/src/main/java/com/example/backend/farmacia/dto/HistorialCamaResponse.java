@@ -29,6 +29,10 @@ public class HistorialCamaResponse {
 
     /** Una indicación de Intelisis: cuándo se indicó, si sigue activa y cuántas piezas de esa clave se han surtido en la estancia. */
     public record Indicacion(java.time.LocalDateTime indicado, String clave, String medicamento, String posologia, boolean activo,
-                             java.time.LocalDateTime suspendido, Integer folio, int piezasSurtidas) {
+                             java.time.LocalDateTime suspendido, Integer folio, int piezasSurtidas, List<Surtido> surtidos) {
+    }
+
+    /** Una entrega de esa clave en la estancia: de qué día es su hoja, cuándo se capturó, piezas (sin lo devuelto) y quién la dio. */
+    public record Surtido(LocalDate dia, java.time.LocalDateTime registrado, int piezas, String usuario) {
     }
 }
