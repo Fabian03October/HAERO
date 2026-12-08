@@ -21,6 +21,12 @@ import { MarcaSeguridad } from '../../../shared/marca-seguridad/marca-seguridad'
 import { SeguridadMedicamentos } from '../../../shared/seguridad-medicamentos';
 import { CantidadPiezas } from '../../../shared/cantidad-piezas/cantidad-piezas';
 
+/** Igual que el backend (ServicioEntregas.diceSinExistencia): "Sin existencia", "sin existencias", "No hay existencia"… */
+function diceSinExistencia(motivo: string): boolean {
+  const normal = motivo.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  return normal.startsWith('sin existencia') || normal.startsWith('no hay existencia') || normal.startsWith('no hay en existencia');
+}
+
 // Receta repetida: misma clave en otro folio en los últimos seis meses (como el backend, DIAS_RECETA_REPETIDA_VENTANILLA).
 const DIAS_RECETA_REPETIDA = 183;
 
@@ -219,6 +225,20 @@ export class NuevaEntrega {
 
   cantidadIndicada = 0;
   readonly claves = signal<ClaveReceta[]>([]);
+  // Receta larga: en el paso 1 se ven las primeras y las demás con "Ver las otras N claves".
+  readonly CLAVES_A_LA_VISTA = 4;
+  readonly verTodasClaves = signal(false);
+  readonly clavesVisibles = computed(() =>
+    this.verTodasClaves() ? this.claves() : this.claves().slice(0, this.CLAVES_A_LA_VISTA),
+  );
+  /** Claves escondidas que traen algún aviso (ya se le entregó, faltante anterior, sin piezas): para no pasarlas por alto. */
+  readonly avisosOcultos = computed(() => {
+    if (this.verTodasClaves()) return 0;
+    const recibio = this.yaRecibio();
+    const sugerencias = this.sugerenciasClave();
+    return this.claves().slice(this.CLAVES_A_LA_VISTA)
+      .filter((item) => recibio.get(item.clave) || (item.historial?.length ?? 0) > 0 || (!this.recetaExistente() && sugerencias[item.clave])).length;
+  });
   readonly clavesEnReceta = computed(() => this.claves().map((item) => item.clave));
   readonly elegida = signal<Medicamento | null>(null);
 
@@ -268,6 +288,8 @@ export class NuevaEntrega {
     if (!this.claves().length) faltan.push('al menos una clave de la receta');
     if (this.resumen().some((item) => item.excede)) faltan.push('corregir las claves con más piezas de las indicadas');
     if (this.resumen().some((item) => item.noDispensada && !item.motivo.trim())) faltan.push('el motivo de las claves no dispensadas');
+    const conExistencia = this.resumen().filter((item) => this.existenciaQueContradice(item)).map((item) => item.clave);
+    if (conExistencia.length) faltan.push(`otro motivo para ${conExistencia.join(', ')}: sí hay existencia en Farmacia`);
     if (this.cajas().some((caja) => !caja.clave || !(caja.piezas > 0))) faltan.push('la clave y las piezas de cada caja');
     if (!this.cajas().length && !this.claves().some((item) => item.noDispensada)) faltan.push('escanear al menos una caja o marcar las claves no dispensadas');
     else {
@@ -618,16 +640,29 @@ export class NuevaEntrega {
   }
 
   marcarNoDispensada(clave: string, valor: boolean): void {
-    // Sin lote disponible en Farmacia el motivo se llena solo (se puede cambiar); el backend revisa que sea cierto.
-    const sinExistencia = this.fefo()[clave] === null;
+    // De por sí el motivo es "Sin existencia" (se puede cambiar por otro); el backend revisa que sea cierto.
     this.claves.update((lista) =>
       lista.map((item) =>
         item.clave === clave
-          ? { ...item, noDispensada: valor, motivo: !valor ? '' : item.motivo.trim() || (sinExistencia ? 'Sin existencia' : '') }
+          ? { ...item, noDispensada: valor, motivo: !valor ? '' : item.motivo.trim() || 'Sin existencia' }
           : item,
       ),
     );
     if (valor) this.cajas.update((lista) => lista.filter((caja) => caja.clave !== clave));
+  }
+
+  readonly motivosNoDispensada = ['Sin existencia', 'El paciente no lo quiso'];
+
+  /** "Sin existencia" en una clave que sí tiene lote en Farmacia: el servidor no lo acepta, hay que poner el motivo real. */
+  existenciaQueContradice(item: { clave: string; noDispensada: boolean; motivo: string }): LoteFarmacia | null {
+    if (!item.noDispensada || !diceSinExistencia(item.motivo)) return null;
+    return this.fefo()[item.clave] ?? null;
+  }
+
+  /** Desde el menú ⋯ del resumen: marca o quita "No dispensada" y deja el cursor en el motivo. */
+  alternarNoDispensada(clave: string, valor: boolean): void {
+    this.marcarNoDispensada(clave, valor);
+    if (valor) setTimeout(() => (document.getElementById(`motivo-${clave}`) as HTMLInputElement | null)?.focus());
   }
 
   cambiarMotivo(clave: string, motivo: string): void {
@@ -675,10 +710,21 @@ export class NuevaEntrega {
   // Como en Hospitalización: si la caja no trae código de barras, se agrega la clave a mano y el lote sale por FEFO.
   entregarSinEscanear(clave: string): void {
     if (this.bloqueadaPorRepetida(clave)) return;
+    // Sin piezas puestas: el despachador escribe lo que dio. Se le lleva a la caja del paso 2 con el cursor listo.
+    const id = this.siguienteId++;
     this.cajas.update((lista) => [
       ...lista,
-      { id: this.siguienteId++, codigo: '', gtin: 'Sin escanear', lote: '', caducidad: '', clave, piezas: this.piezasDeCaja(clave) },
+      { id, codigo: '', gtin: 'Sin escanear', lote: '', caducidad: '', clave, piezas: 0 },
     ]);
+    setTimeout(() => {
+      const campo = document.getElementById(this.idPiezas(id)) as HTMLInputElement | null;
+      campo?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      campo?.focus({ preventScroll: true });
+    });
+  }
+
+  idPiezas(id: number): string {
+    return `piezas-caja-${id}`;
   }
 
   codigoDesdeCamara(codigo: string): void {
@@ -702,7 +748,57 @@ export class NuevaEntrega {
   }
 
   quitarCaja(id: number): void {
+    this.descartarBorrador(id);
     this.cajas.update((lista) => lista.filter((caja) => caja.id !== id));
+  }
+
+  // ---------- Piezas de una caja: se escriben y se guardan con Enter o ✔ (también al salir del campo) ----------
+
+  /** Lo escrito en cada caja que todavía no se guarda. */
+  readonly borradorPiezas = signal<Record<number, number | null>>({});
+  /** Caja que se acaba de guardar: muestra "✔ Guardado" un momento. */
+  readonly piezasGuardadas = signal<number | null>(null);
+  private avisoGuardado?: ReturnType<typeof setTimeout>;
+
+  piezasEnCampo(caja: CajaEscaneada): number | null {
+    const borrador = this.borradorPiezas();
+    return caja.id in borrador ? borrador[caja.id] : caja.piezas || null;
+  }
+
+  conBorrador(caja: CajaEscaneada): boolean {
+    const borrador = this.borradorPiezas();
+    return caja.id in borrador && (borrador[caja.id] ?? 0) !== caja.piezas;
+  }
+
+  escribirPiezas(id: number, piezas: number | null): void {
+    this.borradorPiezas.update((b) => ({ ...b, [id]: piezas }));
+  }
+
+  /** Enter o ✔: guarda las piezas, avisa y regresa al escáner para la siguiente caja. */
+  guardarPiezas(caja: CajaEscaneada, volverAlEscaner = true): void {
+    const borrador = this.borradorPiezas();
+    if (caja.id in borrador) {
+      const piezas = borrador[caja.id];
+      this.descartarBorrador(caja.id);
+      if (piezas && piezas > 0) this.actualizarCaja(caja.id, { piezas });
+    }
+    this.piezasGuardadas.set(caja.id);
+    clearTimeout(this.avisoGuardado);
+    this.avisoGuardado = setTimeout(() => this.piezasGuardadas.set(null), 2000);
+    if (volverAlEscaner) this.campoCodigo()?.nativeElement.focus();
+  }
+
+  /** Al salir del campo (por ejemplo, para tocar Confirmar entrega) también se guarda lo escrito. */
+  salirDePiezas(caja: CajaEscaneada, evento: FocusEvent): void {
+    const dentro = (evento.currentTarget as HTMLElement).contains(evento.relatedTarget as Node | null);
+    if (!dentro && this.conBorrador(caja)) this.guardarPiezas(caja, false);
+  }
+
+  private descartarBorrador(id: number): void {
+    this.borradorPiezas.update((b) => {
+      const { [id]: _, ...resto } = b;
+      return resto;
+    });
   }
 
   // HU28: guarda la entrega. El backend asigna los lotes, descuenta el inventario y deja la
@@ -776,6 +872,7 @@ export class NuevaEntrega {
   }
 
   limpiarTodo(): void {
+    this.verTodasClaves.set(false);
     this.ultimaEntrega.set(null);
     this.fechaSurtido.set(this.hoySurtido);
     this.recetaExistente.set(null);

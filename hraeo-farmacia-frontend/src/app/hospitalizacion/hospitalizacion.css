@@ -173,10 +173,44 @@
 .opciones-codigo small { color: var(--color-text-muted); }
 
 /* Buscador de pacientes en todas las áreas. */
-.buscar-todas { display: flex; gap: 8px; margin-bottom: 12px; }
-.buscar-todas input { flex: 1 1 auto; min-width: 0; }
-.resultados-busqueda { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
-.resultado { display: flex; flex-wrap: wrap; gap: 8px; text-align: left; padding: 8px 10px; border: 1px solid var(--color-borde, #ddd); border-radius: 8px; background: var(--color-card); cursor: pointer; }
+/* Buscar paciente en todas las áreas */
+.buscar-todas {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 14px; padding: 6px 6px 6px 14px;
+  background: var(--color-card); border: 1px solid var(--color-border); border-radius: 999px;
+  box-shadow: 0 1px 3px rgba(97, 18, 50, 0.06); transition: border-color 0.15s, box-shadow 0.15s;
+}
+.buscar-todas:focus-within { border-color: var(--color-guinda-medio); box-shadow: 0 0 0 3px var(--color-guinda-suave); }
+.buscar-icono { font-size: 15px; opacity: 0.55; }
+.buscar-todas input {
+  flex: 1 1 auto; min-width: 0; border: none; outline: none; background: transparent; padding: 8px 4px; font-size: 14px; box-shadow: none;
+}
+.buscar-todas .btn { border-radius: 999px; padding-inline: 20px; }
+
+.resultados-busqueda { margin-bottom: 14px; padding: 0; overflow: hidden; }
+.resultados-cabeza {
+  display: flex; align-items: center; justify-content: space-between; padding: 10px 14px;
+  background: var(--color-guinda-suave); color: var(--color-guinda); font-size: 13px;
+}
+.resultados-cabeza .cerrar {
+  width: 28px; height: 28px; border: none; border-radius: 50%; background: transparent; color: var(--color-guinda); cursor: pointer; font-size: 14px;
+}
+.resultados-cabeza .cerrar:hover { background: rgba(97, 18, 50, 0.1); }
+.resultados-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; padding: 12px; }
+.resultado {
+  display: flex; align-items: center; gap: 12px; text-align: left; padding: 10px 12px; cursor: pointer;
+  border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-card); color: var(--color-text);
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+}
+.resultado:hover { border-color: var(--color-guinda-medio); box-shadow: 0 4px 12px rgba(97, 18, 50, 0.1); transform: translateY(-1px); }
+.resultado-cama {
+  flex: 0 0 auto; min-width: 58px; padding: 8px 6px; border-radius: 10px; text-align: center;
+  background: var(--color-guinda); color: #fff; font-weight: 800; font-size: 13px;
+}
+.resultado-datos { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
+.resultado-datos strong { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.resultado-datos small { color: var(--color-text-muted); font-size: 12px; }
+.resultado-ir { flex: 0 0 auto; color: var(--color-guinda-medio); font-size: 12px; font-weight: 700; }
+.resultados-vacio { grid-column: 1 / -1; margin: 0; padding: 14px; text-align: center; color: var(--color-text-muted); }
 
 /* El paciente que se eligió en el mapa: primero y resaltado. */
 .carrito-cama.arriba { border-color: var(--color-guinda-medio); box-shadow: 0 0 0 3px var(--color-guinda-borde); }

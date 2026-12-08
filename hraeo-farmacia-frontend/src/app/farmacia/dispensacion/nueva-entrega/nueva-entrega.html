@@ -225,11 +225,11 @@
 
             @if (claves().length) {
               <ul class="claves">
-                @for (item of claves(); track item.clave) {
+                @for (item of clavesVisibles(); track item.clave) {
                   <li>
                     <div>
                       <strong>{{ item.clave }}</strong> <app-marca-seguridad [clave]="item.clave" />
-                      <span>{{ item.medicamento }}</span>
+                      <span class="nombre-clave" [title]="item.medicamento">{{ item.medicamento }}</span>
                       <small>{{ item.indicada }} piezas indicadas</small>
                       @if (item.claveIndicada && item.claveIndicada !== item.clave) {
                         <small>El médico indicó {{ item.claveIndicada }}; Farmacia la cambió por {{ item.clave }}</small>
@@ -260,6 +260,16 @@
                   </li>
                 }
               </ul>
+              @if (claves().length > CLAVES_A_LA_VISTA) {
+                <button class="ver-claves" type="button" (click)="verTodasClaves.set(!verTodasClaves())">
+                  @if (verTodasClaves()) {
+                    ▴ Ver menos
+                  } @else {
+                    ▾ Ver las otras {{ claves().length - CLAVES_A_LA_VISTA }} claves
+                    @if (avisosOcultos(); as n) { <span class="avisos-ocultos">· {{ n }} con aviso ⚠</span> }
+                  }
+                </button>
+              }
             }
             @if (!recetaExistente() && sinClave().length) {
               <ul class="claves">
@@ -283,8 +293,8 @@
             }
           </section>
 
-          <!-- Cajas -->
-          <section class="card">
+          <!-- Cajas: se queda fija arriba al bajar, para no dejar hueco junto a una receta larga. -->
+          <section class="card paso-cajas">
             <div class="card-heading">
               <div>
                 <p class="eyebrow">Paso 2</p>
@@ -301,12 +311,16 @@
               <app-escaner-camara (leido)="codigoDesdeCamara($event)" (cerrar)="camaraAbierta.set(false)" />
             }
 
-            <p class="fefo"><strong>Regla FEFO:</strong> sale primero el lote de caducidad más próxima; una caja de un lote posterior o vencido se rechaza al guardar.
+            <details class="fefo" [open]="lotesFefo().length <= 3">
+              <summary><strong>Regla FEFO:</strong> sale primero el lote de caducidad más próxima; una caja de un lote posterior o vencido se rechaza al guardar.
+                @if (lotesFefo().length) { <span class="ver-lotes">Ver lotes sugeridos ({{ lotesFefo().length }})</span> }
+              </summary>
               @for (item of lotesFefo(); track item.clave) {
-                <br />{{ item.clave }}:
-                @if (item.lote) { lote <strong>{{ item.lote.lote }}</strong> (caduca {{ fecha(item.lote.caducidad) }}, {{ item.lote.piezas }} piezas) } @else { sin existencia en Farmacia }
+                <span class="lote-fefo">{{ item.clave }}:
+                  @if (item.lote) { lote <strong>{{ item.lote.lote }}</strong> (caduca {{ fecha(item.lote.caducidad) }}, {{ item.lote.piezas }} piezas) } @else { sin existencia en Farmacia }
+                </span>
               }
-            </p>
+            </details>
 
             <div class="table-wrap">
               <table>
@@ -344,7 +358,20 @@
                         </select>
                       </td>
                       <td class="number">
-                        <app-cantidad-piezas [clave]="caja.clave" [piezas]="caja.piezas || null" (piezasChange)="actualizarCaja(caja.id, { piezas: $event ?? 0 })" />
+                        <span class="piezas-caja" [class.pendiente]="conBorrador(caja)" [class.guardado]="piezasGuardadas() === caja.id"
+                              (focusout)="salirDePiezas(caja, $event)">
+                          <app-cantidad-piezas [idCampo]="idPiezas(caja.id)" placeholder="Piezas" [clave]="caja.clave" [piezas]="piezasEnCampo(caja)"
+                                               (piezasChange)="escribirPiezas(caja.id, $event)" (enter)="guardarPiezas(caja)" />
+                          <button type="button" class="ok-piezas" title="Guardar piezas (Enter)" aria-label="Guardar piezas"
+                                  (mousedown)="$event.preventDefault()" (click)="guardarPiezas(caja)">✔</button>
+                        </span>
+                        @if (piezasGuardadas() === caja.id) {
+                          <small class="nota-piezas guardado">✔ Guardado</small>
+                        } @else if (conBorrador(caja)) {
+                          <small class="nota-piezas">Enter para guardar</small>
+                        } @else if (!caja.piezas) {
+                          <small class="nota-piezas falta">Escribe las piezas que diste</small>
+                        }
                       </td>
                       <td><button class="link danger" type="button" (click)="quitarCaja(caja.id)">Quitar</button></td>
                     </tr>
@@ -368,73 +395,109 @@
               <span class="estado" [class]="'estado ' + estado">{{ estadoTexto[estado] }}</span>
             }
           </div>
-          <div class="table-wrap">
-            <table>
+          <!-- Tabla compacta: clave y nombre juntos, sin barra hacia los lados; lo que se decide sale debajo de su renglón. -->
+          <div class="resumen-wrap">
+            <table class="resumen">
               <thead>
                 <tr>
-                  <th>Clave</th>
-                  <th>Medicamento</th>
-                  <th class="number">Indicada</th>
-                  <th class="number">Entregada</th>
-                  <th class="number">Pendiente</th>
+                  <th>Clave y medicamento</th>
+                  <th class="number">Pide</th>
+                  <th class="number">Dio</th>
+                  <th class="number">Falta</th>
                   <th>Estado</th>
-                  <th>Faltante y motivo</th>
+                  <th class="opciones"><span class="sr-only">Opciones</span></th>
                 </tr>
               </thead>
               <tbody>
                 @for (item of resumen(); track item.clave) {
-                  <tr [class.excede]="item.excede">
-                    <td><strong>{{ item.clave }}</strong> <app-marca-seguridad [clave]="item.clave" /></td>
-                    <td>{{ item.medicamento }}</td>
-                    <td class="number">{{ item.indicada }}</td>
-                    <td class="number">{{ item.entregada }}</td>
-                    <td class="number">{{ item.pendiente }}</td>
+                  @let poco = !item.porPeriodos && !item.noDispensada && item.entregada > 0 && item.entregada < item.indicada;
+                  @let detalle = item.noDispensada || item.estado === 'PARCIAL' || item.excede || poco;
+                  <tr [class.excede]="item.excede" [class.con-detalle]="detalle" [class.completa]="item.pendiente === 0 && !item.noDispensada && !item.excede">
+                    <td class="medicamento">
+                      <strong>{{ item.clave }}</strong> <app-marca-seguridad [clave]="item.clave" />
+                      <small [title]="item.medicamento">{{ item.medicamento }}</small>
+                    </td>
+                    <td class="number cifra">{{ item.indicada }}</td>
+                    <td class="number cifra">{{ item.entregada }}</td>
+                    <td class="number cifra" [class.falta]="item.pendiente > 0 && !item.noDispensada">{{ item.pendiente }}</td>
                     <td>
                       <span class="estado" [class]="'estado ' + (item.porPeriodos ? 'POR_PERIODOS' : item.estado)">{{ item.porPeriodos ? 'Por periodos' : estadoTexto[item.estado] }}</span>
-                      @if (item.porPeriodos) {
-                        <small class="periodos-nota">Quedan {{ item.pendiente }} pz para los siguientes periodos, según la indicación médica</small>
-                      } @else if (!item.noDispensada && item.entregada > 0 && item.entregada < item.indicada) {
-                        <small class="ya-recibio" role="alert">⚠ Pide {{ item.indicada }} y pusiste {{ item.entregada }}. ¿Te equivocaste al escribir las piezas?</small>
-                      }
-                      @if (item.excede) {
-                        <small class="error-text">⚠ Das {{ item.entregada }} y la receta pide {{ item.indicada }}: {{ item.entregada - item.indicada }} de más, se descuadra contra Intelisis</small>
-                      }
                     </td>
-                    <td>
-                      <label class="check">
-                        <input type="checkbox" [checked]="item.noDispensada" (change)="marcarNoDispensada(item.clave, $any($event.target).checked)" />
-                        No dispensada
-                      </label>
-                      @if (item.pendiente > 0 && !item.noDispensada) {
-                        <button class="link" type="button" title="Solo si la caja no trae código de barras: el lote se toma por caducidad (FEFO)" (click)="entregarSinEscanear(item.clave)">Entregar sin escanear</button>
-                      }
-                      @if (item.noDispensada) {
-                        <input class="celda motivo" [ngModel]="item.motivo" (ngModelChange)="cambiarMotivo(item.clave, $event)" placeholder="Motivo" />
-                      } @else if (item.estado === 'PARCIAL') {
-                        <!-- Entrega incompleta: queda en el historial con este motivo, quién y cuándo. -->
-                        <div class="motivos">
-                          <button type="button" class="btn secondary chico periodos" [class.activo]="item.porPeriodos"
-                                  title="El médico indicó surtir por bloques (ej. 2 cajas cada 2 meses): no es faltante"
-                                  (click)="elegirPorPeriodos(item.clave, item.motivo)">📅 Por periodos (indicación médica)</button>
-                          @for (mot of motivosParcial; track mot) {
-                            <button type="button" class="btn secondary chico" [class.activo]="item.motivo === mot" (click)="cambiarMotivo(item.clave, mot)">{{ mot }}</button>
+                    <td class="opciones">
+                      <details class="menu-clave">
+                        <summary class="icono" [attr.aria-label]="'Opciones de ' + item.clave" title="No dispensada · Entregar sin escanear">⋯</summary>
+                        <div class="menu-lista" (click)="$any($event.currentTarget).parentElement.open = false">
+                          <button type="button" (click)="alternarNoDispensada(item.clave, !item.noDispensada)">
+                            {{ item.noDispensada ? '↩ Quitar "No dispensada"' : '🚫 No dispensada' }}
+                          </button>
+                          @if (item.pendiente > 0 && !item.noDispensada) {
+                            <button type="button" title="Solo si la caja no trae código de barras: el lote se toma por caducidad (FEFO)" (click)="entregarSinEscanear(item.clave)">Entregar sin escanear</button>
                           }
                         </div>
-                        @if (item.porPeriodos) {
-                          <input class="celda motivo" [ngModel]="detallePeriodos(item.motivo)" (ngModelChange)="cambiarDetallePeriodos(item.clave, $event)" maxlength="250"
-                                 placeholder="Anota para ubicarte, ej. TX 2 meses, 2 cajas cada 2 meses" aria-label="Detalle de la entrega por periodos" />
-                        } @else {
-                          <input class="celda motivo" [ngModel]="item.motivo" (ngModelChange)="cambiarMotivo(item.clave, $event)" maxlength="300" placeholder="¿Por qué no se entrega completa?" aria-label="Motivo de la entrega incompleta" />
-                        }
-                      }
+                      </details>
                     </td>
                   </tr>
+                  @if (detalle) {
+                    <tr class="detalle" [class.excede]="item.excede">
+                      <td colspan="6">
+                        <div class="detalle-contenido">
+                          <span class="rama" aria-hidden="true">└</span>
+                          <div class="detalle-cuerpo">
+                            @if (item.porPeriodos) {
+                              <small class="periodos-nota">Quedan {{ item.pendiente }} pz para los siguientes periodos, según la indicación médica</small>
+                            } @else if (poco) {
+                              <small class="ya-recibio" role="alert">⚠ Pide {{ item.indicada }} y pusiste {{ item.entregada }}. ¿Te equivocaste al escribir las piezas?</small>
+                            }
+                            @if (item.excede) {
+                              <small class="error-text">⚠ Das {{ item.entregada }} y la receta pide {{ item.indicada }}: {{ item.entregada - item.indicada }} de más, se descuadra contra Intelisis</small>
+                            }
+                            @if (item.noDispensada) {
+                              <div class="detalle-fila">
+                                <span class="etiqueta">No dispensada</span>
+                                <div class="motivos">
+                                  @for (mot of motivosNoDispensada; track mot) {
+                                    <button type="button" class="btn secondary chico" [class.activo]="item.motivo === mot" (click)="cambiarMotivo(item.clave, mot)">{{ mot }}</button>
+                                  }
+                                </div>
+                                <input class="celda motivo" [id]="'motivo-' + item.clave" [ngModel]="item.motivo" (ngModelChange)="cambiarMotivo(item.clave, $event)"
+                                       maxlength="300" placeholder="¿Por qué no se dispensa? (obligatorio)" aria-label="Motivo de no dispensada" />
+                              </div>
+                              @if (existenciaQueContradice(item); as lote) {
+                                <small class="ya-recibio" role="alert">⚠ Sí hay existencia en Farmacia (lote {{ lote.lote }}, {{ lote.piezas }} pz): si no se dispensa por otra razón, elige o escribe el motivo real.</small>
+                              }
+                            } @else if (item.estado === 'PARCIAL') {
+                              <!-- Entrega incompleta: queda en el historial con este motivo, quién y cuándo. -->
+                              <div class="detalle-fila">
+                                <div class="motivos">
+                                  <button type="button" class="btn secondary chico periodos" [class.activo]="item.porPeriodos"
+                                          title="El médico indicó surtir por bloques (ej. 2 cajas cada 2 meses): no es faltante"
+                                          (click)="elegirPorPeriodos(item.clave, item.motivo)">📅 Por periodos</button>
+                                  @for (mot of motivosParcial; track mot) {
+                                    <button type="button" class="btn secondary chico" [class.activo]="item.motivo === mot" (click)="cambiarMotivo(item.clave, mot)">{{ mot }}</button>
+                                  }
+                                </div>
+                                @if (item.porPeriodos) {
+                                  <input class="celda motivo" [ngModel]="detallePeriodos(item.motivo)" (ngModelChange)="cambiarDetallePeriodos(item.clave, $event)" maxlength="250"
+                                         placeholder="Anota para ubicarte, ej. TX 2 meses, 2 cajas cada 2 meses" aria-label="Detalle de la entrega por periodos" />
+                                } @else {
+                                  <input class="celda motivo" [ngModel]="item.motivo" (ngModelChange)="cambiarMotivo(item.clave, $event)" maxlength="300" placeholder="¿Por qué no se entrega completa?" aria-label="Motivo de la entrega incompleta" />
+                                }
+                              </div>
+                            }
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  }
                 } @empty {
-                  <tr><td colspan="7" class="empty">Agrega las claves de la receta en el paso 1.</td></tr>
+                  <tr><td colspan="6" class="empty">Agrega las claves de la receta en el paso 1.</td></tr>
                 }
               </tbody>
             </table>
           </div>
+          @if (resumen().length) {
+            <p class="leyenda-menu">⋯ = No dispensada · Entregar sin escanear</p>
+          }
 
           @if (noCoinciden().length) {
             <p class="banner warn" role="alert">⚠ No estás poniendo lo que pide la receta:

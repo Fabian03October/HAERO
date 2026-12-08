@@ -30,23 +30,35 @@
 
         <!-- Buscar a un paciente en todas las áreas -->
         <form class="buscar-todas" (ngSubmit)="buscarEnTodas()">
+          <span class="buscar-icono" aria-hidden="true">🔍</span>
           <input type="search" name="buscarTodas" [ngModel]="buscarTodas()" (ngModelChange)="buscarTodas.set($event)"
                  placeholder="Buscar paciente en todas las áreas: nombre, expediente o cama" aria-label="Buscar paciente en todas las áreas" />
-          <button class="btn secondary" type="submit" [disabled]="buscarTodas().trim().length < 3">Buscar</button>
+          <button class="btn" type="submit" [disabled]="buscarTodas().trim().length < 3">Buscar</button>
         </form>
         @if (encontradas(); as lista) {
-          <section class="card resultados-busqueda">
-            @for (c of lista; track c.espacio) {
-              @for (p of c.pacientes; track p.idIngreso) {
-                <button type="button" class="resultado" (click)="irACama(c)">
-                  <strong>{{ c.espacio }}</strong> · {{ nombreDeArea(c.central) }}
-                  <span>{{ p.nombre }} · Exp. {{ p.expediente ?? '—' }}</span>
-                </button>
+          <section class="card resultados-busqueda" aria-label="Resultados de la búsqueda">
+            <header class="resultados-cabeza">
+              <span>
+                <b>{{ totalEncontrados(lista) }}</b> {{ totalEncontrados(lista) === 1 ? 'paciente encontrado' : 'pacientes encontrados' }}
+              </span>
+              <button class="cerrar" type="button" aria-label="Cerrar resultados" title="Cerrar" (click)="encontradas.set(null)">✕</button>
+            </header>
+            <div class="resultados-lista">
+              @for (c of lista; track c.espacio) {
+                @for (p of c.pacientes; track p.idIngreso) {
+                  <button type="button" class="resultado" (click)="irACama(c)">
+                    <span class="resultado-cama">{{ c.espacio }}</span>
+                    <span class="resultado-datos">
+                      <strong>{{ p.nombre }}</strong>
+                      <small>Exp. {{ p.expediente ?? '—' }} · {{ nombreDeArea(c.central) }}</small>
+                    </span>
+                    <span class="resultado-ir" aria-hidden="true">Ver cama ›</span>
+                  </button>
+                }
+              } @empty {
+                <p class="resultados-vacio">No está en ninguna cama de las áreas que atiende Farmacia. Si acaba de ingresar, espera la siguiente sincronización (cada 5 min).</p>
               }
-            } @empty {
-              <p class="sub">No está en ninguna cama de las áreas que atiende Farmacia. Si acaba de ingresar, espera la siguiente sincronización (cada 5 min).</p>
-            }
-            <button class="link" type="button" (click)="encontradas.set(null)">Cerrar</button>
+            </div>
           </section>
         }
 

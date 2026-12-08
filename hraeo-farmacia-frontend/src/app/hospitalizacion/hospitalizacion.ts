@@ -1076,6 +1076,10 @@ export class Hospitalizacion {
   // Buscador de pacientes en todas las áreas.
   readonly buscarTodas = signal('');
   readonly encontradas = signal<CamaHospitalizacion[] | null>(null);
+
+  totalEncontrados(lista: CamaHospitalizacion[]): number {
+    return lista.reduce((suma, c) => suma + c.pacientes.length, 0);
+  }
   buscarEnTodas(): void {
     const texto = this.buscarTodas().trim();
     if (texto.length < 3) return this.encontradas.set(null);

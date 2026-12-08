@@ -34,6 +34,23 @@ p.pendiente { margin: -8px 0 16px; }
 .claves small { color: var(--color-text-muted); font-size: 12px; }
 
 .fefo { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--color-dorado-suave); color: #7a5b17; font-size: 12px; }
+.fefo summary { cursor: pointer; list-style: none; }
+.fefo summary::-webkit-details-marker { display: none; }
+.fefo .ver-lotes { margin-left: 4px; font-weight: 700; text-decoration: underline; white-space: nowrap; }
+.fefo .ver-lotes::after { content: ' ▾'; }
+.fefo[open] .ver-lotes { display: none; }
+.lote-fefo { display: block; margin-top: 2px; }
+
+/* Receta larga: la lista de claves del paso 1 con alto fijo y scroll propio; el paso 2 se queda fijo al bajar. */
+.ver-claves {
+  display: block; width: 100%; margin-top: 8px; padding: 9px 12px; border: 1px dashed var(--color-border-campo); border-radius: 10px;
+  background: var(--color-card); color: var(--color-dorado); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+}
+.ver-claves:hover { border-color: var(--color-dorado); background: var(--color-bg-suave); }
+.avisos-ocultos { color: var(--color-warn-text); }
+.claves li { padding: 8px 12px; }
+.nombre-clave { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.paso-cajas { position: sticky; top: 12px; }
 
 .celda.motivo { margin-top: 6px; }
 .gtin { display: block; color: var(--color-text-tenue); font-size: 10px; }
@@ -57,4 +74,73 @@ td .motivos .periodos { border-color: #2f6fa8; color: #1f5a8f; }
 td .motivos .periodos.activo { border-color: #1f5a8f; background: #e6f0fa; color: #1f5a8f; }
 .periodos-texto { color: #1f5a8f; }
 .periodos-nota { display: block; margin-top: 4px; padding: 6px 8px; border-radius: 6px; background: #e6f0fa; color: #1f5a8f; font-size: 11.5px; font-weight: 600; }
+/* Paso 2: piezas de la caja, se guardan con Enter o ✔. */
+.piezas-caja { display: inline-flex; align-items: center; gap: 6px; }
+.piezas-caja.pendiente app-cantidad-piezas ::ng-deep input { border-color: var(--color-guinda-medio); }
+.piezas-caja.guardado app-cantidad-piezas ::ng-deep input { border-color: var(--color-success-text); background: var(--color-success-bg); }
+.ok-piezas {
+  width: 34px; height: 34px; border: 1px solid var(--color-border-campo); border-radius: 8px; background: var(--color-card);
+  color: var(--color-text-tenue); font-weight: 800; cursor: pointer;
+}
+.piezas-caja.pendiente .ok-piezas { border-color: var(--color-guinda-medio); background: var(--color-guinda-medio); color: #fff; }
+.piezas-caja.guardado .ok-piezas { border-color: var(--color-success-text); background: var(--color-success-text); color: #fff; }
+.nota-piezas { display: block; margin-top: 3px; color: var(--color-text-muted); font-size: 11px; }
+.nota-piezas.guardado { color: var(--color-success-text); font-weight: 700; }
+.nota-piezas.falta { color: var(--color-guinda-medio); font-weight: 700; }
+
+/* Paso 3: resumen en tabla compacta (sin barra hacia los lados). */
+.resumen-wrap { width: 100%; }
+table.resumen { width: 100%; table-layout: fixed; border-collapse: collapse; }
+table.resumen th { padding: 8px 10px; }
+table.resumen th:nth-child(2), table.resumen th:nth-child(3), table.resumen th:nth-child(4) { width: 72px; }
+table.resumen th:nth-child(5) { width: 130px; }
+table.resumen th.opciones { width: 44px; }
+table.resumen td { padding: 9px 10px; vertical-align: middle; }
+table.resumen td.medicamento strong { font-size: 13.5px; }
+table.resumen td.medicamento small {
+  display: block; margin-top: 2px; color: var(--color-text-secundario); font-size: 12px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+table.resumen td.cifra { font-size: 15px; font-weight: 700; }
+table.resumen td.cifra.falta { color: var(--color-guinda-medio); }
+table.resumen tr.completa td.cifra:nth-child(4) { color: var(--color-success-text); }
+table.resumen tr.con-detalle td { border-bottom: none; }
+table.resumen tr.detalle td { padding: 4px 10px 12px; background: var(--color-warn-bg-soft); }
+table.resumen tr.detalle.excede td { background: var(--color-error-bg); }
+.detalle-contenido { display: flex; gap: 8px; }
+.rama { color: var(--color-text-tenue); font-weight: 700; padding-top: 4px; }
+.detalle-cuerpo { display: grid; gap: 6px; flex: 1 1 auto; min-width: 0; }
+.detalle-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.detalle-fila .motivos { margin: 0; }
+.detalle-fila .celda.motivo { flex: 1 1 260px; max-width: 420px; margin: 0; }
+.detalle-fila .etiqueta { color: var(--color-text-secundario); font-size: 12px; font-weight: 700; }
+.detalle-cuerpo .ya-recibio, .detalle-cuerpo .periodos-nota, .detalle-cuerpo .error-text { margin: 0; justify-self: start; }
+.detalle-fila .motivos .periodos { border-color: #2f6fa8; color: #1f5a8f; }
+.detalle-fila .motivos .periodos.activo { border-color: #1f5a8f; background: #e6f0fa; color: #1f5a8f; }
+.detalle-fila .motivos .activo { border-color: var(--color-guinda); background: var(--color-guinda-suave); color: var(--color-guinda); }
+.detalle-fila .motivos { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Menú ⋯ de cada clave */
+.menu-clave { position: relative; }
+.menu-clave summary {
+  list-style: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; cursor: pointer;
+  color: var(--color-text-muted); font-size: 18px; font-weight: 800;
+}
+.menu-clave summary::-webkit-details-marker { display: none; }
+.menu-clave summary:hover, .menu-clave[open] summary { background: var(--color-chip-bg); color: var(--color-guinda); }
+.menu-clave .menu-lista {
+  position: absolute; right: 0; top: 34px; z-index: 5; display: grid; gap: 2px; min-width: 210px; padding: 6px;
+  background: var(--color-card); border: 1px solid var(--color-border); border-radius: 10px; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
+}
+.menu-clave .menu-lista > * { padding: 8px 10px; border-radius: 6px; }
+.menu-clave .menu-lista button { border: none; background: none; text-align: left; font: inherit; font-size: 13px; color: var(--color-dorado); font-weight: 700; cursor: pointer; }
+.menu-clave .menu-lista > *:hover { background: var(--color-bg-suave); }
+.leyenda-menu { margin: 6px 0 0; color: var(--color-text-tenue); font-size: 11.5px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+/* Pie: fecha y botones del mismo alto, tamaño normal. */
+.card-foot .acciones { display: flex; align-items: flex-end; gap: 8px; }
+.card-foot .acciones .btn { height: 40px; padding: 0 18px; font-size: 14px; white-space: nowrap; }
+.card-foot .fecha-surtido input { height: 40px; }
+
 .resurtir input { padding: 8px 10px; border: 1px solid var(--color-border-campo); border-radius: 8px; font: inherit; }
