@@ -46,7 +46,8 @@ public class ServicioPedidos {
                         d.getCantidadRecibida(),
                         d.getCucop(),
                         d.getRecibidaIntelisis(),
-                        d.getCanceladaIntelisis()))
+                        d.getCanceladaIntelisis(),
+                        d.getOrdenSuministro()))
                 .toList();
 
         return new PedidoResponse(

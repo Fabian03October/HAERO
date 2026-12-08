@@ -181,7 +181,7 @@ public class ServicioSincronizacionIntelisis {
                         "INSERT INTO intelisis_factor (clave, piezas_por_caja, origen, conversiones) VALUES (?, ?, ?, ?)",
                         factores);
                 reemplazar("intelisis_pedido_partida",
-                        "INSERT INTO intelisis_pedido_partida (compra_id, clave, cucop, cantidad, pendiente, cancelada) VALUES (?, ?, ?, ?, ?, ?)",
+                        "INSERT INTO intelisis_pedido_partida (compra_id, clave, cucop, cantidad, pendiente, cancelada, orden_suministro) VALUES (?, ?, ?, ?, ?, ?, ?)",
                         partidasPedido);
                 reemplazar("intelisis_pedido",
                         "INSERT INTO intelisis_pedido (compra_id, mov_id, estatus, fecha_emision, fecha_entrega, fecha_cancelacion, proveedor, "
@@ -491,7 +491,9 @@ public class ServicioSincronizacionIntelisis {
         String sql = """
                 SELECT d.ID, RTRIM(REPLACE(d.Articulo, CHAR(9), '')) AS clave, MAX(d.CveCucop) AS cucop,
                        SUM(d.Cantidad) AS cantidad, SUM(ISNULL(d.CantidadPendiente, 0)) AS pendiente,
-                       SUM(ISNULL(d.CantidadCancelada, 0)) AS cancelada
+                       SUM(ISNULL(d.CantidadCancelada, 0)) AS cancelada,
+                       -- shortcut: si una clave viniera en dos renglones con distinta orden de suministro, se ve solo una.
+                       MAX(NULLIF(LTRIM(RTRIM(d.ImportacionReferencia)), '')) AS orden_suministro
                 FROM Compra c WITH (NOLOCK)
                 JOIN CompraD d WITH (NOLOCK) ON d.ID = c.ID
                 WHERE c.Mov = 'Pedido Proveedor' AND c.Almacen = ? AND c.Estatus IN ('PENDIENTE', 'CONCLUIDO', 'CANCELADO')
@@ -506,7 +508,7 @@ public class ServicioSincronizacionIntelisis {
                 return;
             }
             filas.putIfAbsent(id + "|" + clave, new Object[]{
-                    id, clave, texto(rs, 3, 20), cero(rs.getBigDecimal(4)), cero(rs.getBigDecimal(5)), cero(rs.getBigDecimal(6))});
+                    id, clave, texto(rs, 3, 20), cero(rs.getBigDecimal(4)), cero(rs.getBigDecimal(5)), cero(rs.getBigDecimal(6)), texto(rs, 7, 50)});
         }, almacenPrincipal, Date.valueOf(desde));
         return filas.values();
     }
@@ -762,7 +764,7 @@ public class ServicioSincronizacionIntelisis {
                        CAST(ROUND(CASE WHEN pp.cantidad - pp.cancelada < 0 THEN 0 ELSE pp.cantidad - pp.cancelada END, 0) AS INT) AS esperada,
                        CAST(ROUND(CASE WHEN pp.cantidad - pp.pendiente - pp.cancelada < 0 THEN 0
                                        ELSE pp.cantidad - pp.pendiente - pp.cancelada END, 0) AS INT) AS recibida,
-                       CAST(ROUND(pp.cancelada, 0) AS INT) AS cancelada
+                       CAST(ROUND(pp.cancelada, 0) AS INT) AS cancelada, pp.orden_suministro
                 INTO #par
                 FROM intelisis_pedido_partida pp
                 JOIN medicamento m ON m.clave = pp.clave;
@@ -837,18 +839,19 @@ public class ServicioSincronizacionIntelisis {
                 )
                 MERGE destino AS t
                 USING (
-                    SELECT pe.id AS pedido_id, p.clave, p.cucop, p.esperada, p.recibida, p.cancelada
+                    SELECT pe.id AS pedido_id, p.clave, p.cucop, p.esperada, p.recibida, p.cancelada, p.orden_suministro
                     FROM #par p
                     JOIN pedido pe ON pe.compra_id_intelisis = p.compra_id
                 ) AS s
                 ON t.pedido_id = s.pedido_id AND t.medicamento_clave = s.clave
                 WHEN MATCHED AND (t.cantidad_esperada <> s.esperada OR ISNULL(t.cucop, '') <> ISNULL(s.cucop, '')
-                                  OR ISNULL(t.recibida_intelisis, -1) <> s.recibida OR ISNULL(t.cancelada_intelisis, -1) <> s.cancelada) THEN
+                                  OR ISNULL(t.recibida_intelisis, -1) <> s.recibida OR ISNULL(t.cancelada_intelisis, -1) <> s.cancelada
+                                  OR ISNULL(t.orden_suministro, '') <> ISNULL(s.orden_suministro, '')) THEN
                     UPDATE SET cantidad_esperada = s.esperada, cucop = s.cucop,
-                               recibida_intelisis = s.recibida, cancelada_intelisis = s.cancelada
+                               recibida_intelisis = s.recibida, cancelada_intelisis = s.cancelada, orden_suministro = s.orden_suministro
                 WHEN NOT MATCHED BY TARGET THEN
-                    INSERT (pedido_id, medicamento_clave, cantidad_esperada, cantidad_recibida, cucop, recibida_intelisis, cancelada_intelisis)
-                    VALUES (s.pedido_id, s.clave, s.esperada, 0, s.cucop, s.recibida, s.cancelada);
+                    INSERT (pedido_id, medicamento_clave, cantidad_esperada, cantidad_recibida, cucop, recibida_intelisis, cancelada_intelisis, orden_suministro)
+                    VALUES (s.pedido_id, s.clave, s.esperada, 0, s.cucop, s.recibida, s.cancelada, s.orden_suministro);
 
                 DROP TABLE #ped;
                 DROP TABLE #par;

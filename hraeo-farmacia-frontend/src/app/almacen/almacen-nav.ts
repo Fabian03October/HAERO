@@ -9,14 +9,15 @@ export const ALMACEN_MENU: ItemMenu[] = [
     etiqueta: 'Recepción',
     icono: 'recepcion',
     routerLink: '/almacen/recepcion',
+    // Orden del trabajo: recibir, pedidos, inventario y conteo; luego configuración e Intelisis.
+    // El catálogo de medicamentos se ocultó del menú (la página sigue en /almacen/recepcion/catalogo).
     hijos: [
-      { etiqueta: 'Catálogo de medicamentos', routerLink: '/almacen/recepcion/catalogo' },
-      { etiqueta: 'Alto riesgo y red fría', routerLink: '/almacen/recepcion/seguridad' },
-      { etiqueta: 'Inventario', routerLink: '/almacen/recepcion/inventario' },
-      { etiqueta: 'Inventario inicial (conteo)', routerLink: '/almacen/recepcion/conteo-inicial' },
       { etiqueta: 'Registrar entrada', routerLink: '/almacen/recepcion/entrada' },
       { etiqueta: 'Pedidos', routerLink: '/almacen/recepcion/pedidos' },
       { etiqueta: 'Pedidos cancelados', routerLink: '/almacen/recepcion/cancelar-pedido' },
+      { etiqueta: 'Inventario', routerLink: '/almacen/recepcion/inventario' },
+      { etiqueta: 'Inventario inicial (conteo)', routerLink: '/almacen/conteo-inicial' },
+      { etiqueta: 'Alto riesgo y red fría', routerLink: '/almacen/recepcion/seguridad' },
       { etiqueta: 'Intelisis: avisos y comparación', routerLink: '/almacen/recepcion/intelisis' },
     ],
   },

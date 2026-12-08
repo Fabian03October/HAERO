@@ -79,10 +79,27 @@ public class ServicioCortes {
     // ---------- HU31: resumen del día ----------
 
     public CorteDiaResponse resumen(LocalDate dia) {
+        return resumen(dia, dia);
+    }
+
+    /** Días del periodo (los dos incluidos); se valida que no sea al revés ni demasiado largo. */
+    static List<LocalDate> dias(LocalDate dia, LocalDate ultimo) {
+        if (ultimo.isBefore(dia)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El periodo termina antes de empezar");
+        }
+        if (dia.plusDays(92).isBefore(ultimo)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El periodo puede ser de hasta 3 meses");
+        }
+        return dia.datesUntil(ultimo.plusDays(1)).toList();
+    }
+
+    /** HU31 por periodo: lo mismo que el del día, sumando todos los días del periodo. */
+    public CorteDiaResponse resumen(LocalDate dia, LocalDate ultimo) {
+        dias(dia, ultimo);
         LocalDateTime desde = dia.atStartOfDay();
-        LocalDateTime hasta = dia.plusDays(1).atStartOfDay();
+        LocalDateTime hasta = ultimo.plusDays(1).atStartOfDay();
         List<Entrega> entregas = entregaRepository.findByFechaBetweenOrderByFechaAsc(desde, hasta);
-        List<Devolucion> devoluciones = devolucionRepository.findByDiaResumen(dia);
+        List<Devolucion> devoluciones = devolucionRepository.findByDiaResumenBetween(dia, ultimo);
         List<BajaFarmacia> bajas = bajaRepository.findByFechaBetweenOrderByFechaAsc(desde, hasta);
 
         // Hospitalización, Quimioterapia y Quirófano tienen su propia baja por volumen: van aparte para
@@ -159,14 +176,28 @@ public class ServicioCortes {
             renglonesBaja.add(new RenglonBajaResponse(datos[0], datos[1], piezas[0], datos[2]));
         });
 
-        CorteFarmacia corte = corteRepository.findById(dia).orElse(null);
+        // Cada movimiento se compara con la marca de SU día; el estado del periodo es el del día más atrasado.
+        Map<LocalDate, CorteFarmacia> cortes = new java.util.HashMap<>();
+        corteRepository.findAllById(dias(dia, ultimo)).forEach(c -> cortes.put(c.getDia(), c));
+        Set<LocalDate> conMovimientos = new java.util.TreeSet<>();
         int cambios = 0;
-        if (corte != null) {
-            LocalDateTime marcado = corte.getMarcadoEn();
-            cambios = (int) (entregas.stream().filter(e -> e.getFecha().isAfter(marcado)).count()
-                    + devoluciones.stream().filter(d -> d.getFecha().isAfter(marcado)).count()
-                    + bajas.stream().filter(b -> b.getFecha().isAfter(marcado)).count());
+        for (Entrega e : entregas) {
+            cambios += despuesDeMarcar(cortes, e.getFecha().toLocalDate(), e.getFecha(), conMovimientos);
         }
+        for (Devolucion d : devoluciones) {
+            cambios += despuesDeMarcar(cortes, d.getDiaResumen(), d.getFecha(), conMovimientos);
+        }
+        for (BajaFarmacia b : bajas) {
+            cambios += despuesDeMarcar(cortes, b.getFecha().toLocalDate(), b.getFecha(), conMovimientos);
+        }
+        List<CorteFarmacia> marcados = (conMovimientos.isEmpty() ? cortes.keySet() : conMovimientos).stream()
+                .map(cortes::get).toList();
+        CorteFarmacia corte = marcados.isEmpty() || marcados.contains(null) ? null
+                : marcados.stream().max(java.util.Comparator.comparing(CorteFarmacia::getMarcadoEn)).orElseThrow();
+        String estado = corte == null ? CorteFarmacia.PENDIENTE
+                : marcados.stream().allMatch(c -> CorteFarmacia.VERIFICADO.equals(c.getEstado())) ? CorteFarmacia.VERIFICADO : CorteFarmacia.DADO_DE_BAJA;
+        String folios = corte == null ? null : String.join(", ", marcados.stream().map(CorteFarmacia::getFolioIntelisis)
+                .filter(java.util.Objects::nonNull).distinct().toList());
         Set<String> claves = new HashSet<>();
         renglonesConsumo.forEach(r -> claves.add(r.getClaveIntelisis()));
         List<ResumenAreaResponse> areas = new ArrayList<>();
@@ -176,12 +207,18 @@ public class ServicioCortes {
                         String.join(", ", a.folios.stream().sorted().map(f -> String.format("V%06d", f)).toList())));
             }
         });
-        return new CorteDiaResponse(dia, corte == null ? CorteFarmacia.PENDIENTE : corte.getEstado(),
-                corte == null ? null : corte.getFolioIntelisis(), corte == null ? null : corte.getMarcadoEn(),
+        return new CorteDiaResponse(dia, ultimo, estado,
+                folios == null || folios.isEmpty() ? null : folios, corte == null ? null : corte.getMarcadoEn(),
                 corte == null ? null : corte.getMarcadoPor().getNombreCompleto(), cambios,
                 renglonesConsumo, renglonesDevolucion, renglonesBaja,
                 claves.size(), renglonesConsumo.stream().mapToInt(RenglonResumenResponse::getPiezas).sum(), pacientes.size(),
                 diasPendientes(), areas);
+    }
+
+    private static int despuesDeMarcar(Map<LocalDate, CorteFarmacia> cortes, LocalDate dia, LocalDateTime fecha, Set<LocalDate> conMovimientos) {
+        conMovimientos.add(dia);
+        CorteFarmacia corte = cortes.get(dia);
+        return corte != null && fecha.isAfter(corte.getMarcadoEn()) ? 1 : 0;
     }
 
     // Prefijo del folio de receta → área con baja por volumen propia.
@@ -248,33 +285,57 @@ public class ServicioCortes {
     /** CA4: el responsable marca el día como dado de baja en Intelisis (con el folio, opcional). */
     @Transactional
     public CorteDiaResponse marcarDadoDeBaja(LocalDate dia, String folioIntelisis, String nombreUsuario) {
-        if (dia.isAfter(LocalDate.now())) {
+        return marcarDadoDeBaja(dia, dia, folioIntelisis, nombreUsuario);
+    }
+
+    /** Por periodo: se marca cada día del periodo que tiene entregas, devoluciones o bajas (con el mismo folio). */
+    @Transactional
+    public CorteDiaResponse marcarDadoDeBaja(LocalDate dia, LocalDate ultimo, String folioIntelisis, String nombreUsuario) {
+        if (ultimo.isAfter(LocalDate.now())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No se puede dar de baja un día que aún no llega");
         }
-        CorteDiaResponse resumen = resumen(dia);
-        if (resumen.getConsumo().isEmpty() && resumen.getDevoluciones().isEmpty() && resumen.getBajas().isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ese día no tiene entregas, devoluciones ni bajas que dar de baja");
+        List<LocalDate> conMovimientos = dias(dia, ultimo).stream().filter(d -> {
+            CorteDiaResponse r = resumen(d);
+            return !r.getConsumo().isEmpty() || !r.getDevoluciones().isEmpty() || !r.getBajas().isEmpty();
+        }).toList();
+        if (conMovimientos.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    dia.equals(ultimo) ? "Ese día no tiene entregas, devoluciones ni bajas que dar de baja"
+                            : "Ese periodo no tiene entregas, devoluciones ni bajas que dar de baja");
         }
         Usuario usuario = inventario.usuario(nombreUsuario);
-        CorteFarmacia corte = corteRepository.findById(dia).orElseGet(CorteFarmacia::new);
-        corte.setDia(dia);
-        corte.setEstado(CorteFarmacia.DADO_DE_BAJA);
-        corte.setFolioIntelisis(ServicioInventarioFarmacia.texto(folioIntelisis));
-        corte.setMarcadoEn(LocalDateTime.now());
-        corte.setMarcadoPor(usuario);
-        corte.setVerificadoEn(null);
-        // Se escribe ya: el resumen que se regresa lee los días pendientes con SQL directo.
-        corteRepository.saveAndFlush(corte);
-        return resumen(dia);
+        LocalDateTime ahora = LocalDateTime.now();
+        for (LocalDate d : conMovimientos) {
+            CorteFarmacia corte = corteRepository.findById(d).orElseGet(CorteFarmacia::new);
+            corte.setDia(d);
+            corte.setEstado(CorteFarmacia.DADO_DE_BAJA);
+            corte.setFolioIntelisis(ServicioInventarioFarmacia.texto(folioIntelisis));
+            corte.setMarcadoEn(ahora);
+            corte.setMarcadoPor(usuario);
+            corte.setVerificadoEn(null);
+            // Se escribe ya: el resumen que se regresa lee los días pendientes con SQL directo.
+            corteRepository.saveAndFlush(corte);
+        }
+        return resumen(dia, ultimo);
     }
 
     // ---------- HU32: verificación ----------
 
     @Transactional
     public VerificacionResponse verificar(LocalDate dia) {
-        CorteFarmacia corte = corteRepository.findById(dia)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Primero marca el día como dado de baja en Intelisis"));
-        CorteDiaResponse resumen = resumen(dia);
+        return verificar(dia, dia);
+    }
+
+    /** Por periodo: se compara la suma del periodo (lo capturado en Intelisis otro día del mismo periodo también cuadra). */
+    @Transactional
+    public VerificacionResponse verificar(LocalDate dia, LocalDate ultimo) {
+        CorteDiaResponse resumen = resumen(dia, ultimo);
+        if (CorteFarmacia.PENDIENTE.equals(resumen.getEstado())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, dia.equals(ultimo)
+                    ? "Primero marca el día como dado de baja en Intelisis"
+                    : "Primero marca el periodo como dado de baja en Intelisis (hay días sin marcar)");
+        }
+        List<CorteFarmacia> cortes = corteRepository.findAllById(dias(dia, ultimo));
 
         // Lo que SICOMED dice que salió ese día: consumo menos las "Devolucion Farmacia" del día.
         Map<String, int[]> haeroPorLote = new TreeMap<>();
@@ -291,18 +352,18 @@ public class ServicioCortes {
                 JOIN farmacia_receta_clave rc ON rc.id = p.receta_clave_id
                 JOIN farmacia_lote fl ON fl.id = p.farmacia_lote_id
                 LEFT JOIN farmacia_baja_volumen b ON b.folio = e.baja_volumen_folio
-                WHERE COALESCE(b.dia, CAST(e.fecha AS date)) = ? AND NOT (1 = 1 """ + sinAreas() + """
+                WHERE COALESCE(b.dia, CAST(e.fecha AS date)) BETWEEN ? AND ? AND NOT (1 = 1 """ + sinAreas() + """
                 ) GROUP BY rc.medicamento_clave, fl.numero_lote
                 """, rs -> {
             sumar(haeroPorLote, nombres, rs.getString(1) + SUFIJO_FARMACIA, rs.getString(2), rs.getInt(3));
-        }, java.sql.Date.valueOf(dia));
+        }, java.sql.Date.valueOf(dia), java.sql.Date.valueOf(ultimo));
 
         // CA1: lo dado de baja en Intelisis, del espejo de la sincronización.
         Map<String, int[]> intelisisPorLote = new TreeMap<>();
         String sql = """
                 SELECT articulo, serie_lote, mov, SUM(cantidad) AS cantidad
                 FROM intelisis_mov_farmacia_lote
-                WHERE fecha_emision = ? AND articulo = clave_base + ?
+                WHERE fecha_emision BETWEEN ? AND ? AND articulo = clave_base + ?
                 GROUP BY articulo, serie_lote, mov
                 """;
         haero.query(sql, rs -> {
@@ -312,7 +373,7 @@ public class ServicioCortes {
             int cantidad = rs.getBigDecimal(4).abs().intValue();
             boolean consumo = movimientosConsumo.stream().anyMatch(m -> m.equalsIgnoreCase(mov));
             sumar(intelisisPorLote, nombres, articulo, lote, consumo ? cantidad : -cantidad);
-        }, java.sql.Date.valueOf(dia), SUFIJO_FARMACIA);
+        }, java.sql.Date.valueOf(dia), java.sql.Date.valueOf(ultimo), SUFIJO_FARMACIA);
 
         Set<String> llaves = new java.util.TreeSet<>(haeroPorLote.keySet());
         llaves.addAll(intelisisPorLote.keySet());
@@ -329,17 +390,24 @@ public class ServicioCortes {
         // CA3: si todo cuadra, el día queda verificado.
         boolean cuadra = !renglones.isEmpty() && renglones.stream().allMatch(r -> "CUADRA".equals(r.getResultado()))
                 && resumen.getCambiosDespuesDeLaBaja() == 0;
-        corte.setEstado(cuadra ? CorteFarmacia.VERIFICADO : CorteFarmacia.DADO_DE_BAJA);
-        corte.setVerificadoEn(cuadra ? LocalDateTime.now() : null);
-        corteRepository.save(corte);
-        return new VerificacionResponse(dia, corte.getEstado(), ultimaSincronizacion(), renglones);
+        String estado = cuadra ? CorteFarmacia.VERIFICADO : CorteFarmacia.DADO_DE_BAJA;
+        for (CorteFarmacia corte : cortes) {
+            corte.setEstado(estado);
+            corte.setVerificadoEn(cuadra ? LocalDateTime.now() : null);
+        }
+        corteRepository.saveAll(cortes);
+        return new VerificacionResponse(dia, estado, ultimaSincronizacion(), renglones);
     }
 
     /** El resumen en CSV (se abre en Excel) para capturar la baja en Intelisis. */
     public String csv(LocalDate dia) {
-        CorteDiaResponse resumen = resumen(dia);
+        return csv(dia, dia);
+    }
+
+    public String csv(LocalDate dia, LocalDate ultimo) {
+        CorteDiaResponse resumen = resumen(dia, ultimo);
         StringBuilder csv = new StringBuilder("﻿");
-        csv.append("Resumen de Farmacia para Intelisis,").append(dia).append('\n');
+        csv.append("Resumen de Farmacia para Intelisis,").append(dia).append(dia.equals(ultimo) ? "" : " al " + ultimo).append('\n');
         csv.append("Tipo,Clave Intelisis,Medicamento,Lote,Piezas,Pacientes\n");
         resumen.getConsumo().forEach(r -> csv.append(fila("Consumo Farmacia", r)));
         resumen.getDevoluciones().forEach(r -> csv.append(fila("Devolucion Farmacia", r)));

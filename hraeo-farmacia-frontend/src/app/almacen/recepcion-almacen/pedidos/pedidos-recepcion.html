@@ -29,7 +29,7 @@
         </button>
       }
     </div>
-    <input class="search" type="search" [ngModel]="busqueda()" (ngModelChange)="buscar($event)" placeholder="Buscar por pedido, contrato, proveedor, clave o CUCOP" aria-label="Buscar pedidos" />
+    <input class="search" type="search" [ngModel]="busqueda()" (ngModelChange)="buscar($event)" placeholder="Buscar por pedido, orden de suministro, contrato, proveedor, clave o CUCOP" aria-label="Buscar pedidos" />
   </div>
 
   <div class="table-wrap">
@@ -41,7 +41,7 @@
           <th>Proveedor</th>
           <th>Claves</th>
           <th>Entrega</th>
-          <th class="number">Recibido en SICOMED</th>
+          <th class="number">Recibido</th>
           <th>Estado</th>
         </tr>
       </thead>
@@ -56,14 +56,14 @@
             <td>{{ pedido.proveedor }}</td>
             <td>
               @for (partida of pedido.partidas; track partida.clave) {
-                <span class="partida">{{ partida.clave }}<small>{{ partida.nombreGenerico }} · {{ partida.cantidadRecibida }}/{{ partida.cantidadEsperada }}</small></span>
+                <span class="partida">{{ partida.clave }}<small>{{ partida.nombreGenerico }} · {{ partida.recibidaIntelisis ?? 0 }}/{{ partida.cantidadEsperada }}</small>@if (partida.ordenSuministro) { <small>O.S. {{ partida.ordenSuministro }}</small> }</span>
               }
             </td>
             <td>
               {{ (pedido.fechaEntrega | date: 'dd/MM/yyyy') ?? '—' }}
               @if (vencido(pedido)) { <small class="vencido">vencida</small> }
             </td>
-            <td class="number">{{ pedido.cajasRecibidas }} / {{ pedido.cajasEsperadas }}</td>
+            <td class="number">{{ pedido.cajasRecibidasIntelisis }} / {{ pedido.cajasEsperadas }}@if (pedido.cajasRecibidas) { <small>SICOMED: {{ pedido.cajasRecibidas }}</small> }</td>
             <td>
               <span [class]="'status ' + pedidos.estadoTexto(pedido).toLowerCase()">{{ pedidos.estadoTexto(pedido) }}</span>
               @if (pedido.estado === 'CANCELADO') {
@@ -90,7 +90,7 @@
     </table>
   </div>
   <app-paginador [control]="pag" />
-  <p class="card-help">"Recibido en SICOMED" son las cajas que Almacén registró aquí al dar entrada. El estado lo decide Intelisis: un pedido cancelado allá ya no se puede recibir.</p>
+  <p class="card-help">"Recibido" son las cajas que Intelisis ya recibió de cada pedido (con su entrada de compra); si Almacén también registró la entrada aquí, abajo sale lo de SICOMED. El estado lo decide Intelisis: un pedido cancelado allá ya no se puede recibir.</p>
 </section>
 
 <!-- Detalle de un pedido. -->
@@ -114,7 +114,8 @@
           <dt>Estado</dt>
           <dd><span [class]="'status ' + pedidos.estadoTexto(pedido).toLowerCase()">{{ pedidos.estadoTexto(pedido) }}</span></dd>
         </div>
-        <div><dt>Recibido en SICOMED</dt><dd>{{ pedido.cajasRecibidas }} de {{ pedido.cajasEsperadas }} cajas ({{ avance(pedido) }}%)</dd></div>
+        <div><dt>Recibido en Intelisis</dt><dd>{{ pedido.cajasRecibidasIntelisis }} de {{ pedido.cajasEsperadas }} cajas ({{ avance(pedido) }}%)</dd></div>
+        <div><dt>Registrado en SICOMED</dt><dd>{{ pedido.cajasRecibidas }} cajas</dd></div>
       </dl>
       <div class="detalle-avance" aria-hidden="true"><span [style.width.%]="avance(pedido)"></span></div>
 
@@ -128,6 +129,7 @@
           <thead>
             <tr>
               <th>Clave</th>
+              <th>Orden de suministro</th>
               <th>CUCOP</th>
               <th class="number">Esperadas</th>
               <th class="number">Recibidas en SICOMED</th>
@@ -139,6 +141,7 @@
             @for (partida of pedido.partidas; track partida.clave) {
               <tr>
                 <td><strong>{{ partida.clave }}</strong><small>{{ partida.nombreGenerico }}</small></td>
+                <td>{{ partida.ordenSuministro ?? '—' }}</td>
                 <td>{{ partida.cucop ?? '—' }}</td>
                 <td class="number">{{ partida.cantidadEsperada }}</td>
                 <td class="number">{{ partida.cantidadRecibida }}</td>

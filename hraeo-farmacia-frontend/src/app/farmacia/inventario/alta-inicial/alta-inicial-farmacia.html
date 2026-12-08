@@ -1,7 +1,3 @@
-<!-- En Farmacia la pantalla trae su barra y menú; en Almacén va dentro de Recepción, que ya los pone. -->
-@if (enAlmacen) {
-  <div class="page"><ng-container [ngTemplateOutlet]="contenido" /></div>
-} @else {
 <div class="panel">
   <app-topbar
     [nombreCompleto]="session.usuarioActual()?.nombreCompleto ?? ''"
@@ -16,14 +12,13 @@
     </main>
   </div>
 </div>
-}
 
 <ng-template #contenido>
         <header class="hero">
           <div>
             <p class="eyebrow">Inventario</p>
             <h1>Inventario inicial de {{ nombreArea }}</h1>
-            <p class="hero-text">Se cuenta estante por estante: primero se escanean las cajas y después se escriben las {{ unidad }} (pueden quedar sin contar mientras tanto). {{ enAlmacen ? "Al final se guarda todo junto, una sola vez." : "Lo ya contado puede pasar a Existencias para empezar a surtir, y al final se termina el inventario." }}</p>
+            <p class="hero-text">Se cuenta estante por estante: primero se escanean las cajas y después se escriben las {{ unidad }} (pueden quedar sin contar mientras tanto). {{ enAlmacen ? "Lo ya contado puede pasar al inventario por partes, y al final se termina el inventario." : "Lo ya contado puede pasar a Existencias para empezar a surtir, y al final se termina el inventario." }}</p>
           </div>
           @if (renglones().length) {
             <button class="btn secondary" type="button" (click)="descargarCedula()">Cédula de conteo (Excel)</button>
@@ -90,8 +85,8 @@
                       <td class="number">
                         @if (r.guardadoEn) {
                           {{ numero(r.cantidad ?? 0) }} <span class="pill success">En Existencias</span>
-                          @if (!enAlmacen && estado()?.puedeEditar) {
-                            <button class="link" type="button" title="Se contó mal: a la existencia solo se le suma o resta la diferencia" (click)="corregirGuardado(r)">Corregir piezas</button>
+                          @if (estado()?.puedeEditar) {
+                            <button class="link" type="button" title="Se contó mal: a la existencia solo se le suma o resta la diferencia" (click)="corregirGuardado(r)">Corregir {{ unidad }}</button>
                           }
                         } @else {
                           <input class="cantidad" type="number" min="0" step="1" inputmode="numeric" placeholder="—"
@@ -147,17 +142,15 @@
             @if (!estado()?.puedeEditar) {
               <p class="nota">Solo los responsables del inventario inicial pueden corregir y guardar.</p>
             } @else if (!confirmando()) {
-              @if (!enAlmacen) {
-                <!-- Farmacia empieza a surtir con lo ya contado; lo que falta se sigue escaneando. -->
-                <div class="centro">
-                  <button class="btn secondary grande" type="button" [disabled]="guardando() || !resumen().porGuardar" (click)="guardarContado()">
-                    {{ guardando() ? 'Guardando…' : 'Guardar lo contado y seguir (' + resumen().porGuardar + ')' }}
-                  </button>
-                </div>
-              }
+              <!-- Lo ya contado pasa al inventario; lo que falta se sigue escaneando. -->
+              <div class="centro">
+                <button class="btn secondary grande" type="button" [disabled]="guardando() || !resumen().porGuardar" (click)="guardarContado()">
+                  {{ guardando() ? 'Guardando…' : 'Guardar lo contado y seguir (' + resumen().porGuardar + ')' }}
+                </button>
+              </div>
               <div class="centro">
                 <button class="btn grande" type="button" [disabled]="resumen().faltan > 0 || !resumen().renglones" (click)="confirmando.set(true)">
-                  {{ enAlmacen ? 'Guardar inventario inicial' : 'Terminar inventario inicial' }}
+                  Terminar inventario inicial
                 </button>
               </div>
             } @else {
@@ -319,14 +312,10 @@
                   <label for="lote-corregir">Lote</label>
                   <input id="lote-corregir" name="lote" [(ngModel)]="loteCorregir" autocomplete="off" />
                 </div>
-                @if (area === 'farmacia') {
-                  <div class="field">
-                    <label for="caducidad-corregir">Caducidad</label>
-                    <input id="caducidad-corregir" name="caducidad" type="date" [(ngModel)]="caducidadCorregir" />
-                  </div>
-                } @else {
-                  <p class="previo">En Almacén la caducidad sale de Intelisis según el lote.</p>
-                }
+                <div class="field">
+                  <label for="caducidad-corregir">Caducidad</label>
+                  <input id="caducidad-corregir" name="caducidad" type="date" [(ngModel)]="caducidadCorregir" />
+                </div>
                 @if (errorCorregir()) {
                   <p class="error-captura" role="alert">{{ errorCorregir() }}</p>
                 }
@@ -415,8 +404,8 @@
                       <td class="number">
                         @if (r.guardadoEn) {
                           {{ numero(r.cantidad ?? 0) }} <span class="pill success">En Existencias</span>
-                          @if (!enAlmacen && estado()?.puedeEditar) {
-                            <button class="link" type="button" title="Se contó mal: a la existencia solo se le suma o resta la diferencia" (click)="corregirGuardado(r)">Corregir piezas</button>
+                          @if (estado()?.puedeEditar) {
+                            <button class="link" type="button" title="Se contó mal: a la existencia solo se le suma o resta la diferencia" (click)="corregirGuardado(r)">Corregir {{ unidad }}</button>
                           }
                         } @else {
                           <input class="cantidad" type="number" min="0" step="1" inputmode="numeric" data-cantidad placeholder="—"

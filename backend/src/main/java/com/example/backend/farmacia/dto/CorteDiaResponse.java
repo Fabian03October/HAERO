@@ -12,6 +12,8 @@ import java.util.List;
 @AllArgsConstructor
 public class CorteDiaResponse {
     private LocalDate dia;
+    // Último día del periodo (igual a dia si es un solo día).
+    private LocalDate hasta;
     // PENDIENTE, DADO_DE_BAJA o VERIFICADO.
     private String estado;
     private String folioIntelisis;

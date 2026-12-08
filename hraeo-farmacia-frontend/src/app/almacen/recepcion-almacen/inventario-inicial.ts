@@ -16,7 +16,7 @@ const ENCABEZADOS_EXCEL = ['CLAVE', 'DESCRIPCION', 'LOTE', 'CADUCIDAD', 'CANTIDA
 // Recepción · Inventario (HU21). Es una página hija de Recepción, por eso no
 // incluye barra superior ni menú lateral (los pone el contenedor).
 // Lo que está en los anaqueles se da de alta con el inventario inicial por conteo
-// (/almacen/recepcion/conteo-inicial, la misma pantalla que Farmacia); el Excel solo se descarga.
+// (/almacen/conteo-inicial, la misma pantalla que Farmacia); el Excel solo se descarga.
 @Component({
   selector: 'app-inventario-inicial',
   imports: [FormsModule, RouterLink, Paginador],

@@ -29,6 +29,10 @@ export class BajaIntelisis {
   private readonly api = inject(FarmaciaApi);
 
   readonly dia = signal(this.hoy());
+  // Último día del periodo; igual a dia = un solo día.
+  readonly hasta = signal(this.hoy());
+  readonly esPeriodo = computed(() => this.hasta() !== this.dia());
+  readonly enElPeriodo = computed(() => (this.esPeriodo() ? 'en el periodo' : 'en el día'));
   readonly corte = signal<CorteDia | null>(null);
   readonly estadoDia = computed<EstadoDia>(() => this.corte()?.estado ?? 'PENDIENTE');
   readonly folioIntelisis = signal('');
@@ -68,6 +72,15 @@ export class BajaIntelisis {
 
   cambiarDia(dia: string): void {
     this.dia.set(dia);
+    // Un periodo no puede terminar antes de empezar.
+    if (!this.hasta() || this.hasta() < dia) this.hasta.set(dia);
+    this.verificacion.set([]);
+    this.aviso.set('');
+    this.cargar();
+  }
+
+  cambiarHasta(hasta: string): void {
+    this.hasta.set(hasta && hasta >= this.dia() ? hasta : this.dia());
     this.verificacion.set([]);
     this.aviso.set('');
     this.cargar();
@@ -76,7 +89,7 @@ export class BajaIntelisis {
   private cargar(): void {
     if (!this.dia()) return;
     this.error.set('');
-    this.api.corte(this.dia()).subscribe({
+    this.api.corte(this.dia(), this.hasta()).subscribe({
       next: (corte) => {
         this.corte.set(corte);
         this.folioIntelisis.set(corte.folioIntelisis ?? '');
@@ -89,11 +102,15 @@ export class BajaIntelisis {
   marcarDadoDeBaja(): void {
     if (this.trabajando()) return;
     this.trabajando.set(true);
-    this.api.marcarDadoDeBaja(this.dia(), this.folioIntelisis().trim()).subscribe({
+    if (this.esPeriodo() && !confirm(`Se marcará como dado de baja cada día del ${this.fecha(this.dia())} al ${this.fecha(this.hasta())} que tenga movimientos. ¿Continuar?`)) {
+      this.trabajando.set(false);
+      return;
+    }
+    this.api.marcarDadoDeBaja(this.dia(), this.folioIntelisis().trim(), this.hasta()).subscribe({
       next: (corte) => {
         this.trabajando.set(false);
         this.corte.set(corte);
-        this.aviso.set(`Día ${this.fecha(corte.dia)} marcado como dado de baja en Intelisis. Cuando Intelisis se sincronice, verifícalo.`);
+        this.aviso.set(`${this.esPeriodo() ? `Periodo del ${this.fecha(corte.dia)} al ${this.fecha(corte.hasta)}` : `Día ${this.fecha(corte.dia)}`} marcado como dado de baja en Intelisis. Cuando Intelisis se sincronice, verifícalo.`);
       },
       error: (error) => {
         this.trabajando.set(false);
@@ -106,7 +123,7 @@ export class BajaIntelisis {
   verificar(): void {
     if (this.trabajando()) return;
     this.trabajando.set(true);
-    this.api.verificar(this.dia()).subscribe({
+    this.api.verificar(this.dia(), this.hasta()).subscribe({
       next: (resultado) => {
         this.trabajando.set(false);
         this.verificacion.set(resultado.renglones);
@@ -121,12 +138,12 @@ export class BajaIntelisis {
   }
 
   descargarExcel(): void {
-    this.api.csvDelCorte(this.dia()).subscribe({
+    this.api.csvDelCorte(this.dia(), this.hasta()).subscribe({
       next: (archivo) => {
         const url = URL.createObjectURL(archivo);
         const enlace = document.createElement('a');
         enlace.href = url;
-        enlace.download = `farmacia-intelisis-${this.dia()}.csv`;
+        enlace.download = `farmacia-intelisis-${this.dia()}${this.esPeriodo() ? '_' + this.hasta() : ''}.csv`;
         enlace.click();
         URL.revokeObjectURL(url);
       },

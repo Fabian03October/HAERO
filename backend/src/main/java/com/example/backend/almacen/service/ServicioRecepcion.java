@@ -209,6 +209,47 @@ public class ServicioRecepcion {
                 lote.getMovimientoIntelisis(), registro.cajas(), totalCajas);
     }
 
+    /**
+     * Conteo inicial guardado por partes: si el lote ya se dio de alta en una parte anterior, las cajas nuevas
+     * se suman a ese mismo lote (en su ubicación, o en una nueva). Vacío si el lote todavía no existe.
+     */
+    @Transactional
+    public java.util.Optional<Long> sumarCargaInicial(String clave, String numeroLote, List<UbicacionCantidad> ubicaciones,
+                                                      String nombreUsuario) {
+        Lote lote = loteRepository.findFirstByMedicamentoClaveAndOrigenIntelisisAndLoteIntelisisIgnoreCase(clave, "EXISTENCIA", numeroLote)
+                .orElse(null);
+        if (lote == null) {
+            return java.util.Optional.empty();
+        }
+        Usuario usuario = usuarioRepository.findByNombreUsuario(nombreUsuario)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario no encontrado"));
+        List<Existencia> actuales = new ArrayList<>(existenciaRepository.findByLoteId(lote.getId()));
+        int total = 0;
+        for (UbicacionCantidad u : ubicaciones) {
+            String ubicacion = recortar(u.getUbicacion(), 40);
+            Existencia existencia = actuales.stream().filter(e -> e.getUbicacion().equalsIgnoreCase(ubicacion)).findFirst().orElse(null);
+            if (existencia == null) {
+                existencia = new Existencia();
+                existencia.setLote(lote);
+                existencia.setUbicacion(ubicacion);
+                existencia.setCantidadCajas(0);
+                actuales.add(existencia);
+            }
+            existencia.setCantidadCajas(existencia.getCantidadCajas() + u.getCajas());
+            existencia = existenciaRepository.save(existencia);
+            Movimiento movimiento = new Movimiento();
+            movimiento.setExistencia(existencia);
+            movimiento.setTipo("CARGA_INICIAL");
+            movimiento.setCantidadCajas(u.getCajas());
+            movimiento.setUsuario(usuario);
+            movimientoRepository.save(movimiento);
+            total += u.getCajas();
+        }
+        lote.setCajasConfirmadas((lote.getCajasConfirmadas() == null ? 0 : lote.getCajasConfirmadas()) + total);
+        loteRepository.save(lote);
+        return java.util.Optional.of(lote.getId());
+    }
+
     private static String proveedorDe(RegistroIntelisisResponse registro) {
         return registro.proveedor() != null ? registro.proveedor() : "Sin proveedor en Intelisis";
     }

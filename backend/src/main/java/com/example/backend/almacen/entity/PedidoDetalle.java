@@ -39,6 +39,10 @@ public class PedidoDetalle {
     @Column(name = "cancelada_intelisis")
     private Integer canceladaIntelisis;
 
+    // Orden de suministro de la partida en Intelisis (CompraD.ImportacionReferencia).
+    @Column(name = "orden_suministro", length = 50)
+    private String ordenSuministro;
+
     @Version
     private Long version;
 }

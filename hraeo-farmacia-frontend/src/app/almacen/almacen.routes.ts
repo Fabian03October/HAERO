@@ -24,6 +24,8 @@ import { roleGuard } from '../auth/role-guard';
 
 export const ALMACEN_ROUTES: Routes = [
   { path: '', component: PanelAlmacen, canActivate: [roleGuard], data: { roles: ['ALMACEN'] } },
+  // Inventario inicial por conteo: la misma pantalla que Farmacia (pantalla completa, guardado por partes), en cajas.
+  { path: 'conteo-inicial', component: AltaInicialFarmacia, canActivate: [roleGuard], data: { roles: ['ALMACEN'], area: 'ALMACEN' } },
   // Recepción: cada historia de usuario es una página propia dentro del submenú.
   {
     path: 'recepcion',
@@ -36,8 +38,7 @@ export const ALMACEN_ROUTES: Routes = [
       { path: 'pedidos', component: PedidosRecepcion },
       { path: 'cancelar-pedido', component: CancelarPedido },
       { path: 'inventario', component: InventarioInicial },
-      // Inventario inicial por conteo (escanear, después cantidades, guardar una vez): la misma pantalla que Farmacia, en cajas.
-      { path: 'conteo-inicial', component: AltaInicialFarmacia, data: { area: 'ALMACEN' } },
+      { path: 'conteo-inicial', redirectTo: '/almacen/conteo-inicial' },
       { path: 'catalogo', component: CatalogoMedicamentos },
       { path: 'seguridad', component: SeguridadMedicamentos },
       // Integración Intelisis (solo lectura): compara lo cargado por Excel con Intelisis.

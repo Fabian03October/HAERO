@@ -34,9 +34,10 @@ class ServicioConteoInicialGuardadoParcialTest {
     @Mock private ConteoInicialRenglonRepository renglones;
     @Mock private LoteFarmaciaRepository lotesFarmacia;
     @Mock private ServicioInventarioFarmacia farmacia;
+    @Mock private com.example.backend.almacen.service.ServicioRecepcion recepcion;
 
     private ServicioConteoInicial servicio() {
-        return new ServicioConteoInicial(null, cierres, renglones, lotesFarmacia, null, null, null, null, farmacia, "Fabian, rubi");
+        return new ServicioConteoInicial(null, cierres, renglones, lotesFarmacia, null, null, recepcion, null, farmacia, null, null, "Fabian, rubi");
     }
 
     private static ConteoInicialRenglon renglon(long id, String lote, Integer cantidad, LocalDateTime guardadoEn, Usuario usuario) {
@@ -93,5 +94,36 @@ class ServicioConteoInicialGuardadoParcialTest {
         assertThatThrownBy(() -> servicio().quitar(ServicioConteoInicial.FARMACIA, 3, "farmacia"))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Solo los responsables");
         assertThat(servicio().puedeEditar("RUBI")).isTrue();
+    }
+
+    @Test
+    void almacenTambienGuardaPorPartes_yElLoteYaGuardadoSoloSumaCajas() {
+        Usuario usuario = new Usuario();
+        usuario.setNombreCompleto("Almacén");
+        ConteoInicialRenglon nuevo = renglon(4, "N", 3, null, usuario);
+        ConteoInicialRenglon masCajas = renglon(5, "A", 2, null, usuario);
+        nuevo.setArea(ServicioConteoInicial.ALMACEN);
+        masCajas.setArea(ServicioConteoInicial.ALMACEN);
+        when(cierres.findById(ServicioConteoInicial.ALMACEN)).thenReturn(Optional.empty());
+        when(cierres.findByArea(ServicioConteoInicial.ALMACEN)).thenReturn(Optional.empty());
+        when(renglones.findByAreaOrderByUbicacionAscMedicamentoClaveAscLoteAsc(ServicioConteoInicial.ALMACEN)).thenReturn(List.of(nuevo, masCajas));
+        when(renglones.findById(4L)).thenReturn(Optional.of(nuevo));
+        when(renglones.findById(5L)).thenReturn(Optional.of(masCajas));
+        when(farmacia.usuario("fabian")).thenReturn(usuario);
+        when(recepcion.sumarCargaInicial(anyString(), org.mockito.ArgumentMatchers.eq("N"), any(), any())).thenReturn(Optional.empty());
+        when(recepcion.sumarCargaInicial(anyString(), org.mockito.ArgumentMatchers.eq("A"), any(), any())).thenReturn(Optional.of(9L));
+        com.example.backend.almacen.dto.RegistrarEntradaResponse respuesta = org.mockito.Mockito.mock(com.example.backend.almacen.dto.RegistrarEntradaResponse.class);
+        when(respuesta.getLoteId()).thenReturn(10L);
+        when(recepcion.registrarEntrada(any(), any(), any())).thenReturn(respuesta);
+        when(lotesFarmacia.findByMedicamentoClaveAndNumeroLoteIgnoreCase(anyString(), anyString())).thenReturn(Optional.empty());
+
+        servicio().guardarContado(ServicioConteoInicial.ALMACEN, "fabian");
+
+        // Solo el lote nuevo es un alta; el que ya estaba guardado no se vuelve a dar de alta (chocaría con UX_lote_alta_inicial).
+        ArgumentCaptor<com.example.backend.almacen.dto.RegistrarEntradaRequest> alta = ArgumentCaptor.forClass(com.example.backend.almacen.dto.RegistrarEntradaRequest.class);
+        verify(recepcion).registrarEntrada(alta.capture(), any(), any());
+        assertThat(alta.getValue().getLote()).isEqualTo("N");
+        assertThat(nuevo.getGuardadoEn()).isNotNull();
+        assertThat(masCajas.getGuardadoEn()).isNotNull();
     }
 }

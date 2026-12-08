@@ -61,12 +61,15 @@ public class ConteoInicialController {
     public record CorreccionGuardado(Integer cantidad, String motivo) {
     }
 
-    /** Farmacia: corregir las piezas de un renglón ya guardado; a la existencia solo se le suma o resta la diferencia. */
+    /** Corregir un renglón ya guardado (piezas en Farmacia, cajas en Almacén); a la existencia solo se le suma o resta la diferencia. */
     @PutMapping("/renglones/{id}/cantidad-guardada")
-    public ResponseEntity<com.example.backend.farmacia.dto.LoteFarmaciaResponse> corregirGuardado(@PathVariable long id, @RequestBody CorreccionGuardado c,
-                                                                                                  Authentication authentication) {
+    public ResponseEntity<?> corregirGuardado(@PathVariable long id, @RequestBody CorreccionGuardado c,
+                                              HttpServletRequest request, Authentication authentication) {
         if (!servicio.puedeEditar(authentication.getName())) {
             throw new org.springframework.web.server.ResponseStatusException(HttpStatus.FORBIDDEN, "Solo los responsables pueden corregir el inventario inicial");
+        }
+        if (ServicioConteoInicial.ALMACEN.equals(area(request))) {
+            return ResponseEntity.ok(servicio.corregirGuardadoAlmacen(id, c.cantidad(), c.motivo(), authentication.getName()));
         }
         return ResponseEntity.ok(correcciones.corregirConteoGuardado(id, c.cantidad(), c.motivo(), authentication.getName()));
     }
