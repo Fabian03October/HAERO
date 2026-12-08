@@ -80,6 +80,8 @@ export interface PartidaPedido {
   // Lo que dice Intelisis: recibido allá y cancelado.
   recibidaIntelisis: number | null;
   canceladaIntelisis: number | null;
+  // Orden de suministro de la partida en Intelisis (AEO-…).
+  ordenSuministro: string | null;
 }
 
 export interface Pedido {

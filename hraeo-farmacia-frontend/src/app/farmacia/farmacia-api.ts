@@ -435,6 +435,8 @@ export interface ResumenArea {
 
 export interface CorteDia {
   dia: string;
+  // Último día del periodo (igual a dia si es un solo día).
+  hasta: string;
   estado: EstadoDia;
   folioIntelisis: string | null;
   marcadoEn: string | null;
@@ -899,12 +901,12 @@ export class FarmaciaApi {
     return this.http.delete<void>(`${API_BASE_URL}/${area}/conteo-inicial/renglones/${id}`, this.cabeceras());
   }
 
-  /** Farmacia: corrige las piezas de un renglón ya guardado; a la existencia solo se le suma o resta la diferencia. */
-  corregirConteoGuardado(id: number, cantidad: number, motivo: string): Observable<LoteFarmacia> {
-    return this.http.put<LoteFarmacia>(`${API_BASE_URL}/farmacia/conteo-inicial/renglones/${id}/cantidad-guardada`, { cantidad, motivo }, this.cabeceras());
+  /** Corrige un renglón ya guardado (piezas en Farmacia, cajas en Almacén); a la existencia solo se le suma o resta la diferencia. */
+  corregirConteoGuardado(id: number, cantidad: number, motivo: string, area: AreaConteo = 'farmacia'): Observable<LoteFarmacia | RenglonConteo> {
+    return this.http.put<LoteFarmacia | RenglonConteo>(`${API_BASE_URL}/${area}/conteo-inicial/renglones/${id}/cantidad-guardada`, { cantidad, motivo }, this.cabeceras());
   }
 
-  /** Farmacia: pasa a Existencias lo ya contado y el conteo sigue abierto para lo que falta. */
+  /** Pasa a Existencias (o al inventario de Almacén) lo ya contado y el conteo sigue abierto para lo que falta. */
   guardarContado(area: AreaConteo = 'farmacia'): Observable<EstadoConteo> {
     return this.http.post<EstadoConteo>(`${API_BASE_URL}/${area}/conteo-inicial/guardar-contado`, {}, this.cabeceras());
   }
@@ -1069,20 +1071,25 @@ export class FarmaciaApi {
   }
 
   // ---------- Baja en Intelisis (HU31, HU32) ----------
-  corte(dia: string): Observable<CorteDia> {
-    return this.http.get<CorteDia>(`${this.base}/cortes/${dia}`, this.cabeceras());
+  // hasta: último día del periodo (sin él, solo ese día).
+  private periodo(dia: string, hasta?: string): string {
+    return hasta && hasta !== dia ? `?hasta=${hasta}` : '';
   }
 
-  marcarDadoDeBaja(dia: string, folioIntelisis: string): Observable<CorteDia> {
-    return this.http.post<CorteDia>(`${this.base}/cortes/${dia}/baja`, { folioIntelisis }, this.cabeceras());
+  corte(dia: string, hasta?: string): Observable<CorteDia> {
+    return this.http.get<CorteDia>(`${this.base}/cortes/${dia}${this.periodo(dia, hasta)}`, this.cabeceras());
   }
 
-  verificar(dia: string): Observable<Verificacion> {
-    return this.http.post<Verificacion>(`${this.base}/cortes/${dia}/verificar`, {}, this.cabeceras());
+  marcarDadoDeBaja(dia: string, folioIntelisis: string, hasta?: string): Observable<CorteDia> {
+    return this.http.post<CorteDia>(`${this.base}/cortes/${dia}/baja${this.periodo(dia, hasta)}`, { folioIntelisis }, this.cabeceras());
   }
 
-  csvDelCorte(dia: string): Observable<Blob> {
-    return this.http.get(`${this.base}/cortes/${dia}/csv`, { ...this.cabeceras(), responseType: 'blob' });
+  verificar(dia: string, hasta?: string): Observable<Verificacion> {
+    return this.http.post<Verificacion>(`${this.base}/cortes/${dia}/verificar${this.periodo(dia, hasta)}`, {}, this.cabeceras());
+  }
+
+  csvDelCorte(dia: string, hasta?: string): Observable<Blob> {
+    return this.http.get(`${this.base}/cortes/${dia}/csv${this.periodo(dia, hasta)}`, { ...this.cabeceras(), responseType: 'blob' });
   }
 
   // ---------- Seguridad del paciente: alto riesgo y red fría ----------

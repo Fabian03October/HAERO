@@ -16,4 +16,5 @@ public class PartidaPedidoResponse {
     // Lo que dice Intelisis: recibido allá y cancelado.
     private Integer recibidaIntelisis;
     private Integer canceladaIntelisis;
+    private String ordenSuministro;
 }

@@ -58,6 +58,8 @@ public class ServicioConteoInicial {
     private final ServicioRecepcion recepcion;
     private final ServicioRegistrosIntelisis registrosIntelisis;
     private final ServicioInventarioFarmacia farmacia;
+    private final com.example.backend.almacen.repository.ExistenciaRepository existencias;
+    private final com.example.backend.almacen.service.ServicioMovimientosEspeciales movimientosEspeciales;
     // Usuarios que pueden corregir, mover, quitar y guardar el conteo (farmacia.conteo.editores=a,b). Vacío = todos.
     private final java.util.Set<String> editores;
 
@@ -65,6 +67,8 @@ public class ServicioConteoInicial {
                                  LoteFarmaciaRepository lotesFarmacia, LoteRepository lotesAlmacen, EntityManager em,
                                  ServicioRecepcion recepcion, ServicioRegistrosIntelisis registrosIntelisis,
                                  ServicioInventarioFarmacia farmacia,
+                                 com.example.backend.almacen.repository.ExistenciaRepository existencias,
+                                 com.example.backend.almacen.service.ServicioMovimientosEspeciales movimientosEspeciales,
                                  @org.springframework.beans.factory.annotation.Value("${farmacia.conteo.editores:}") String editores) {
         this.editores = java.util.Arrays.stream(editores.split(",")).map(String::trim).filter(e -> !e.isEmpty())
                 .map(e -> e.toLowerCase(Locale.ROOT)).collect(java.util.stream.Collectors.toSet());
@@ -77,6 +81,8 @@ public class ServicioConteoInicial {
         this.recepcion = recepcion;
         this.registrosIntelisis = registrosIntelisis;
         this.farmacia = farmacia;
+        this.existencias = existencias;
+        this.movimientosEspeciales = movimientosEspeciales;
     }
 
     /** Cantidad: cajas en Almacén, piezas en Farmacia; null mientras no la capturan. */
@@ -434,22 +440,66 @@ public class ServicioConteoInicial {
     }
 
     /**
-     * Farmacia: pasa a Existencias lo que ya tiene cantidad y el conteo sigue abierto para lo que falta.
+     * Pasa a Existencias (o al inventario de Almacén) lo que ya tiene cantidad y el conteo sigue abierto para lo que falta.
      * Lo guardado queda fijo; el cierre definitivo sigue siendo cerrar().
      */
     @Transactional
     public Estado guardarContado(String area, String nombreUsuario) {
         exigirAbierto(area);
         exigirEditor(nombreUsuario);
-        if (!FARMACIA.equals(area)) {
-            throw malo("Solo Farmacia guarda su inventario inicial por partes");
-        }
         List<Renglon> contados = estado(area).renglones().stream().filter(r -> r.guardadoEn() == null && r.cantidad() != null).toList();
         if (contados.isEmpty()) {
             throw malo("No hay renglones con cantidad por guardar");
         }
         darDeAlta(area, contados, nombreUsuario);
         return estado(area);
+    }
+
+    /**
+     * Almacén: corregir las cajas de un renglón ya guardado. Es un ajuste por conteo (HU36) de ese lote en ese
+     * estante: solo se suma o resta la diferencia, y queda el movimiento con el motivo.
+     */
+    @Transactional
+    public Renglon corregirGuardadoAlmacen(long id, Integer cantidad, String motivo, String nombreUsuario) {
+        exigirEditor(nombreUsuario);
+        ConteoInicialRenglon renglon = renglones.findByIdAndArea(id, ALMACEN)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ese renglón no está en el inventario inicial de Almacén"));
+        if (renglon.getGuardadoEn() == null) {
+            throw malo("Ese renglón todavía no se guarda: corrige sus cajas en el conteo");
+        }
+        if (cantidad == null || cantidad < 0) {
+            throw malo("Escribe las cajas que de verdad se contaron");
+        }
+        String razon = ServicioInventarioFarmacia.texto(motivo);
+        if (razon == null) {
+            throw malo("Escribe por qué se corrige el conteo");
+        }
+        int antes = renglon.getCantidad() == null ? 0 : renglon.getCantidad();
+        int diferencia = cantidad - antes;
+        if (diferencia == 0) {
+            throw malo("Es la misma cantidad que ya tenía");
+        }
+        String clave = renglon.getMedicamento().getClave();
+        var lote = lotesAlmacen.findFirstByMedicamentoClaveAndOrigenIntelisisAndLoteIntelisisIgnoreCase(clave, "EXISTENCIA", renglon.getLote())
+                .orElseThrow(() -> malo("El lote " + renglon.getLote() + " de " + clave + " no está en el inventario (se contó en 0): captúralo en el conteo"));
+        var existencia = existencias.findByLoteId(lote.getId()).stream()
+                .filter(e -> e.getUbicacion().equalsIgnoreCase(renglon.getUbicacion())).findFirst()
+                .orElseThrow(() -> malo("El lote " + renglon.getLote() + " ya no tiene cajas en el estante " + renglon.getUbicacion()
+                        + ": corrígelo desde el inventario de Almacén"));
+        if (existencia.getCantidadCajas() + diferencia < 0) {
+            throw malo("En el estante " + renglon.getUbicacion() + " solo hay " + existencia.getCantidadCajas() + " cajas de ese lote: no se le pueden quitar "
+                    + (-diferencia) + ". Si ya salieron, corrige con lo que quede desde el inventario.");
+        }
+        com.example.backend.almacen.dto.AjusteRequest ajuste = new com.example.backend.almacen.dto.AjusteRequest();
+        ajuste.setExistenciaId(existencia.getId());
+        ajuste.setCajasContadas(existencia.getCantidadCajas() + diferencia);
+        ajuste.setMotivo("ERROR_CONTEO");
+        ajuste.setDetalle("Conteo inicial (estante " + renglon.getUbicacion() + "): de " + antes + " a " + cantidad + " cajas. " + razon);
+        movimientosEspeciales.ajustar(ajuste, nombreUsuario);
+        renglon.setCantidad(cantidad);
+        renglon.setContadoPor(farmacia.usuario(nombreUsuario));
+        renglon.setContadoEn(LocalDateTime.now());
+        return renglon(renglon);
     }
 
     /** Da de alta los renglones (los de 0 no) y los marca como guardados. */
@@ -461,6 +511,16 @@ public class ServicioConteoInicial {
             contados.forEach(r -> porLote.computeIfAbsent(r.clave() + "|" + r.lote().toUpperCase(Locale.ROOT), k -> new ArrayList<>()).add(r));
             for (List<Renglon> grupo : porLote.values()) {
                 Renglon primero = grupo.get(0);
+                List<UbicacionCantidad> ubicaciones = grupo.stream().map(r -> {
+                    UbicacionCantidad u = new UbicacionCantidad();
+                    u.setUbicacion(r.ubicacion());
+                    u.setCajas(r.cantidad());
+                    return u;
+                }).toList();
+                // Guardado por partes: el lote ya se dio de alta antes, solo se le suman las cajas.
+                if (recepcion.sumarCargaInicial(primero.clave(), primero.lote(), ubicaciones, nombreUsuario).isPresent()) {
+                    continue;
+                }
                 RegistrarEntradaRequest alta = new RegistrarEntradaRequest();
                 // shortcut: si un mismo lote se escaneó con dos códigos distintos solo se aprende el primero; casi no pasa.
                 alta.setCodigo(primero.codigo());
@@ -468,12 +528,7 @@ public class ServicioConteoInicial {
                 alta.setOrigen("EXISTENCIA");
                 alta.setLote(primero.lote());
                 alta.setObservaciones("Conteo inicial");
-                alta.setUbicaciones(grupo.stream().map(r -> {
-                    UbicacionCantidad u = new UbicacionCantidad();
-                    u.setUbicacion(r.ubicacion());
-                    u.setCajas(r.cantidad());
-                    return u;
-                }).toList());
+                alta.setUbicaciones(ubicaciones);
                 try {
                     // Si Intelisis no tiene el lote, se da de alta con la caducidad que se escribió en el conteo.
                     long loteId = recepcion.registrarEntrada(alta, nombreUsuario, primero.caducidad()).getLoteId();

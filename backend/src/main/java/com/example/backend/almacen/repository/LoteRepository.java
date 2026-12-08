@@ -24,6 +24,9 @@ public interface LoteRepository extends JpaRepository<Lote, Long> {
     // Trazabilidad de Farmacia (HU33): el lote buscado en cualquier clave.
     List<Lote> findByNumeroLoteIgnoreCase(String numeroLote);
 
+    // El lote del conteo inicial (origen EXISTENCIA): uno solo por clave y lote (UX_lote_alta_inicial).
+    Optional<Lote> findFirstByMedicamentoClaveAndOrigenIntelisisAndLoteIntelisisIgnoreCase(String medicamentoClave, String origenIntelisis, String loteIntelisis);
+
     /** El lote con candado de escritura hasta que termine la transacción (dos personas no lo cambian a la vez). */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT l FROM Lote l WHERE l.id = :id")

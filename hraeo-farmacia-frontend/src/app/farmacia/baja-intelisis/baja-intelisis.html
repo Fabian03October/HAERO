@@ -10,8 +10,8 @@
         <header class="hero">
           <div>
             <p class="eyebrow">Baja en Intelisis</p>
-            <h1>Resumen del día para Intelisis</h1>
-            <p class="hero-text">Todo lo entregado en el día por clave y lote, para dar una sola baja por volumen en Intelisis sin revisar las impresiones una por una. SICOMED no escribe en Intelisis: la baja la captura la persona responsable.</p>
+            <h1>Resumen para Intelisis</h1>
+            <p class="hero-text">Todo lo entregado en el día (o en un periodo, con Desde y Hasta) por clave y lote, para dar una sola baja por volumen en Intelisis sin revisar las impresiones una por una. SICOMED no escribe en Intelisis: la baja la captura la persona responsable.</p>
           </div>
         </header>
 
@@ -22,7 +22,7 @@
           <div class="banner info">{{ aviso() }}</div>
         }
         @if (corte()?.cambiosDespuesDeLaBaja) {
-          <div class="banner warn">Hubo {{ corte()!.cambiosDespuesDeLaBaja }} movimientos después de marcar este día: vuelve a capturar la diferencia en Intelisis y márcalo otra vez.</div>
+          <div class="banner warn">Hubo {{ corte()!.cambiosDespuesDeLaBaja }} movimientos después de marcar {{ esPeriodo() ? "el periodo" : "este día" }}: vuelve a capturar la diferencia en Intelisis y márcalo otra vez.</div>
         }
         @if (diasPendientes().length) {
           <div class="banner warn">Días entregados que falta dar de baja: {{ diasPendientesTexto() }}.</div>
@@ -31,8 +31,10 @@
         <section class="card">
           <div class="barra">
             <div class="en-linea dia">
-              <label for="dia">Día</label>
+              <label for="dia">Desde</label>
               <input id="dia" type="date" [ngModel]="dia()" (ngModelChange)="cambiarDia($event)" />
+              <label for="hasta">Hasta</label>
+              <input id="hasta" type="date" [min]="dia()" [ngModel]="hasta()" (ngModelChange)="cambiarHasta($event)" />
               <span class="estado" [class.aviso]="estadoDia() === 'PENDIENTE'" [class.ok]="estadoDia() === 'VERIFICADO'">{{ estadoTexto[estadoDia()] }}</span>
             </div>
             <div class="acciones">
@@ -41,10 +43,10 @@
             </div>
           </div>
 
-          <section class="kpi-grid" aria-label="Totales del día">
-            <div class="kpi"><span class="kpi-title">Claves</span><strong>{{ totales().claves }}</strong><small>Con entregas en el día</small></div>
+          <section class="kpi-grid" aria-label="Totales">
+            <div class="kpi"><span class="kpi-title">Claves</span><strong>{{ totales().claves }}</strong><small>Con entregas {{ enElPeriodo() }}</small></div>
             <div class="kpi success"><span class="kpi-title">Piezas a dar de baja</span><strong>{{ totales().piezas.toLocaleString('es-MX') }}</strong><small>Ya restadas las devoluciones</small></div>
-            <div class="kpi warning"><span class="kpi-title">Pacientes</span><strong>{{ totales().pacientes }}</strong><small>Atendidos en el día</small></div>
+            <div class="kpi warning"><span class="kpi-title">Pacientes</span><strong>{{ totales().pacientes }}</strong><small>Atendidos {{ enElPeriodo() }}</small></div>
             <div class="kpi danger"><span class="kpi-title">Con diferencia</span><strong>{{ conDiferencia() }}</strong><small>Contra lo capturado en Intelisis</small></div>
           </section>
 
@@ -64,15 +66,15 @@
               <tbody>
                 @for (renglon of resumen(); track renglon.claveIntelisis + renglon.lote) {
                   <tr>
-                    <td><strong>{{ renglon.claveIntelisis }}</strong></td>
-                    <td>{{ renglon.medicamento }}</td>
+                    <td class="sin-corte"><strong>{{ renglon.claveIntelisis }}</strong></td>
+                    <td><span class="med" [title]="renglon.medicamento">{{ renglon.medicamento }}</span></td>
                     <td>{{ renglon.lote }}</td>
                     <td class="number">{{ renglon.piezas }}</td>
                     <td class="number">{{ cajas(renglon) }}</td>
                     <td class="number">{{ renglon.pacientes }}</td>
                   </tr>
                 } @empty {
-                  <tr><td colspan="6" class="empty">No hay entregas en este día. El resumen se arma con las entregas menos las devoluciones.</td></tr>
+                  <tr><td colspan="6" class="empty">No hay entregas {{ enElPeriodo() }}. El resumen se arma con las entregas menos las devoluciones.</td></tr>
                 }
               </tbody>
             </table>
@@ -110,7 +112,7 @@
                 <thead><tr><th>Clave Intelisis</th><th>Medicamento</th><th>Lote</th><th class="number">Piezas</th></tr></thead>
                 <tbody>
                   @for (renglon of devolucionesPosteriores(); track renglon.claveIntelisis + renglon.lote) {
-                    <tr><td><strong>{{ renglon.claveIntelisis }}</strong></td><td>{{ renglon.medicamento }}</td><td>{{ renglon.lote }}</td><td class="number">{{ renglon.piezas }}</td></tr>
+                    <tr><td class="sin-corte"><strong>{{ renglon.claveIntelisis }}</strong></td><td><span class="med" [title]="renglon.medicamento">{{ renglon.medicamento }}</span></td><td>{{ renglon.lote }}</td><td class="number">{{ renglon.piezas }}</td></tr>
                   }
                 </tbody>
               </table>
@@ -125,7 +127,7 @@
                 @for (baja of pagBajas.visibles(); track baja.claveIntelisis + baja.lote + baja.motivo) {
                   <tr><td><strong>{{ baja.claveIntelisis }}</strong></td><td>{{ baja.lote }}</td><td class="number">{{ baja.piezas }}</td><td>{{ motivoTexto[baja.motivo] || baja.motivo }}</td></tr>
                 } @empty {
-                  <tr><td colspan="4" class="empty">Sin bajas en este día.</td></tr>
+                  <tr><td colspan="4" class="empty">Sin bajas {{ enElPeriodo() }}.</td></tr>
                 }
               </tbody>
             </table>
@@ -139,7 +141,7 @@
             </div>
             <button class="btn" type="button" [disabled]="!hayMovimientos() || trabajando()" (click)="marcarDadoDeBaja()">{{ estadoDia() === 'PENDIENTE' ? 'Dado de baja en Intelisis' : 'Volver a marcar' }}</button>
           </div>
-          <p class="nota">Al marcar el día como dado de baja, las entregas de ese día ya no se pueden cancelar; las correcciones se hacen con una devolución.</p>
+          <p class="nota">Al marcar el día (o cada día del periodo) como dado de baja, sus entregas ya no se pueden cancelar; las correcciones se hacen con una devolución.</p>
         </section>
 
         <section class="card">
@@ -161,7 +163,7 @@
               <tbody>
                 @for (renglon of verificacionConResultado(); track renglon.claveIntelisis + renglon.lote) {
                   <tr>
-                    <td><strong>{{ renglon.claveIntelisis }}</strong></td>
+                    <td class="sin-corte"><strong>{{ renglon.claveIntelisis }}</strong></td>
                     <td>{{ renglon.lote }}</td>
                     <td class="number">{{ renglon.haero }}</td>
                     <td class="number">{{ renglon.intelisis }}</td>

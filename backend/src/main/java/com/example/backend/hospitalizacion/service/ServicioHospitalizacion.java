@@ -192,17 +192,21 @@ public class ServicioHospitalizacion {
             parametros.addAll(ingresos);
         }
         List<EventoHospitalizacion> actualizaciones = eventos(where, parametros, 500);
-        // Egresados de esta cama en los últimos días (los que siguen internados en otra cama se buscan allá).
+        // Egresados del hospital desde esta cama en los últimos días: si se cambió de cama dentro del mismo ingreso
+        // solo sale en la última; si después regresó (otro ingreso), se dice en qué cama está ahora.
         List<DetalleCama.PacienteAnterior> anteriores = haero.query("""
-                SELECT h.id_ingreso, MAX(h.paciente), MAX(h.expediente), MIN(h.fecha_ingreso), MAX(h.egreso_detectado)
+                SELECT h.id_ingreso, MAX(h.paciente), MAX(h.expediente), MIN(h.fecha_ingreso), MAX(h.egreso_detectado),
+                       (SELECT TOP 1 x.espacio FROM hosp_estancia x WHERE x.activa = 1 AND x.expediente = MAX(h.expediente))
                 FROM hosp_estancia h
                 WHERE h.espacio = ? AND h.activa = 0 AND h.egreso_detectado >= ?
                   AND NOT EXISTS (SELECT 1 FROM hosp_estancia x WHERE x.id_ingreso = h.id_ingreso AND x.activa = 1)
+                  AND NOT EXISTS (SELECT 1 FROM hosp_estancia y WHERE y.id_ingreso = h.id_ingreso
+                                  AND y.espacio <> h.espacio AND y.egreso_detectado > h.egreso_detectado)
                 GROUP BY h.id_ingreso
                 ORDER BY MAX(h.egreso_detectado) DESC
                 """, (rs, n) -> new DetalleCama.PacienteAnterior(rs.getInt(1), rs.getString(2), rs.getString(3),
                         rs.getTimestamp(4) == null ? null : rs.getTimestamp(4).toLocalDateTime(),
-                        rs.getTimestamp(5) == null ? null : rs.getTimestamp(5).toLocalDateTime()),
+                        rs.getTimestamp(5) == null ? null : rs.getTimestamp(5).toLocalDateTime(), rs.getString(6)),
                 espacio, Timestamp.valueOf(LocalDateTime.now().minus(ANTERIORES_EN_DETALLE)));
         return new DetalleCama(cama, pacientes, actualizaciones, ultimaLectura(), anteriores);
     }

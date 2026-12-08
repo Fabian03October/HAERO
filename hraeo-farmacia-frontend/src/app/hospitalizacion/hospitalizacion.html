@@ -207,6 +207,7 @@
                             <button type="button" class="anterior" (click)="verAnterior(p.idIngreso)">
                               <strong>👤 {{ p.paciente ?? 'Paciente' }}</strong>
                               <small>Exp. {{ p.expediente ?? '—' }} · salió {{ hora(p.egreso) }}</small>
+                              @if (p.ahoraEn) { <small class="regreso">Regresó: ahora está en la cama {{ p.ahoraEn }}</small> }
                             </button>
                           }
                         </div>

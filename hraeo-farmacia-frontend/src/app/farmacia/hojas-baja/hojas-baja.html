@@ -32,6 +32,12 @@
                   @for (a of areas; track a.valor) { <option [value]="a.valor">{{ a.etiqueta }}</option> }
                 </select>
               </label>
+              <label class="field">Usuario
+                <select name="usuario" [ngModel]="usuario()" (ngModelChange)="usuario.set($event); pag.reiniciar()">
+                  <option value="">Todos</option>
+                  @for (u of usuarios(); track u) { <option [value]="u">{{ u }}</option> }
+                </select>
+              </label>
               <label class="field">Buscar <input type="search" name="buscar" [(ngModel)]="buscar" placeholder="Paciente, expediente, receta o E-000123" /></label>
             </div>
             <div class="acciones">

@@ -12,6 +12,7 @@ import { leerGs1 } from '../../../shared/gs1';
 import { pitido } from '../../../shared/pitido';
 import { Medicamento, leerCaducidad, mensajeDeError } from '../../../almacen/almacen-api';
 import { FARMACIA_MENU } from '../../farmacia-nav';
+import { ALMACEN_MENU } from '../../../almacen/almacen-nav';
 import { BuscadorMedicamento } from '../../buscador-medicamento/buscador-medicamento';
 import { AreaConteo, EstadoConteo, FarmaciaApi, LoteIntelisisConteo, NuevoRenglonConteo, RenglonConteo } from '../../farmacia-api';
 import { InventarioInicialEstado } from './inventario-inicial-estado';
@@ -38,8 +39,7 @@ interface CajaPendiente {
 // Inventario inicial (HU25), por estantes, igual para Almacén y Farmacia (el área viene en la
 // ruta: data.area). Tablero con el avance de cada estante; al entrar a uno se escanean sus cajas
 // (pueden quedar sin contar) y después se capturan las cantidades: cajas en Almacén, piezas en
-// Farmacia. Todo vive en el servidor (varias personas a la vez) y al final se guarda junto, una sola vez.
-// En Almacén la pantalla va dentro de Recepción, que ya pone la barra y el menú.
+// Farmacia. Todo vive en el servidor (varias personas a la vez); lo contado se guarda por partes y al final se termina.
 @Component({
   selector: 'app-alta-inicial-farmacia',
   imports: [FormsModule, RouterLink, DecimalPipe, NgTemplateOutlet, Topbar, Sidebar, EscanerCamara, BuscadorMedicamento],
@@ -49,7 +49,6 @@ interface CajaPendiente {
 export class AltaInicialFarmacia {
   protected readonly session = inject(Session);
   protected readonly rolEtiqueta = ROL_ETIQUETA;
-  readonly items = FARMACIA_MENU;
   private readonly api = inject(FarmaciaApi);
 
   readonly generandoReporte = signal(false);
@@ -68,6 +67,7 @@ export class AltaInicialFarmacia {
 
   readonly area: AreaConteo = inject(ActivatedRoute).snapshot.data['area'] === 'ALMACEN' ? 'almacen' : 'farmacia';
   readonly enAlmacen = this.area === 'almacen';
+  readonly items = this.enAlmacen ? ALMACEN_MENU : FARMACIA_MENU;
   readonly unidad = this.enAlmacen ? 'cajas' : 'piezas';
   readonly unidadTitulo = this.enAlmacen ? 'Cajas' : 'Piezas';
 
@@ -95,6 +95,7 @@ export class AltaInicialFarmacia {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   readonly rutaExistencias = this.enAlmacen ? '/almacen/recepcion/inventario' : '/farmacia/inventario/existencias';
+  readonly destino = this.enAlmacen ? 'el inventario' : 'Existencias';
 
   readonly estado = signal<EstadoConteo | null>(null);
   readonly errorCarga = signal('');
@@ -754,7 +755,7 @@ export class AltaInicialFarmacia {
   guardarContado(): void {
     const n = this.resumen().porGuardar;
     if (this.guardando() || !n) return;
-    if (!confirm(`¿Pasar a Existencias los ${n} renglones ya contados? Después ya no se pueden corregir aquí; el conteo sigue abierto para lo que falta.`)) return;
+    if (!confirm(`¿Pasar a ${this.destino} los ${n} renglones ya contados? Después ya no se pueden corregir aquí; el conteo sigue abierto para lo que falta.`)) return;
     this.guardando.set(true);
     this.mensaje.set('');
     this.mensajeOk.set(false);
@@ -762,7 +763,7 @@ export class AltaInicialFarmacia {
       next: (estado) => {
         this.guardando.set(false);
         this.estado.set(estado);
-        this.mensaje.set(`Listo: ${n} renglones ya están en Existencias. Pueden seguir escaneando.`);
+        this.mensaje.set(`Listo: ${n} renglones ya están en ${this.destino}. Pueden seguir escaneando.`);
         this.mensajeOk.set(true);
       },
       error: (error: HttpErrorResponse) => {
@@ -775,16 +776,18 @@ export class AltaInicialFarmacia {
 
   // Renglón ya guardado que se contó mal: se escribe lo que de verdad se contó; lo surtido y dado de baja después se respeta.
   corregirGuardado(r: RenglonConteo): void {
-    const texto = prompt(`${r.medicamento} · lote ${r.lote} (estante ${r.ubicacion ?? '—'})\nSe contaron ${r.cantidad ?? 0} piezas. ¿Cuántas eran de verdad?`, String(r.cantidad ?? 0));
+    const texto = prompt(`${r.medicamento} · lote ${r.lote} (estante ${r.ubicacion ?? '—'})\nSe contaron ${r.cantidad ?? 0} ${this.unidad}. ¿Cuántas eran de verdad?`, String(r.cantidad ?? 0));
     if (texto === null) return;
     const cantidad = Number(texto);
-    if (!Number.isInteger(cantidad) || cantidad < 0) return this.mensaje.set('Escribe un número entero de piezas.');
+    if (!Number.isInteger(cantidad) || cantidad < 0) return this.mensaje.set(`Escribe un número entero de ${this.unidad}.`);
     const motivo = prompt('¿Por qué se corrige? (queda registrado)');
     if (!motivo?.trim()) return;
-    this.api.corregirConteoGuardado(r.id, cantidad, motivo.trim()).subscribe({
+    this.api.corregirConteoGuardado(r.id, cantidad, motivo.trim(), this.area).subscribe({
       next: (lote) => {
         this.mensajeOk.set(true);
-        this.mensaje.set(`Listo: el conteo de ${r.clave} lote ${r.lote} quedó en ${cantidad} y la existencia del lote en ${lote.piezas} piezas.`);
+        this.mensaje.set(this.enAlmacen
+          ? `Listo: el conteo de ${r.clave} lote ${r.lote} quedó en ${cantidad} cajas; al estante solo se le sumó o restó la diferencia.`
+          : `Listo: el conteo de ${r.clave} lote ${r.lote} quedó en ${cantidad} y la existencia del lote en ${(lote as { piezas: number }).piezas} piezas.`);
         this.cargar(true);
       },
       error: (e) => {

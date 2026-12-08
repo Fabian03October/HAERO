@@ -48,7 +48,8 @@ export class PedidosRecepcion {
   }
 
   avance(pedido: Pedido): number {
-    return pedido.cajasEsperadas ? Math.min(100, Math.round((pedido.cajasRecibidas / pedido.cajasEsperadas) * 100)) : 0;
+    // Lo recibido según Intelisis (Almacén no siempre registra la entrada en SICOMED).
+    return pedido.cajasEsperadas ? Math.min(100, Math.round((pedido.cajasRecibidasIntelisis / pedido.cajasEsperadas) * 100)) : 0;
   }
 
   /** La entrega comprometida ya pasó y el pedido sigue por recibir. */
@@ -74,7 +75,7 @@ export class PedidosRecepcion {
     return this.pedidos.pedidos().filter((pedido) => {
       if (!this.cumpleEstado(pedido, this.filtroEstado())) return false;
       if (!texto) return true;
-      const partidas = pedido.partidas.map((partida) => `${partida.clave} ${partida.nombreGenerico} ${partida.cucop ?? ''}`).join(' ');
+      const partidas = pedido.partidas.map((partida) => `${partida.clave} ${partida.nombreGenerico} ${partida.cucop ?? ''} ${partida.ordenSuministro ?? ''}`).join(' ');
       // La fecha se busca como se ve en la tabla (06/10/2026) y como AAAA-MM-DD.
       const [anio, mes, dia] = pedido.fecha.slice(0, 10).split('-');
       return `${pedido.numero} ${dia}/${mes}/${anio} ${pedido.fecha} ${pedido.proveedor} ${pedido.contrato ?? ''} ${partidas}`.toLowerCase().includes(texto);

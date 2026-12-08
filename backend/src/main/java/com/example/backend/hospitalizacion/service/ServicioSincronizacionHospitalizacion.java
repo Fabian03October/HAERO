@@ -57,6 +57,20 @@ public class ServicioSincronizacionHospitalizacion {
     // Cambió la dosis, la vía o la frecuencia de un medicamento que ya tenía (solo se avisa).
     static final String MEDICAMENTO_MODIFICADO = "MEDICAMENTO_MODIFICADO";
 
+    // Columnas de una indicación de medicamento; %s = de dónde sale la fecha de suspensión.
+    // Empieza con espacio: el bloque de texto quita el espacio final de "SELECT ".
+    private static final String COLUMNAS_MEDICAMENTO = " " + """
+            d.ID_IndMedicaMedicamento, d.ID_IndMedica, m.ID_IngHosp, d.Articulo, d.Medicamento, d.Via, d.Dosis,
+                   d.Unidad, d.Cada, d.CadaUnidad, d.Fecha, d.Activo, %s,
+                   d.Nota, d.ID_IndMedica, d.Externo, d.DosisPara24Horas, d.Unidosis, d.Inicia,
+                   CASE WHEN d.InfusionContinua = 1 OR d.Solucion = 1 THEN 1 ELSE 0 END, d.CantidadHora, d.NumeroHoras,
+                   COALESCE(d.Usuario, m.Usuario), d.SuspendeUsuario
+            """;
+    // Días hacia atrás de indicaciones ya sustituidas que se traen al aparecer un paciente (las que el carrito y el historial usan).
+    private static final int DIAS_HISTORIAL_INTELISIS = 15;
+    // false hasta la primera lectura completa desde que arrancó el sistema (esa trae el historial de todos los internados).
+    private volatile boolean historialCompleto = false;
+
     private static final String INTERNADOS = """
             FROM vsa_IngArea a WITH (NOLOCK)
             JOIN vsa_Ingreso i WITH (NOLOCK) ON i.ID = a.ID_IngHosp
@@ -127,17 +141,7 @@ public class ServicioSincronizacionHospitalizacion {
             estancias.keySet().retainAll(depuracion.vigentes());
             Map<Integer, Object[]> egresos = leerEgresos(intelisis, depuracion.tapadas().keySet());
             Map<Integer, Medicamento> medicamentos = new LinkedHashMap<>();
-            intelisis.query("""
-                    SELECT d.ID_IndMedicaMedicamento, d.ID_IndMedica, m.ID_IngHosp, d.Articulo, d.Medicamento, d.Via, d.Dosis,
-                           d.Unidad, d.Cada, d.CadaUnidad, d.Fecha, d.Activo, d.SuspendeFecha,
-                           d.Nota, d.ID_IndMedica, d.Externo, d.DosisPara24Horas, d.Unidosis, d.Inicia,
-                           CASE WHEN d.InfusionContinua = 1 OR d.Solucion = 1 THEN 1 ELSE 0 END, d.CantidadHora, d.NumeroHoras,
-                           COALESCE(d.Usuario, m.Usuario), d.SuspendeUsuario
-                    FROM vsa_IndMedicaMedicamento d WITH (NOLOCK)
-                    JOIN vsa_IndMedica m WITH (NOLOCK) ON m.ID_IndMedica = d.ID_IndMedica
-                    WHERE m.ID_IngHosp IN (SELECT a.ID_IngHosp\s""" + INTERNADOS + """
-                    ) AND (d.Activo = 1 OR d.SuspendeFecha >= DATEADD(day, ?, GETDATE()))
-                    """, rs -> {
+            org.springframework.jdbc.core.RowCallbackHandler leerMedicamento = rs -> {
                 Timestamp indicado = rs.getTimestamp(11);
                 Timestamp suspendido = rs.getTimestamp(13);
                 float dosis = rs.getFloat(7);
@@ -160,7 +164,40 @@ public class ServicioSincronizacionHospitalizacion {
                         new Detalle(texto(rs, 14), sinFolio ? null : folio, rs.getBoolean(16), sinDosis24 ? null : dosis24, rs.getBoolean(18),
                                 inicia == null ? null : inicia.toLocalDateTime(), rs.getInt(20) == 1,
                                 sinCantidadHora ? null : cantidadHora, sinNumeroHoras ? null : numeroHoras, texto(rs, 23), texto(rs, 24))));
-            }, -DIAS_SUSPENDIDOS);
+            };
+            intelisis.query("""
+                    SELECT """ + COLUMNAS_MEDICAMENTO.formatted("d.SuspendeFecha") + """
+                    FROM vsa_IndMedicaMedicamento d WITH (NOLOCK)
+                    JOIN vsa_IndMedica m WITH (NOLOCK) ON m.ID_IndMedica = d.ID_IndMedica
+                    WHERE m.ID_IngHosp IN (SELECT a.ID_IngHosp\s""" + INTERNADOS + """
+                    ) AND (d.Activo = 1 OR d.SuspendeFecha >= DATEADD(day, ?, GETDATE()))
+                    """, leerMedicamento, -DIAS_SUSPENDIDOS);
+            // Indicaciones que ya se sustituyeron (Activo = 0) de los últimos días: la consulta de arriba no las trae y se pierden si
+            // el paciente no se veía cuando estuvieron vigentes (Terapia, 4/dic: la 4224 nunca entró). Se leen de quien aparece o
+            // reaparece en una cama y, en la primera lectura después de arrancar, de todos. Sin SuspendeFecha, terminan cuando el
+            // médico vuelve a indicar ese mismo medicamento (o siguen hasta hoy si ya no lo indicó).
+            Set<Integer> yaInternados = historialCompleto ? new HashSet<>(haero.queryForList(
+                    "SELECT DISTINCT id_ingreso FROM hosp_estancia WHERE activa = 1", Integer.class)) : Set.of();
+            List<Integer> rellenar = estancias.values().stream().map(Estancia::idIngreso).distinct().filter(i -> !yaInternados.contains(i)).toList();
+            // Solo se agregan las que SICOMED no tiene: las guardadas conservan su fecha de suspensión (si no, lo surtido hoy podría
+            // salir como "cancelado, por sacar").
+            Set<Integer> guardadas = rellenar.isEmpty() ? Set.of() : new HashSet<>(haero.queryForList("SELECT id FROM hosp_medicamento", Integer.class));
+            for (int desde = 0; desde < rellenar.size(); desde += 500) {
+                List<Integer> parte = rellenar.subList(desde, Math.min(rellenar.size(), desde + 500));
+                String marcas = parte.stream().map(i -> "?").collect(java.util.stream.Collectors.joining(", "));
+                List<Object> parametros = new ArrayList<>(parte);
+                parametros.add(-DIAS_HISTORIAL_INTELISIS);
+                intelisis.query("SELECT " + COLUMNAS_MEDICAMENTO.formatted("COALESCE(d.SuspendeFecha, sig.Fecha, GETDATE())")
+                        + " FROM vsa_IndMedicaMedicamento d WITH (NOLOCK)"
+                        + " JOIN vsa_IndMedica m WITH (NOLOCK) ON m.ID_IndMedica = d.ID_IndMedica"
+                        + " OUTER APPLY (SELECT MIN(d2.Fecha) AS Fecha FROM vsa_IndMedicaMedicamento d2 WITH (NOLOCK)"
+                        + " JOIN vsa_IndMedica m2 WITH (NOLOCK) ON m2.ID_IndMedica = d2.ID_IndMedica"
+                        + " WHERE m2.ID_IngHosp = m.ID_IngHosp AND d2.Articulo = d.Articulo AND d2.Fecha > d.Fecha) sig"
+                        + " WHERE m.ID_IngHosp IN (" + marcas + ") AND d.Activo = 0 AND m.Fecha >= DATEADD(day, ?, GETDATE())",
+                        rs -> {
+                    if (!medicamentos.containsKey(rs.getInt(1)) && !guardadas.contains(rs.getInt(1))) leerMedicamento.processRow(rs);
+                }, parametros.toArray());
+            }
 
             // Médicos que indicaron o suspendieron (nombre, cédula y especialidad para la hoja y los avisos).
             Set<String> usuarios = new HashSet<>();
@@ -193,6 +230,7 @@ public class ServicioSincronizacionHospitalizacion {
                 borrarVencidos(ahora);
             });
 
+            historialCompleto = true;
             haero.update("UPDATE hosp_sincronizacion SET fin = ?, estatus = 'OK', camas = ?, estancias = ?, medicamentos = ?, eventos = ? WHERE id = ?",
                     Timestamp.valueOf(LocalDateTime.now()), camas.size(), estancias.size(), medicamentos.size(), eventos[0], bitacora);
             log.info("Hospitalización: {} camas, {} internados, {} medicamentos, {} novedades.",

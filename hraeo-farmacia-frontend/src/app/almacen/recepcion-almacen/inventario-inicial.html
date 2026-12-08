@@ -25,7 +25,7 @@
       (ngModelChange)="filtro.set($event)"
       placeholder="Buscar por clave, descripción, lote, ubicación o fuente"
     />
-    <a class="download-button" routerLink="/almacen/recepcion/conteo-inicial">Inventario inicial (conteo)</a>
+    <a class="download-button" routerLink="/almacen/conteo-inicial">Inventario inicial (conteo)</a>
     <button type="button" class="download-button" [disabled]="!lotesFiltrados().length" (click)="descargarInventario()">
       Descargar Excel
     </button>
