@@ -68,6 +68,15 @@ class SurtidoDiaAnteriorTest {
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("no tenía indicado");
         assertThatThrownBy(() -> hojas.surtirDiaAnterior(ingreso, hoy, clave, 1, null, null, usuario))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("día anterior");
+
+        // Ya salió de la cama (egreso de hoy): no tiene carrito, así que lo de hoy también se registra aquí.
+        haero.update("""
+                INSERT INTO hosp_medicamento (id, id_ind_medica, id_ingreso, clave, medicamento, indicado_en, activo, suspendido_en, actualizado_en)
+                VALUES (-990002, -990002, ?, ?, 'PRUEBA', ?, 1, NULL, SYSDATETIME())
+                """, ingreso, clave, Timestamp.valueOf(hoy.minusDays(4).atTime(9, 0)));
+        haero.update("UPDATE hosp_estancia SET activa = 0, egreso_detectado = SYSDATETIME() WHERE id_ingreso = ?", ingreso);
+        var deHoy = hojas.surtirDiaAnterior(ingreso, hoy, clave, 1, null, null, usuario);
+        assertThat(deHoy.dia()).isEqualTo(hoy);
     }
 
     @Test

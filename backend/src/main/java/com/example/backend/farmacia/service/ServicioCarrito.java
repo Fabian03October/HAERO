@@ -538,7 +538,7 @@ public class ServicioCarrito {
 
     /**
      * Surtido de un día anterior que no se capturó (se dio el 30/11 y hoy es 03/12): se acepta lo que estaba indicado ese día
-     * aunque después se haya cancelado. Toda la estancia, desde el 1 de enero.
+     * aunque después se haya cancelado. Toda la estancia, desde el 1 de enero; si el paciente ya salió, también hoy.
      */
     @Transactional
     public EntregaResponse surtirDiaAnterior(int idIngreso, LocalDate dia, String claveSurtida, Integer piezas, String lote, String nombreUsuario) {
@@ -546,7 +546,10 @@ public class ServicioCarrito {
         if (clave == null || piezas == null || piezas <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indica la clave y las piezas que se surtieron");
         }
-        if (dia == null || !dia.isBefore(LocalDate.now()) || dia.isBefore(LocalDate.now().withDayOfYear(1))) {
+        // Paciente que ya salió de su cama: no tiene carrito de hoy, así que lo de hoy también se registra aquí.
+        boolean hoySinCama = dia != null && dia.equals(LocalDate.now()) && haero.queryForObject(
+                "SELECT COUNT(*) FROM hosp_estancia WHERE id_ingreso = ? AND activa = 1", Integer.class, idIngreso) == 0;
+        if (dia == null || (!dia.isBefore(LocalDate.now()) && !hoySinCama) || dia.isBefore(LocalDate.now().withDayOfYear(1))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Elige un día anterior a hoy, desde el 1 de enero");
         }
         Internado internado = internadoOEgresado(idIngreso);
