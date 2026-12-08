@@ -11,4 +11,6 @@ public interface BitacoraUsuarioRepository extends JpaRepository<BitacoraUsuario
     List<BitacoraUsuario> findByFechaBetweenOrderByFechaDesc(LocalDateTime desde, LocalDateTime hasta);
 
     List<BitacoraUsuario> findByUsuarioIdAndFechaBetweenOrderByFechaDesc(Long usuarioId, LocalDateTime desde, LocalDateTime hasta);
+
+    List<BitacoraUsuario> findTop10ByOrderByFechaDesc();
 }

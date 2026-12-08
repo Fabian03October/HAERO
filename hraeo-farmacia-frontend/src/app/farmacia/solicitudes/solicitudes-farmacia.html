@@ -10,171 +10,282 @@
         <header class="screen-heading">
           <p class="eyebrow">Farmacia</p>
           <h1>Solicitudes a Almacén</h1>
-          <p>Pide medicamento a Almacén con la clave y la cantidad. Almacén elige el lote y lo despacha. Aquí ves las solicitudes de todo el personal de Farmacia.</p>
+          <p>Busca el medicamento, agrégalo al pedido y envíalo. Almacén elige el lote y lo despacha. Abajo ves los pedidos de todo el personal de Farmacia.</p>
         </header>
 
-        @if (mensaje()) {
-          <div class="message" [class]="'message ' + tipoMensaje()" role="status">{{ mensaje() }}</div>
-        }
-
-        <div class="two-columns">
-          <section class="card">
-            <div class="card-heading">
-              <div>
-                <p class="eyebrow">Pedir medicamento</p>
-                <h2>Nuevo pedido</h2>
-              </div>
+        <div class="armado">
+          <!-- Buscador -->
+          <section class="card buscador-card">
+            <div>
+              <p class="eyebrow">Pedir medicamento</p>
+              <h2>Nuevo pedido</h2>
             </div>
-            <div class="entry-form">
-              <div class="form-row">
-                <label>Clave
-                  <input [ngModel]="clave()" (ngModelChange)="clave.set($event)" list="claves-catalogo" placeholder="Clave" />
-                  <datalist id="claves-catalogo">
-                    @for (item of catalogo(); track item.clave) {
-                      <option [value]="item.clave">{{ item.nombreGenerico }} · {{ item.presentacion }}</option>
+            <div class="buscador-fila">
+              <div class="buscador" #cajaBuscador (focusout)="salir($event, cajaBuscador)">
+                <input
+                  #campoBuscar
+                  class="campo-buscar"
+                  type="search"
+                  autocomplete="off"
+                  [value]="texto()"
+                  (input)="escribir($any($event.target).value)"
+                  (focus)="abierto.set(true)"
+                  (keydown)="teclear($event)"
+                  placeholder="Busca por clave, parte de la clave o nombre, o escanea la caja"
+                  aria-label="Buscar medicamento"
+                  role="combobox"
+                  [attr.aria-expanded]="abierto()"
+                  aria-controls="resultados-medicamento"
+                />
+                @if (abierto() && (resultados().length || texto().trim())) {
+                  <div class="resultados" id="resultados-medicamento" role="listbox">
+                    @if (!texto().trim()) {
+                      <p class="resultados-titulo">Lo que más pide Farmacia y lo que pediste hace poco</p>
                     }
-                  </datalist>
-                </label>
-                <label>Cantidad ({{ unidad === 'CAJA' ? 'cajitas' : 'cajas grandes' }})
-                  <input type="number" min="1" [(ngModel)]="cantidad" placeholder="0" />
-                </label>
-                <label>Pedir por
-                  <select [(ngModel)]="unidad">
-                    <option value="CAJA">Cajita</option>
-                    <option value="PAQUETE">Caja grande o paquete</option>
-                  </select>
-                  @if (unidad === 'PAQUETE') { <small class="ayuda-campo">Almacén anota cuántas cajitas trae cada paquete.</small> }
-                </label>
+                    @for (r of resultados(); track r.medicamento.clave; let i = $index) {
+                      <div
+                        class="resultado"
+                        role="option"
+                        [class.resaltado]="i === resaltado()"
+                        [attr.aria-selected]="i === resaltado()"
+                        (mouseenter)="resaltado.set(i)"
+                      >
+                        <div class="resultado-texto" (mousedown)="$event.preventDefault()" (click)="agregar(r.medicamento)">
+                          <strong>{{ r.medicamento.clave }}</strong>
+                          <span>{{ r.medicamento.nombreGenerico }}@if (r.medicamento.presentacion) { · {{ r.medicamento.presentacion }}}</span>
+                          @if (r.motivo) { <small>{{ r.motivo }}</small> }
+                        </div>
+                        <div class="resultado-accion">
+                          <div class="stepper" aria-label="Cantidad">
+                            <button type="button" (click)="cambiarCantidad(r.medicamento.clave, cantidadDe(r.medicamento.clave) - 1)" aria-label="Menos">−</button>
+                            <input type="number" min="1" [value]="cantidadDe(r.medicamento.clave)" (change)="cambiarCantidad(r.medicamento.clave, $any($event.target).value)" aria-label="Cantidad" />
+                            <button type="button" (click)="cambiarCantidad(r.medicamento.clave, cantidadDe(r.medicamento.clave) + 1)" aria-label="Más">+</button>
+                          </div>
+                          <button type="button" class="boton-agregar" (click)="agregar(r.medicamento)">Agregar</button>
+                        </div>
+                      </div>
+                    } @empty {
+                      <p class="resultados-pie">
+                        @if (buscandoCodigo()) {
+                          Buscando el código de barras…
+                        } @else if (pareceCodigo()) {
+                          Presiona Enter para buscarlo como código de barras.
+                        } @else {
+                          Ninguna clave dada de alta coincide con "{{ texto().trim() }}".
+                        }
+                      </p>
+                    }
+                    @if (resultados().length) {
+                      <p class="resultados-pie">
+                        @if (restantes()) { y {{ restantes() }} más: sigue escribiendo para afinar · }
+                        ↑ ↓ moverse · Enter agregar · Esc cerrar
+                      </p>
+                    }
+                  </div>
+                }
               </div>
-              <label>Medicamento
-                <input [value]="medicamento() ? medicamento()!.nombreGenerico + ' · ' + medicamento()!.presentacion : ''" readonly placeholder="Se llena al escribir la clave" />
+              <label class="unidad">
+                <span>Pedir por</span>
+                <select [(ngModel)]="unidad" aria-label="Pedir por">
+                  <option value="CAJA">Cajita</option>
+                  <option value="PAQUETE">Caja grande o paquete</option>
+                </select>
               </label>
-              <div class="form-row">
-                <label>Solicitante
-                  <input [value]="solicitante()" readonly />
-                </label>
-                <label>Fecha y hora
-                  <input value="Al enviar" readonly />
-                </label>
-              </div>
-              <button class="secondary-button" type="button" (click)="agregar()">+ Agregar al pedido</button>
-
-              @if (renglones().length) {
-                <div class="table-wrap">
-                  <table class="pedido">
-                    <thead>
-                      <tr><th>Clave</th><th class="number">Cantidad</th><th></th></tr>
-                    </thead>
-                    <tbody>
-                      @for (r of renglones(); track r.clave) {
-                        <tr>
-                          <td><strong>{{ r.clave }}</strong><small>{{ r.nombre }}</small></td>
-                          <td class="number">{{ r.cantidad }} {{ r.unidad === 'CAJA' ? 'cajitas' : 'cajas grandes' }}</td>
-                          <td><button type="button" class="link-cancelar" (click)="quitarRenglon(r.clave)">Quitar</button></td>
-                        </tr>
-                      }
-                    </tbody>
-                  </table>
-                </div>
-              }
-
-              <p class="card-help">Agrega todas las claves que necesitas y manda el pedido de una vez. Almacén valida cada clave contra el catálogo. El pedido no descuenta el inventario: las cajas salen hasta que Almacén lo despacha.</p>
-              <button class="primary-button" type="button" [disabled]="!renglones().length || enviando()" (click)="enviar()">
-                {{ enviando() ? 'Enviando…' : renglones().length ? 'Enviar pedido (' + renglones().length + (renglones().length === 1 ? ' clave, ' : ' claves, ') + resumenPedido() + ')' : 'Enviar pedido' }}
-              </button>
             </div>
+            @if (unidad === 'PAQUETE') { <small class="ayuda-campo">Almacén anota cuántas cajitas trae cada caja grande.</small> }
+            @if (mensaje()) {
+              <div class="message" [class]="'message ' + tipoMensaje()" role="status">{{ mensaje() }}</div>
+            }
+
+            <!-- Accesos rápidos a la vista (los mismos que salen al entrar al buscador vacío). -->
+            @if (sugerencias().length) {
+              <div class="rapidos">
+                <p class="rapidos-titulo">Lo que más se pide · un clic para agregar 1</p>
+                <div class="rapidos-lista">
+                  @for (r of sugerencias(); track r.medicamento.clave) {
+                    <button type="button" class="rapido" (click)="agregar(r.medicamento, 1)" [title]="r.medicamento.nombreGenerico + ' · ' + r.medicamento.presentacion">
+                      <strong>{{ r.medicamento.nombreGenerico }}</strong>
+                      <small>{{ r.medicamento.clave }} · {{ r.motivo }}</small>
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+            <ul class="tips">
+              <li><b>Clave:</b> basta una parte, por ejemplo "0108".</li>
+              <li><b>Nombre:</b> "metam", "lido", "propofol"… se muestran máximo 8.</li>
+              <li><b>Lector:</b> escanea la caja y se agrega 1; escanéala otra vez para sumar.</li>
+            </ul>
           </section>
 
-          <section class="card">
-            <div class="card-heading">
-              <div>
-                <p class="eyebrow">Seguimiento del área</p>
-                <h2>Solicitudes de Farmacia</h2>
-              </div>
-              <div class="counters">
-                <span>{{ enEspera() }} en espera</span>
-                <button class="secondary-button" type="button" [disabled]="cargando()" (click)="recargar()">Actualizar</button>
-              </div>
+          <!-- Carrito -->
+          <section class="card carrito" aria-label="Pedido en armado">
+            <div>
+              <p class="eyebrow">🛒 Pedido en armado</p>
+              <h2>Carrito</h2>
             </div>
-            <div class="list-tools">
-              <span class="segmented" role="group" aria-label="De quién">
-                <button type="button" [class.active]="!soloMias()" (click)="soloMias.set(false)">Todas</button>
-                <button type="button" [class.active]="soloMias()" (click)="soloMias.set(true)">Mías</button>
-              </span>
-              <input
-                class="search"
-                type="search"
-                [value]="busqueda()"
-                (input)="busqueda.set($any($event.target).value)"
-                placeholder="Buscar folio, clave, medicamento o persona"
-                aria-label="Buscar solicitudes"
-              />
-            </div>
-            <div class="filter-tabs" role="group" aria-label="Filtrar por estatus">
-              @for (opcion of filtrosEstatus(); track opcion.valor) {
-                <button type="button" [class.active]="filtroEstatus() === opcion.valor" [attr.aria-pressed]="filtroEstatus() === opcion.valor" (click)="filtroEstatus.set(opcion.valor)">
-                  {{ opcion.etiqueta }} <span>{{ opcion.total }}</span>
-                </button>
-              }
-            </div>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Folio</th>
-                    <th>Medicamento</th>
-                    <th class="number">Atendidas</th>
-                    <th>Estatus</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (solicitud of pagSolicitudes.visibles(); track solicitud.id) {
-                    <tr [class.mia]="esMia(solicitud)">
-                      <td>
-                        <strong>{{ solicitud.pedidoId ? folioPedido(solicitud.pedidoId) : folio(solicitud.id) }}</strong>
-                        <small [title]="solicitud.fecha | date: 'dd/MM/yyyy HH:mm'">{{ solicitud.pedidoId ? folio(solicitud.id) + ' · ' : '' }}{{ solicitud.fecha | date: 'dd/MM HH:mm' }}</small>
-                        <small class="quien">{{ solicitud.solicitadoPor || '—' }}@if (esMia(solicitud)) { <span class="tu">tú</span>}</small>
-                      </td>
-                      <td><strong>{{ solicitud.clave }}</strong><small class="med" [title]="solicitud.nombreGenerico">{{ solicitud.nombreGenerico || '—' }}</small></td>
-                      <td class="number">
-                        @if (solicitud.paquetes && !solicitud.cajasPorPaquete) {
-                          {{ solicitud.paquetes }} {{ solicitud.paquetes === 1 ? 'caja grande' : 'cajas grandes' }}<small>Almacén anota las cajitas</small>
-                        } @else {
-                          {{ solicitud.cantidadAtendida }} / {{ solicitud.cantidadSolicitada }}
-                          @if (solicitud.paquetes) {<small>{{ solicitud.paquetes }} paq. × {{ solicitud.cajasPorPaquete }}</small>}
-                        }
-                      </td>
-                      <td>
-                        <span [class]="'status ' + solicitud.estatus.toLowerCase()">{{ estadoTexto[solicitud.estatus] }}</span>
-                        @if (solicitud.motivoCierre) {
-                          <small class="motivo-cierre">{{ solicitud.motivoCierre }} · {{ solicitud.cerradaPor }}</small>
-                        } @else if (solicitud.motivoFaltante && solicitud.cantidadAtendida < solicitud.cantidadSolicitada) {
-                          <small class="motivo-cierre">No surtido: {{ solicitud.motivoFaltante }}</small>
-                        }
-                      </td>
-                      <td class="acciones">
-                        @if (solicitud.pedidoId && solicitud.cantidadAtendida > 0) {
-                          <button type="button" class="link-cancelar accion" [disabled]="generandoVale()" (click)="imprimirVale(solicitud.pedidoId)">🖨 Vale</button>
-                          <button type="button" class="link-cancelar accion" [disabled]="generandoVale()" (click)="imprimirVale(solicitud.pedidoId, 'excel')">Excel</button>
-                        }
-                        @if (abierta(solicitud.estatus)) {
-                          <button type="button" class="link-cancelar" (click)="cancelar(solicitud)">Cancelar</button>
-                          @if (abiertasDelPedido(solicitud.pedidoId) > 1) {
-                            <button type="button" class="link-cancelar" (click)="cancelarPedido(solicitud.pedidoId!)">Cancelar todo</button>
-                          }
-                        }
-                      </td>
-                    </tr>
-                  } @empty {
-                    <tr><td colspan="5" class="empty">{{ cargando() ? 'Cargando…' : solicitudes().length ? 'Ninguna solicitud coincide con el filtro o la búsqueda.' : 'Aún no hay solicitudes.' }}</td></tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-              <app-paginador [control]="pagSolicitudes" />
+            @if (renglones().length) {
+              <ul class="carrito-lista">
+                @for (r of renglones(); track r.clave) {
+                  <li>
+                    <div class="carrito-texto">
+                      <strong>{{ r.clave }}</strong>
+                      <small [title]="r.nombre + ' · ' + r.presentacion">{{ r.nombre }}</small>
+                      @if (r.unidad === 'PAQUETE') { <span class="tag fefo">Caja grande</span> }
+                    </div>
+                    <div class="stepper">
+                      <button type="button" (click)="cambiarRenglon(r.clave, r.cantidad - 1)" aria-label="Menos">−</button>
+                      <input type="number" min="1" [value]="r.cantidad" (change)="cambiarRenglon(r.clave, $any($event.target).value)" aria-label="Cantidad" />
+                      <button type="button" (click)="cambiarRenglon(r.clave, r.cantidad + 1)" aria-label="Más">+</button>
+                    </div>
+                    <button type="button" class="quitar" (click)="quitarRenglon(r.clave)" [attr.aria-label]="'Quitar ' + r.clave">✕</button>
+                  </li>
+                }
+              </ul>
+              <p class="carrito-total">{{ renglones().length }} {{ renglones().length === 1 ? 'clave' : 'claves' }} · {{ resumenPedido() }}</p>
+            } @else {
+              <p class="carrito-vacio">Todavía no agregas nada. Busca un medicamento a la izquierda.</p>
+            }
+            <button class="primary-button enviar" type="button" [disabled]="!renglones().length || enviando()" (click)="enviar()">
+              {{ enviando() ? 'Enviando…' : 'Enviar pedido a Almacén' }}
+            </button>
+            <p class="carrito-nota">Pide: {{ solicitante() }} · la hora se pone al enviar. El pedido no descuenta inventario: las cajas salen cuando Almacén lo despacha.</p>
           </section>
         </div>
+
+        <!-- Seguimiento por pedido -->
+        <section class="card">
+          <div class="card-heading">
+            <div>
+              <p class="eyebrow">Seguimiento del área</p>
+              <h2>Pedidos de Farmacia</h2>
+            </div>
+            <div class="counters">
+              @if (enEspera()) {
+                <span>{{ enEspera() }} {{ enEspera() === 1 ? 'clave en espera' : 'claves en espera' }}</span>
+              }
+              <button class="secondary-button" type="button" [disabled]="cargando()" (click)="recargar()">Actualizar</button>
+            </div>
+          </div>
+          @if (solicitudes().length) {
+          <div class="list-tools">
+            <span class="segmented" role="group" aria-label="De quién">
+              <button type="button" [class.active]="!soloMias()" (click)="soloMias.set(false); pagPedidos.reiniciar()">De toda el área</button>
+              <button type="button" [class.active]="soloMias()" (click)="soloMias.set(true); pagPedidos.reiniciar()">Solo míos</button>
+            </span>
+            <input
+              class="search"
+              type="search"
+              [value]="busqueda()"
+              (input)="busqueda.set($any($event.target).value); pagPedidos.reiniciar()"
+              placeholder="Buscar folio, clave, medicamento o persona"
+              aria-label="Buscar pedidos"
+            />
+          </div>
+          <div class="filter-tabs" role="group" aria-label="Filtrar por estatus">
+            @for (opcion of filtrosEstatus(); track opcion.valor) {
+              <button type="button" [class.active]="filtroEstatus() === opcion.valor" [attr.aria-pressed]="filtroEstatus() === opcion.valor" (click)="filtroEstatus.set(opcion.valor); pagPedidos.reiniciar()">
+                {{ opcion.etiqueta }} <span>{{ opcion.total }}</span>
+              </button>
+            }
+          </div>
+          }
+
+          <div class="pedidos">
+            @for (g of pagPedidos.visibles(); track g.llave) {
+              <article class="pedido-grupo" [class.mio]="g.mio" [class.abierto]="abiertos().has(g.llave)">
+                <button type="button" class="pedido-top" (click)="alternar(g.llave)" [attr.aria-expanded]="abiertos().has(g.llave)">
+                  <span class="flecha" aria-hidden="true">{{ abiertos().has(g.llave) ? '▾' : '▸' }}</span>
+                  <span class="pedido-folio">
+                    <strong>{{ g.folio }}</strong>
+                    <small>
+                      <span [title]="g.fecha | date: 'dd/MM/yyyy HH:mm'">{{ g.fecha | date: 'dd/MM HH:mm' }}</span> · {{ g.solicitadoPor || '—' }}
+                      @if (g.mio) { <span class="tu">tú</span> }
+                    </small>
+                  </span>
+                  <span class="pedido-claves">{{ g.solicitudes.length }} {{ g.solicitudes.length === 1 ? 'clave' : 'claves' }}</span>
+                  <span class="pedido-avance">
+                    @if (g.solicitadas) {
+                      <span class="barra" [class.completa]="g.atendidas >= g.solicitadas"><i [style.width.%]="avance(g)"></i></span>
+                      <small>{{ g.atendidas }}/{{ g.solicitadas }} cajas</small>
+                    } @else {
+                      <small>—</small>
+                    }
+                  </span>
+                  <span class="pedido-estatus"><span [class]="'status ' + g.estatus.toLowerCase()">{{ estadoTexto[g.estatus] }}</span></span>
+                </button>
+
+                @if (abiertos().has(g.llave)) {
+                  <div class="pedido-detalle">
+                    <div class="table-wrap">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Clave</th>
+                            <th>Medicamento</th>
+                            <th class="number">Atendidas</th>
+                            <th>Estatus</th>
+                            <th></th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          @for (solicitud of g.solicitudes; track solicitud.id) {
+                            <tr>
+                              <td><strong>{{ solicitud.clave }}</strong><small class="tenue">{{ folio(solicitud.id) }}</small></td>
+                              <td class="med">{{ solicitud.nombreGenerico || '—' }}</td>
+                              <td class="number">
+                                @if (solicitud.paquetes && !solicitud.cajasPorPaquete) {
+                                  {{ solicitud.paquetes }} {{ solicitud.paquetes === 1 ? 'caja grande' : 'cajas grandes' }}<small>Almacén anota las cajitas</small>
+                                } @else {
+                                  {{ solicitud.cantidadAtendida }} / {{ solicitud.cantidadSolicitada }}
+                                  @if (solicitud.paquetes) {<small>{{ solicitud.paquetes }} paq. × {{ solicitud.cajasPorPaquete }}</small>}
+                                }
+                              </td>
+                              <td>
+                                <span [class]="'status ' + solicitud.estatus.toLowerCase()">{{ estadoTexto[solicitud.estatus] }}</span>
+                                @if (solicitud.motivoCierre) {
+                                  <small class="motivo-cierre">{{ solicitud.motivoCierre }} · {{ solicitud.cerradaPor }}</small>
+                                } @else if (solicitud.motivoFaltante && solicitud.cantidadAtendida < solicitud.cantidadSolicitada) {
+                                  <small class="motivo-cierre">No surtido: {{ solicitud.motivoFaltante }}</small>
+                                }
+                              </td>
+                              <td class="acciones">
+                                @if (abierta(solicitud.estatus)) {
+                                  <button type="button" class="link-cancelar" (click)="cancelar(solicitud)">Cancelar</button>
+                                }
+                              </td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+                    </div>
+                    <div class="pedido-pie">
+                      @if (g.pedidoId && g.atendidas > 0) {
+                        <button type="button" class="link-cancelar accion" [disabled]="generandoVale()" (click)="imprimirVale(g.pedidoId)">🖨 Vale</button>
+                        <button type="button" class="link-cancelar accion" [disabled]="generandoVale()" (click)="imprimirVale(g.pedidoId, 'excel')">Excel</button>
+                      }
+                      @if (g.pedidoId && g.abiertas > 1) {
+                        <button type="button" class="link-cancelar" (click)="cancelarPedido(g)">Cancelar lo pendiente del pedido</button>
+                      }
+                    </div>
+                  </div>
+                }
+              </article>
+            } @empty {
+              @if (cargando()) {
+                <p class="empty-box">Cargando…</p>
+              } @else if (solicitudes().length) {
+                <p class="empty-box">Ningún pedido coincide con el filtro o la búsqueda.</p>
+              } @else {
+                <div class="sin-pedidos">
+                  <strong>Farmacia todavía no ha hecho pedidos a Almacén</strong>
+                  <span>Cuando envíes el primero aparece aquí, con su avance y lo que Almacén va despachando.</span>
+                </div>
+              }
+            }
+          </div>
+          <app-paginador [control]="pagPedidos" />
+        </section>
       </div>
     </main>
   </div>
