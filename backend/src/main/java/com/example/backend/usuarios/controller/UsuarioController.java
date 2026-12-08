@@ -6,6 +6,8 @@ import com.example.backend.usuarios.dto.BitacoraUsuarioResponse;
 import com.example.backend.usuarios.dto.CambiarContrasenaRequest;
 import com.example.backend.usuarios.dto.CrearUsuarioRequest;
 import com.example.backend.usuarios.dto.EditarUsuarioRequest;
+import com.example.backend.usuarios.dto.PanelAdminResponse;
+import com.example.backend.usuarios.service.ServicioPanelAdmin;
 import com.example.backend.usuarios.dto.RestablecerContrasenaRequest;
 import com.example.backend.usuarios.dto.UsuarioResponse;
 import com.example.backend.usuarios.service.ServicioUsuarios;
@@ -23,9 +25,17 @@ import java.util.List;
 public class UsuarioController {
 
     private final ServicioUsuarios servicioUsuarios;
+    private final ServicioPanelAdmin servicioPanelAdmin;
 
-    public UsuarioController(ServicioUsuarios servicioUsuarios) {
+    public UsuarioController(ServicioUsuarios servicioUsuarios, ServicioPanelAdmin servicioPanelAdmin) {
         this.servicioUsuarios = servicioUsuarios;
+        this.servicioPanelAdmin = servicioPanelAdmin;
+    }
+
+    // Inicio de Administración: resumen de usuarios, pendientes, actividad y estado del sistema.
+    @GetMapping("/panel")
+    public ResponseEntity<PanelAdminResponse> panel() {
+        return ResponseEntity.ok(servicioPanelAdmin.panel());
     }
 
     @GetMapping

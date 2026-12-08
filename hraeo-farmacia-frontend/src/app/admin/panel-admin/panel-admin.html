@@ -5,12 +5,186 @@
   />
   <div class="shell">
     <app-sidebar [items]="items" />
-    <div class="main">
-      <div class="card">
-        <h1>Bienvenido/a, {{ session.usuarioActual()?.nombreCompleto }}</h1>
-        <p>Administración de usuarios y roles.</p>
+    <main class="main">
+      <div class="page">
+        <header class="hero">
+          <div>
+            <p class="hero-date">{{ fechaHoy }}</p>
+            <h1>{{ saludo }}, {{ primerNombre() }}</h1>
+            <p class="hero-text">Resumen de los usuarios del sistema, lo que necesita tu atención y el estado del servidor.</p>
+          </div>
+          <!-- 5. Accesos rápidos -->
+          <nav class="accesos" aria-label="Accesos rápidos">
+            <a class="btn" routerLink="/admin/usuarios/nuevo">+ Nuevo usuario</a>
+            <a class="btn secondary" routerLink="/admin/usuarios">Gestionar usuarios</a>
+            <a class="btn secondary" routerLink="/admin/bitacora">Bitácora</a>
+          </nav>
+        </header>
+
+        @if (cargando()) {
+          <p class="empty-box">Cargando resumen…</p>
+        } @else if (error()) {
+          <div class="card error-box">
+            <span>{{ error() }}</span>
+            <button type="button" class="btn secondary" (click)="cargar()">Reintentar</button>
+          </div>
+        } @else if (datos(); as d) {
+          <!-- 1. Usuarios activos por rol -->
+          <section class="kpi-grid cinco" aria-label="Usuarios por rol">
+            <a class="kpi success" routerLink="/admin/usuarios">
+              <span class="kpi-title">Usuarios activos</span>
+              <strong>{{ d.activos }}</strong>
+              <small>{{ d.inactivos }} {{ d.inactivos === 1 ? 'desactivado' : 'desactivados' }}</small>
+            </a>
+            @for (rol of roles; track rol) {
+              <a class="kpi" routerLink="/admin/usuarios">
+                <span class="kpi-title">{{ rolEtiqueta[rol] }}</span>
+                <strong>{{ d.activosPorRol[rol] ?? 0 }}</strong>
+                <small>{{ (d.activosPorRol[rol] ?? 0) === 1 ? 'usuario activo' : 'usuarios activos' }}</small>
+              </a>
+            }
+          </section>
+
+          <!-- 2. Pendientes de atención -->
+          <section class="card">
+            <div class="card-heading">
+              <div>
+                <p class="eyebrow">Requieren atención</p>
+                <h2>Pendientes</h2>
+              </div>
+            </div>
+            @for (grupo of pendientes(); track grupo.clave) {
+              <div class="pendiente" [class]="'pendiente ' + grupo.tono">
+                <button type="button" class="pendiente-titulo" (click)="alternar(grupo.clave)" [attr.aria-expanded]="abierto() === grupo.clave">
+                  <strong>{{ grupo.usuarios.length }} {{ grupo.titulo }}</strong>
+                  <span>{{ abierto() === grupo.clave ? 'Ocultar' : 'Ver' }}</span>
+                </button>
+                <small>{{ grupo.detalle }}</small>
+                @if (abierto() === grupo.clave) {
+                  <ul class="pendiente-lista">
+                    @for (u of grupo.usuarios; track u.id) {
+                      <li>
+                        <div>
+                          <strong>{{ u.nombreCompleto }}</strong>
+                          <small>
+                            {{ u.nombreUsuario }} · {{ rolEtiqueta[u.rol] }}
+                            @if (u.bloqueadoHasta) {
+                              · bloqueado hasta las {{ u.bloqueadoHasta | date: 'HH:mm' }}
+                            } @else if (u.ultimoAcceso) {
+                              · último acceso {{ u.ultimoAcceso | date: 'dd/MM/yyyy' }}
+                            } @else {
+                              · nunca ha entrado
+                            }
+                          </small>
+                        </div>
+                        @if (u.rol !== 'ADMIN') {
+                          <div class="acciones">
+                            @if (grupo.clave === 'sinEntrar') {
+                              <a routerLink="/admin/usuarios">Ir a Usuarios</a>
+                            } @else {
+                              <a routerLink="/admin/usuarios/{{ u.id }}/restablecer-contrasena">Restablecer contraseña</a>
+                            }
+                          </div>
+                        }
+                      </li>
+                    }
+                  </ul>
+                }
+              </div>
+            } @empty {
+              <p class="empty-box">Todo en orden: no hay usuarios bloqueados, con contraseña temporal ni sin entrar.</p>
+            }
+          </section>
+
+          <div class="two-columns">
+            <!-- 3. Actividad reciente -->
+            <section class="card">
+              <div class="card-heading">
+                <div>
+                  <p class="eyebrow">Actividad reciente</p>
+                  <h2>Cambios en las cuentas</h2>
+                </div>
+                <a class="card-link" routerLink="/admin/bitacora">Ver bitácora →</a>
+              </div>
+              @if (d.actividad.length) {
+                <ul class="actividad">
+                  @for (r of d.actividad; track r.id) {
+                    <li>
+                      <time>{{ r.fecha | date: 'dd/MM HH:mm' }}</time>
+                      <span><strong>{{ r.realizadoPor }}</strong> {{ accionEtiqueta[r.accion] }} <strong>{{ r.nombreCompleto }}</strong></span>
+                    </li>
+                  }
+                </ul>
+              } @else {
+                <p class="empty-box">Todavía no hay cambios registrados en la bitácora.</p>
+              }
+
+              <p class="eyebrow subtitulo">Últimos en entrar</p>
+              @if (d.ultimosAccesos.length) {
+                <ul class="actividad">
+                  @for (u of d.ultimosAccesos; track u.id) {
+                    <li>
+                      <time>{{ u.ultimoAcceso | date: 'dd/MM HH:mm' }}</time>
+                      <span><strong>{{ u.nombreCompleto }}</strong> · {{ rolEtiqueta[u.rol] }}</span>
+                    </li>
+                  }
+                </ul>
+              } @else {
+                <p class="empty-box">Nadie ha iniciado sesión todavía.</p>
+              }
+            </section>
+
+            <!-- 4. Estado del sistema -->
+            <section class="card">
+              <div class="card-heading">
+                <div>
+                  <p class="eyebrow">Servidor</p>
+                  <h2>Estado del sistema</h2>
+                </div>
+                <button type="button" class="card-link boton-link" (click)="cargar()">Actualizar</button>
+              </div>
+              <dl class="estado">
+                <dt>Intelisis</dt>
+                <dd>
+                  @if (!d.sistema.intelisisDisponible) {
+                    <span class="pill danger">Sin conexión</span>
+                    @if (d.sistema.intelisisMotivo) { <small>{{ d.sistema.intelisisMotivo }}</small> }
+                  } @else if (d.sistema.intelisisEnCurso) {
+                    <span class="pill warning">Sincronizando…</span>
+                  } @else if (d.sistema.intelisisEstatus === 'OK') {
+                    <span class="pill success">Conectado</span>
+                  } @else if (d.sistema.intelisisEstatus === 'ERROR') {
+                    <span class="pill danger">La última sincronización falló</span>
+                  } @else {
+                    <span class="pill">Nunca se ha sincronizado</span>
+                  }
+                </dd>
+
+                @if (d.sistema.intelisisFin) {
+                  <dt>Última sincronización</dt>
+                  <dd>
+                    {{ d.sistema.intelisisFin | date: 'dd/MM/yyyy HH:mm' }}
+                    @if (d.sistema.intelisisDuracionMs != null) { <small>({{ segundos(d.sistema.intelisisDuracionMs) }})</small> }
+                  </dd>
+                }
+                @if (d.sistema.intelisisEstatus === 'ERROR' && d.sistema.intelisisError) {
+                  <dt>Error</dt>
+                  <dd><small class="texto-error">{{ d.sistema.intelisisError }}</small></dd>
+                }
+
+                <dt>Versión instalada</dt>
+                <dd>{{ d.sistema.version ?? 'Sin actualización automática (equipo de desarrollo)' }}</dd>
+
+                <dt>Base de datos</dt>
+                <dd>{{ d.sistema.migracion != null ? 'Migración V' + d.sistema.migracion : 'No se pudo leer' }}</dd>
+
+                <dt>En marcha desde</dt>
+                <dd>{{ d.sistema.enMarchaDesde | date: 'dd/MM/yyyy HH:mm' }}</dd>
+              </dl>
+            </section>
+          </div>
+        }
       </div>
-      <div class="empty-area">Área de trabajo del módulo (se habilita en la iteración correspondiente)</div>
-    </div>
+    </main>
   </div>
 </div>

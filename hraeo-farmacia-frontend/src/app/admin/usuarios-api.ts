@@ -53,6 +53,41 @@ export interface RegistroBitacora {
   detalle: string | null;
 }
 
+/** Un usuario de las listas del Inicio de Administración. */
+export interface UsuarioPendiente {
+  id: number;
+  nombreCompleto: string;
+  nombreUsuario: string;
+  rol: Rol;
+  ultimoAcceso: string | null;
+  bloqueadoHasta: string | null;
+}
+
+/** Inicio de Administración: resumen, pendientes, actividad y estado del sistema. */
+export interface PanelAdmin {
+  activosPorRol: Partial<Record<Rol, number>>;
+  activos: number;
+  inactivos: number;
+  bloqueados: UsuarioPendiente[];
+  contrasenaTemporal: UsuarioPendiente[];
+  sinEntrar: UsuarioPendiente[];
+  diasSinEntrar: number;
+  actividad: RegistroBitacora[];
+  ultimosAccesos: UsuarioPendiente[];
+  sistema: {
+    version: string | null;
+    migracion: number | null;
+    enMarchaDesde: string;
+    intelisisDisponible: boolean;
+    intelisisMotivo: string | null;
+    intelisisEnCurso: boolean;
+    intelisisEstatus: 'OK' | 'ERROR' | null;
+    intelisisFin: string | null;
+    intelisisDuracionMs: number | null;
+    intelisisError: string | null;
+  };
+}
+
 export interface CambiarContrasenaRequest {
   contrasenaActual: string;
   contrasenaNueva: string;
@@ -109,6 +144,10 @@ export class UsuariosApi {
     if (filtro.desde) params['desde'] = filtro.desde;
     if (filtro.hasta) params['hasta'] = filtro.hasta;
     return this.http.get<RegistroBitacora[]>(`${API_BASE_URL}/usuarios/bitacora`, { ...this.cabeceras(), params });
+  }
+
+  panel(): Observable<PanelAdmin> {
+    return this.http.get<PanelAdmin>(`${API_BASE_URL}/usuarios/panel`, this.cabeceras());
   }
 
   cambiarMiContrasena(request: CambiarContrasenaRequest): Observable<void> {
