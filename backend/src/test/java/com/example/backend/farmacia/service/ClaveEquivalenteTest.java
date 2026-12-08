@@ -53,7 +53,7 @@ class ClaveEquivalenteTest {
         List<Map<String, Object>> conClave = haero.queryForList("""
                 SELECT TOP 2 m.id_ingreso, m.clave, m.medicamento FROM hosp_medicamento m JOIN hosp_estancia e ON e.id_ingreso = m.id_ingreso AND e.activa = 1
                 JOIN medicamento c ON c.clave = m.clave WHERE m.activo = 1 AND m.clave <> '040.000.2106.00'
-                AND EXISTS (SELECT 1 FROM hosp_medicamento o WHERE o.clave = m.clave AND o.activo = 1 AND o.id_ingreso <> m.id_ingreso)""");
+                AND EXISTS (SELECT 1 FROM hosp_medicamento o JOIN hosp_estancia oe ON oe.id_ingreso = o.id_ingreso AND oe.activa = 1 WHERE o.clave = m.clave AND o.activo = 1 AND o.id_ingreso <> m.id_ingreso)""");
         Assumptions.assumeTrue(!conClave.isEmpty(), "La base local no tiene una clave indicada a dos pacientes");
         int ingreso = ((Number) conClave.get(0).get("id_ingreso")).intValue();
         String clave = (String) conClave.get(0).get("clave");

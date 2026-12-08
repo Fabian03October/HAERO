@@ -17,6 +17,7 @@ public class DetalleCama {
     // Quienes estuvieron en la cama en los últimos días y ya salieron del hospital (para ver su historial o surtir lo que consumieron).
     private List<PacienteAnterior> anteriores;
 
-    public record PacienteAnterior(int idIngreso, String paciente, String expediente, LocalDateTime ingreso, LocalDateTime egreso) {
+    public record PacienteAnterior(int idIngreso, String paciente, String expediente, LocalDateTime ingreso, LocalDateTime egreso,
+                                   String ahoraEn) {
     }
 }

@@ -77,7 +77,7 @@ export interface DetalleCama {
   actualizaciones: EventoHospitalizacion[];
   sincronizadoEn: string | null;
   // Ya salieron de esta cama en los últimos 15 días.
-  anteriores: { idIngreso: number; paciente: string | null; expediente: string | null; ingreso: string | null; egreso: string | null }[];
+  anteriores: { idIngreso: number; paciente: string | null; expediente: string | null; ingreso: string | null; egreso: string | null; ahoraEn: string | null }[];
 }
 
 export interface EstadoHospitalizacion {

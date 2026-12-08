@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ROL_ETIQUETA, Session } from '../../auth/session';
@@ -40,7 +40,14 @@ export class HojasBaja {
   readonly cargando = signal(false);
   readonly error = signal('');
   readonly aviso = signal('');
-  readonly pag = new Paginacion(() => this.surtidos());
+  // Filtro por quien surtió: sobre lo ya cargado, con los nombres que vienen en la lista.
+  readonly usuario = signal('');
+  readonly usuarios = computed(() => [...new Set(this.surtidos().map((s) => s.despachador).filter(Boolean))].sort());
+  readonly filtrados = computed(() => {
+    const u = this.usuario();
+    return u ? this.surtidos().filter((s) => s.despachador === u) : this.surtidos();
+  });
+  readonly pag = new Paginacion(() => this.filtrados());
 
   constructor() {
     this.cargar();
