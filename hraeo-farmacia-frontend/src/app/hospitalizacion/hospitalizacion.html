@@ -587,8 +587,10 @@
                   }
                   <div class="modal-pie">
                     <button class="btn secondary" type="button" (click)="modal.set(null)">Listo</button>
-                    <button class="btn" type="button" [disabled]="!seleccionImprimir().get(m.idIngreso)?.size" (click)="imprimirDelPaciente(m.idIngreso)">
-                      🖨 Imprimir ({{ seleccionImprimir().get(m.idIngreso)?.size ?? 0 }})</button>
+                    @if (!(!cm && puedeSurtir && m.tipo === 'HISTORIAL')) {
+                      <button class="btn" type="button" [disabled]="!seleccionImprimir().get(m.idIngreso)?.size" (click)="imprimirDelPaciente(m.idIngreso)">
+                        🖨 Imprimir ({{ seleccionImprimir().get(m.idIngreso)?.size ?? 0 }})</button>
+                    }
                   </div>
                 }
               </div>
@@ -597,7 +599,12 @@
 
           <ng-template #filaIndicacion let-i let-id="id" let-h="h">
             <div class="fila-indicacion" [class.suspendida]="!i.activo">
-              <input type="checkbox" [attr.aria-label]="'Imprimir ' + i.medicamento" [checked]="marcadaParaImprimir(id, i)" (change)="alternarImprimir(id, i)" />
+              <!-- Paciente que ya salió: solo la casilla de "Surtir" (una sola casilla por renglón). -->
+              @if (!(puedeSurtir && !camaDe(id) && modal()?.tipo === 'HISTORIAL')) {
+                <input type="checkbox" [attr.aria-label]="'Imprimir ' + i.medicamento" [checked]="marcadaParaImprimir(id, i)" (change)="alternarImprimir(id, i)" />
+              } @else {
+                <span></span>
+              }
               <span>
                 <b>{{ i.medicamento }}</b>
                 <small class="sub">{{ i.clave ?? 'Sin clave' }}{{ i.posologia ? ' · ' + i.posologia : '' }}{{ i.indicado ? ' · ' + hora(i.indicado) : '' }}{{ i.folio ? ' · folio ' + i.folio : '' }}{{ i.piezasSurtidas ? ' · surtidas: ' + i.piezasSurtidas + ' pzs' : '' }}</small>
