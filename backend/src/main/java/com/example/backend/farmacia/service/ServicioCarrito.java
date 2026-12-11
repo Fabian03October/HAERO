@@ -554,25 +554,9 @@ public class ServicioCarrito {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Elige un día anterior a hoy, desde el 1 de enero");
         }
         Internado internado = internadoOEgresado(idIngreso);
-        // Aditivo (ej. potasio para la Hartmann): basta con que la solución estuviera indicada ese día; se da de baja la clave del aditivo.
+        // Sin revisar si estaba indicado ese día: Farmacia lo eligió del Historial y sabe que se dio. Aditivo: se da de baja su clave.
         String aditivoDe = ServicioInventarioFarmacia.texto(aditivoDeSolucion);
-        String requerida = aditivoDe != null ? aditivoDe : clave;
-        if (!indicadoEseDia(idIngreso, dia, requerida)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El " + dia.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
-                    + " el paciente de la cama " + internado.espacio + " no tenía indicado " + requerida);
-        }
         return registrarEnReceta(internado, dia, clave, piezas, lote, aditivoDe, nombreUsuario);
-    }
-
-    /** Estaba indicado ese día: se indicó antes de que terminara y seguía activo o se canceló ese día o después. */
-    boolean indicadoEseDia(int idIngreso, LocalDate dia, String clave) {
-        Map<String, String> equivalentes = equivalentes(idIngreso);
-        return haero.query("""
-                SELECT clave, medicamento FROM hosp_medicamento
-                WHERE id_ingreso = ? AND indicado_en < ? AND (activo = 1 OR suspendido_en >= ?)
-                """, (rs, n) -> equivalentes.getOrDefault(origenSinClave(rs.getString(1), rs.getString(2)), rs.getString(1)),
-                idIngreso, Timestamp.valueOf(dia.plusDays(1).atStartOfDay()), Timestamp.valueOf(dia.atStartOfDay()))
-                .stream().anyMatch(clave::equals);
     }
 
     private Map<String, String> equivalentes(int idIngreso) {

@@ -19,7 +19,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Paracetamol indicado hace 4 días y cancelado ayer: se puede registrar lo que se dio hace 2 días (con su fecha, sin folio,
- * su hoja y la baja por volumen de ese día), pero no lo de hace 5 días (todavía no estaba indicado). Se deshace al terminar.
+ * su hoja y la baja por volumen de ese día), y también lo de hace 5 días (todavía no estaba indicado: no se bloquea). Se deshace al terminar.
  */
 @SpringBootTest
 @Transactional
@@ -70,8 +70,8 @@ class SurtidoDiaAnteriorTest {
         var otro = hojas.surtirDiaAnterior(ingreso, dia, clave, 1, null, surtido.cierre(), null, usuario);
         assertThat(otro.cierre()).isEqualTo(surtido.cierre());
 
-        assertThatThrownBy(() -> hojas.surtirDiaAnterior(ingreso, hoy.minusDays(5), clave, 1, null, null, null, usuario))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("no tenía indicado");
+        // Aunque ese día todavía no estuviera indicado: Farmacia sabe que se dio, no se bloquea.
+        assertThat(hojas.surtirDiaAnterior(ingreso, hoy.minusDays(5), clave, 1, null, null, null, usuario).dia()).isEqualTo(hoy.minusDays(5));
         assertThatThrownBy(() -> hojas.surtirDiaAnterior(ingreso, hoy, clave, 1, null, null, null, usuario))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("día anterior");
 

@@ -586,7 +586,7 @@
                     </div>
                   }
                   <div class="modal-pie">
-                    <button class="btn secondary" type="button" (click)="modal.set(null)">Listo</button>
+                    <button class="btn secondary" type="button" (click)="modal.set(null)">Cerrar</button>
                     @if (!(!cm && puedeSurtir && m.tipo === 'HISTORIAL')) {
                       <button class="btn" type="button" [disabled]="!seleccionImprimir().get(m.idIngreso)?.size" (click)="imprimirDelPaciente(m.idIngreso)">
                         🖨 Imprimir ({{ seleccionImprimir().get(m.idIngreso)?.size ?? 0 }})</button>

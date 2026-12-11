@@ -715,7 +715,7 @@ export class Hospitalizacion {
     const m = new Map(this.egresadoElegidos());
     if (!m.delete(llave)) m.set(llave, { i, piezas: null });
     this.egresadoElegidos.set(m);
-    if (!this.egresadoDia()) this.egresadoDia.set(this.rangoDiaAnterior(i, true).max);
+    if (!this.egresadoDia()) this.egresadoDia.set(this.rangoDiaAnterior(i, true).propuesto);
   }
 
   piezasEgresado(i: IndicacionEstancia, valor: number | string | null): void {
@@ -733,8 +733,6 @@ export class Hospitalizacion {
     if (!this.egresadoDia()) return 'Elige el día en que los consumió.';
     const sinPiezas = lista.filter((e) => !e.piezas).map((e) => e.i.medicamento);
     if (sinPiezas.length) return `Escribe las piezas de: ${sinPiezas.join(', ')}.`;
-    const fuera = lista.filter((e) => { const r = this.rangoDiaAnterior(e.i, true); return this.egresadoDia() < r.min || this.egresadoDia() > r.max; });
-    if (fuera.length) return `Ese día no estaba indicado: ${fuera.map((e) => e.i.medicamento).join(', ')}.`;
     return '';
   }
 
@@ -805,17 +803,18 @@ export class Hospitalizacion {
     this.extras.update((m) => new Map(m).set(idIngreso, (m.get(idIngreso) ?? []).map((x) => (x.llave === e.llave ? { ...x, fecha: dia } : x))));
   }
 
-  /** Días que se pueden elegir: desde que se indicó (y el 1 de enero) hasta ayer o el día en que se canceló. */
+  /**
+   * Días que se pueden elegir: del 1 de enero a ayer (o hoy si ya salió). No se limita a cuando estuvo indicado:
+   * Farmacia lo eligió del Historial y sabe que se dio. El día que se propone es el de su cancelación, si fue antes.
+   */
   // hastaHoy: paciente que ya salió (no tiene carrito de hoy), así que también se le registra lo de hoy.
-  rangoDiaAnterior(i: IndicacionEstancia, hastaHoy = false): { min: string; max: string } {
+  rangoDiaAnterior(i: IndicacionEstancia, hastaHoy = false): { min: string; max: string; propuesto: string } {
     const hoy = this.hoyIsoLocal();
     const ayer = new Date(`${hoy}T12:00:00`);
     if (!hastaHoy) ayer.setDate(ayer.getDate() - 1);
     const ayerIso = ayer.toLocaleDateString('en-CA');
-    const enero = `${hoy.slice(0, 4)}-01-01`;
-    const desde = i.indicado ? i.indicado.slice(0, 10) : enero;
-    const hasta = i.suspendido && i.suspendido.slice(0, 10) < ayerIso ? i.suspendido.slice(0, 10) : ayerIso;
-    return { min: desde > enero ? desde : enero, max: hasta };
+    const propuesto = i.suspendido && i.suspendido.slice(0, 10) < ayerIso ? i.suspendido.slice(0, 10) : ayerIso;
+    return { min: `${hoy.slice(0, 4)}-01-01`, max: ayerIso, propuesto };
   }
 
   private hoyIsoLocal(): string {
