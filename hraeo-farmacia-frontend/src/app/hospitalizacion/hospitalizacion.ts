@@ -596,6 +596,15 @@ export class Hospitalizacion {
     const a = this.aditivoPara();
     if (!a) return;
     this.aditivoPara.set(null);
+    // Paciente que ya salió: el aditivo entra a la lista y se guarda con "Registrar", junto con la solución (una sola hoja).
+    if (a.fecha && !this.camaDe(a.cama.idIngreso) && a.linea.clave) {
+      const i: IndicacionEstancia = { indicado: null, clave: m.clave, medicamento: `${m.nombreGenerico} (aditivo de ${a.linea.medicamento})`,
+        posologia: null, activo: true, suspendido: null, folio: null, piezasSurtidas: 0, surtidos: [] };
+      this.egresadoElegidos.update((mapa) => new Map(mapa).set(`aditivo|${a.linea.clave}|${m.clave}`, { i, piezas: null, aditivoDe: a.linea.clave! }));
+      this.egresadoDia.set(a.fecha);
+      this.aditivoAbierto = null;
+      return;
+    }
     const candidato: Candidato = { idIngreso: a.cama.idIngreso, espacio: a.cama.espacio, paciente: a.cama.paciente, sugeridas: 0, entregadas: 0,
       aditivoDe: a.linea.clave, aditivoNombre: a.linea.medicamento, fecha: a.fecha };
     this.prepararSurtido({ clave: m.clave, medicamento: m.nombreGenerico, lote: null, candidatos: [candidato] }, candidato);
@@ -698,7 +707,8 @@ export class Hospitalizacion {
   }
 
   // Paciente que ya salió: varios medicamentos a la vez (llave de la indicación → piezas) y el día en que los consumió.
-  readonly egresadoElegidos = signal<Map<string, { i: IndicacionEstancia; piezas: number | null }>>(new Map());
+  // aditivoDe: aditivo de una solución (se registra junto con lo demás, en la misma hoja).
+  readonly egresadoElegidos = signal<Map<string, { i: IndicacionEstancia; piezas: number | null; aditivoDe?: string }>>(new Map());
   readonly egresadoDia = signal('');
   readonly registrandoEgresado = signal(false);
 
@@ -716,6 +726,18 @@ export class Hospitalizacion {
     if (!m.delete(llave)) m.set(llave, { i, piezas: null });
     this.egresadoElegidos.set(m);
     if (!this.egresadoDia()) this.egresadoDia.set(this.rangoDiaAnterior(i, true).propuesto);
+  }
+
+  /** Aditivos ya en la lista (paciente que ya salió): se ven abajo, con sus piezas. */
+  aditivosEgresado(): { llave: string; i: IndicacionEstancia; piezas: number | null }[] {
+    return [...this.egresadoElegidos()].filter(([, v]) => v.aditivoDe).map(([llave, v]) => ({ llave, i: v.i, piezas: v.piezas }));
+  }
+  piezasAditivo(llave: string, valor: number | string | null): void {
+    const n = Number(valor);
+    this.egresadoElegidos.update((m) => { const v = m.get(llave); return v ? new Map(m).set(llave, { ...v, piezas: Number.isFinite(n) && n > 0 ? Math.floor(n) : null }) : m; });
+  }
+  quitarAditivo(llave: string): void {
+    this.egresadoElegidos.update((m) => { const c = new Map(m); c.delete(llave); return c; });
   }
 
   piezasEgresado(i: IndicacionEstancia, valor: number | string | null): void {
@@ -753,7 +775,7 @@ export class Hospitalizacion {
         return;
       }
       const e = lista[n];
-      this.api.surtirDiaAnterior(idIngreso, dia, e.i.clave!, e.piezas!, undefined, cierre).subscribe({
+      this.api.surtirDiaAnterior(idIngreso, dia, e.i.clave!, e.piezas!, undefined, cierre, e.aditivoDe).subscribe({
         next: (r) => {
           hechos.push(`${e.piezas} pzs de ${e.i.medicamento}`);
           siguiente(n + 1, r.cierre, r);
@@ -762,8 +784,8 @@ export class Hospitalizacion {
           this.registrandoEgresado.set(false);
           this.cargarHistorial(idIngreso);
           // Lo ya guardado se queda; se avisa cuál falló para que no se repita lo anterior.
-          const guardados = new Set(lista.slice(0, n).map((x) => llaveIndicacion(x.i.clave, x.i.medicamento, x.i.folio)));
-          this.egresadoElegidos.update((m) => new Map([...m].filter(([k]) => !guardados.has(k))));
+          const guardados = new Set(lista.slice(0, n));
+          this.egresadoElegidos.update((m) => new Map([...m].filter(([, v]) => !guardados.has(v))));
           if (ultimo) this.listoDiaAnterior(ultimo, hechos.join(', '), pestana);
           else pestana?.close();
           this.avisarCarrito(`${hechos.length ? 'Se guardó: ' + hechos.join(', ') + '. ' : ''}No se pudo ${e.i.medicamento}: `

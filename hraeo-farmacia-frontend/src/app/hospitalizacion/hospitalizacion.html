@@ -578,6 +578,13 @@
                     }
                   </div>
                   @if (!cm && puedeSurtir && m.tipo === 'HISTORIAL') {
+                    @for (a of aditivosEgresado(); track a.llave) {
+                      <div class="pie-egresado">
+                        <span><b>{{ a.i.medicamento }}</b></span>
+                        <label class="sub">Piezas <input type="number" min="1" [ngModel]="a.piezas" (ngModelChange)="piezasAditivo(a.llave, $event)" /></label>
+                        <button class="link danger" type="button" (click)="quitarAditivo(a.llave)">Quitar</button>
+                      </div>
+                    }
                     <div class="pie-egresado">
                       <label class="sub">Lo consumió el día <input type="date" [min]="eneroCarrito" [max]="hoyCarrito" [ngModel]="egresadoDia()" (ngModelChange)="egresadoDia.set($event || '')" /></label>
                       <small class="sub">{{ faltaEgresado() || 'Listo: se guardan juntos en la hoja de ese día.' }}</small>
