@@ -35,12 +35,16 @@ function Anotar([string]$texto) {
     Write-Host $linea
 }
 
+# El backend: el java.exe con el jar en su línea de comando y también el que escucha en el puerto (si se levantó
+# desde otra ventana, Windows a veces no deja leer su línea de comando y solo se encontraba por el puerto).
 function ProcesoBackend {
-    Get-CimInstance Win32_Process -Filter "Name='java.exe'" | Where-Object { $_.CommandLine -like "*$NombreJar*" }
+    $ids = @(Get-CimInstance Win32_Process -Filter "Name='java.exe'" | Where-Object { $_.CommandLine -like "*$NombreJar*" } | ForEach-Object { $_.ProcessId })
+    try { $ids += @(Get-NetTCPConnection -LocalPort $Puerto -State Listen -ErrorAction Stop | ForEach-Object { $_.OwningProcess }) } catch {}
+    $ids | Where-Object { $_ } | Select-Object -Unique | ForEach-Object { [pscustomobject]@{ ProcessId = $_ } }
 }
 
 function Detener {
-    ProcesoBackend | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+    ProcesoBackend | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     Start-Sleep -Seconds 5
 }
 
@@ -164,6 +168,11 @@ function Instalar($version) {
 
     Anotar "Instalando ${tag}: se detiene el backend unos minutos."
     Detener
+    # Nunca se cambia el jar con el backend corriendo: Java ya no encuentra sus clases y se traba (error 504).
+    if (PuertoAbierto $Puerto) {
+        Anotar "No se pudo detener el backend (puerto $Puerto ocupado): no se instala $($version.tag_name). Cierra el backend y se reintenta en 5 min."
+        return
+    }
     Copy-Item "$carpeta\$NombreJar" $Jar -Force
     Get-ChildItem $Frontend | Remove-Item -Recurse -Force
     [IO.Compression.ZipFile]::ExtractToDirectory("$carpeta\frontend.zip", $Frontend)
