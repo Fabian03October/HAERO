@@ -85,14 +85,17 @@ public interface EntregaRepository extends JpaRepository<Entrega, Long> {
 
     @Query("""
             SELECT COUNT(e) FROM Entrega e WHERE e.bajaVolumenFolio IS NULL
-              AND EXISTS (SELECT 1 FROM FarmaciaHojaBaja h WHERE h.receta = e.receta AND h.dia = :dia AND h.central = :central)
+              AND (EXISTS (SELECT 1 FROM FarmaciaHojaBaja h WHERE h.receta = e.receta AND h.dia = :dia AND h.central = :central)
+                   OR e.receta.id IN :recetas)
             """)
-    long sinBajaConHojaDelDia(java.time.LocalDate dia, String central);
+    long sinBajaConHojaDelDia(java.time.LocalDate dia, String central, java.util.Collection<Long> recetas);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             UPDATE Entrega e SET e.bajaVolumenFolio = :folio, e.cierreCarrito = :cierre WHERE e.bajaVolumenFolio IS NULL
-              AND EXISTS (SELECT 1 FROM FarmaciaHojaBaja h WHERE h.receta = e.receta AND h.dia = :dia AND h.central = :central)
+              AND (EXISTS (SELECT 1 FROM FarmaciaHojaBaja h WHERE h.receta = e.receta AND h.dia = :dia AND h.central = :central)
+                   OR e.receta.id IN :recetas)
             """)
-    int asignarBajaVolumenDelDia(Integer folio, java.time.LocalDate dia, String central, java.time.LocalDateTime cierre);
+    int asignarBajaVolumenDelDia(Integer folio, java.time.LocalDate dia, String central, java.time.LocalDateTime cierre,
+                                 java.util.Collection<Long> recetas);
 }

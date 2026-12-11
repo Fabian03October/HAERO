@@ -315,11 +315,15 @@ public class ServicioHojasCarrito {
         Usuario usuario = inventario.usuario(nombreUsuario);
         LocalDate hoy = LocalDate.now();
         LocalDateTime ahora = LocalDateTime.now();
+        // Las recetas de hoy de los pacientes de ESTE carrito: lo suyo entra a la baja aunque su hoja del día haya quedado
+        // en otra área (paciente que cambió de cama/área en el día); si no, se quedaba en el carrito sin folio.
+        java.util.Set<Long> recetasDelCarrito = new java.util.HashSet<>(java.util.List.of(-1L));
         for (var cama : actual.getCamas()) {
             boolean conSurtido = cama.getLineas().stream().mapToInt(LineaCarrito::getEntregadas).sum() > 0;
             if (!conSurtido) {
                 continue;
             }
+            recetas.findByFolioIgnoreCase(ServicioCarrito.folio(hoy, cama.getIdIngreso())).ifPresent(r -> recetasDelCarrito.add(r.getId()));
             recetas.findByFolioIgnoreCase(ServicioCarrito.folio(hoy, cama.getIdIngreso()))
                     .filter(receta -> !hojasBaja.existsByRecetaId(receta.getId()))
                     .ifPresent(receta -> {
@@ -341,7 +345,7 @@ public class ServicioHojasCarrito {
         carrito.registrarCierre(central, usuario);
         hojasBaja.flush();
 
-        if (entregas.sinBajaConHojaDelDia(hoy, central) == 0) {
+        if (entregas.sinBajaConHojaDelDia(hoy, central, recetasDelCarrito) == 0) {
             return List.of();
         }
         // Una baja por área y día: lo de urgencia se suma a la del día (mismo folio).
@@ -355,7 +359,7 @@ public class ServicioHojasCarrito {
         baja.setUsuario(usuario);
         bajasVolumen.saveAndFlush(baja);
         int folio = baja.getFolio();
-        entregas.asignarBajaVolumenDelDia(folio, hoy, central, ahora);
+        entregas.asignarBajaVolumenDelDia(folio, hoy, central, ahora, recetasDelCarrito);
         return bajasVolumen(central, hoy, folio);
     }
 
