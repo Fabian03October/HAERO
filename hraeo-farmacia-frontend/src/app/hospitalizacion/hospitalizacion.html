@@ -229,7 +229,7 @@
               <p class="sub paso-uno"><strong>Paso 1:</strong> marca a qué pacientes vas a surtir; solo esos salen en el carrito (sin marcar, salen todos). La misma selección sirve para imprimir.</p>
               @if (mensajeCarrito()) {
                 <div class="banner flotante" [class.error]="tipoMensajeCarrito() === 'error'" [class.warn]="tipoMensajeCarrito() === 'warn'" [class.info]="tipoMensajeCarrito() === 'info'">
-                  {{ mensajeCarrito() }} <button class="link" type="button" aria-label="Cerrar aviso" (click)="mensajeCarrito.set('')">✕</button>
+                  {{ mensajeCarrito() }} @if (ultimaHoja()) { <button class="btn chico-hoja" type="button" (click)="abrirUltimaHoja()">🖨 Abrir hoja de baja</button> } <button class="link" type="button" aria-label="Cerrar aviso" (click)="mensajeCarrito.set('')">✕</button>
                 </div>
               }
               <div class="barra">
@@ -310,7 +310,7 @@
                 }
                 @if (mensajeCarrito()) {
                   <div class="banner flotante" [class.error]="tipoMensajeCarrito() === 'error'" [class.warn]="tipoMensajeCarrito() === 'warn'" [class.info]="tipoMensajeCarrito() === 'info'">
-                    {{ mensajeCarrito() }} <button class="link" type="button" aria-label="Cerrar aviso" (click)="mensajeCarrito.set('')">✕</button>
+                    {{ mensajeCarrito() }} @if (ultimaHoja()) { <button class="btn chico-hoja" type="button" (click)="abrirUltimaHoja()">🖨 Abrir hoja de baja</button> } <button class="link" type="button" aria-label="Cerrar aviso" (click)="mensajeCarrito.set('')">✕</button>
                   </div>
                 }
 
@@ -553,7 +553,7 @@
                 <small class="sub">Cama {{ cm?.espacio ?? h?.espacio }} · Exp. {{ cm?.expediente ?? h?.expediente ?? '—' }}. {{ cm ? 'Marca para imprimir; "Surtir" lo agrega a su tarjeta del carrito (se descuenta al escanear o con S.S.E.).' : 'Ya salió del hospital: "Surtir" registra lo que consumió en un día de su estancia y abre la hoja de ese día.' }}</small>
                 @if (mensajeCarrito() && vista() === 'MAPA') {
                   <div class="banner flota" [class.error]="tipoMensajeCarrito() === 'error'" [class.warn]="tipoMensajeCarrito() === 'warn'" [class.info]="tipoMensajeCarrito() === 'info'">
-                    {{ mensajeCarrito() }} <button class="link" type="button" aria-label="Cerrar aviso" (click)="mensajeCarrito.set('')">✕</button>
+                    {{ mensajeCarrito() }} @if (ultimaHoja()) { <button class="btn chico-hoja" type="button" (click)="abrirUltimaHoja()">🖨 Abrir hoja de baja</button> } <button class="link" type="button" aria-label="Cerrar aviso" (click)="mensajeCarrito.set('')">✕</button>
                   </div>
                 }
                 @if (!h) {

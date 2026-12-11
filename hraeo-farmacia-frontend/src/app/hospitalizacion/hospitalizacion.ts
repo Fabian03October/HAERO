@@ -63,7 +63,7 @@ type Candidato = CandidatoCarrito & { historial?: boolean; fecha?: string; llave
 // detecta en Intelisis (ingresos, egresos, cambios de cama, medicamentos nuevos o suspendidos).
 // La usan Farmacia y Supervisión; son datos clínicos bajo las políticas de uso y privacidad, y
 // abrir el detalle de una cama queda registrado.
-import { abrirEn, abrirHojaBaja, pestanaParaImprimir } from '../farmacia/hojas-baja/abrir-hoja-baja';
+import { abrirEn, abrirHojaBaja, pestanaParaImprimir, ultimaHoja } from '../farmacia/hojas-baja/abrir-hoja-baja';
 import { BuscadorMedicamento } from '../farmacia/buscador-medicamento/buscador-medicamento';
 import { Medicamento } from '../almacen/almacen-api';
 @Component({
@@ -1069,7 +1069,15 @@ export class Hospitalizacion {
     return new Date().toLocaleString('es-MX', { dateStyle: 'long', timeStyle: 'short' });
   }
 
+  // Para el botón "Abrir hoja de baja" del aviso (por si el navegador no abrió la pestaña sola).
+  protected readonly ultimaHoja = ultimaHoja;
+  abrirUltimaHoja(): void {
+    const url = ultimaHoja();
+    if (url) window.open(url, '_blank');
+  }
+
   private avisarCarrito(texto: string, tipo: 'info' | 'error' | 'warn'): void {
+    ultimaHoja.set(null);
     this.mensajeCarrito.set(texto);
     this.tipoMensajeCarrito.set(tipo);
   }
