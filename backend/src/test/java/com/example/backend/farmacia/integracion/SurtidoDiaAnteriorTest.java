@@ -29,6 +29,7 @@ class SurtidoDiaAnteriorTest {
     @Autowired private JdbcTemplate haero;
     @Autowired private com.example.backend.farmacia.service.ServicioCarrito carrito;
     @Autowired private jakarta.persistence.EntityManager em;
+    @Autowired private com.example.backend.farmacia.service.ServicioCambioFecha cambiosFecha;
 
     @Test
     void registraLoIndicadoEseDiaAunqueDespuesSeCancelara() {
@@ -57,6 +58,11 @@ class SurtidoDiaAnteriorTest {
         assertThat(entrega.get("folio_anual")).isNull();
         assertThat(((Number) entrega.get("baja_volumen_folio")).intValue()).isEqualTo(surtido.bajaVolumen());
         assertThat(hojas.hojasBaja(surtido.central(), dia, ingreso, surtido.cierre())).hasSize(1);
+        // Si luego se cambia su fecha, su hoja se sigue abriendo en el día nuevo (la receta conserva el folio de su día original).
+        Long idEntrega = haero.queryForObject("SELECT TOP 1 e.id FROM farmacia_entrega e JOIN farmacia_receta r ON r.id = e.receta_id WHERE r.folio = ? ORDER BY e.id DESC", Long.class, folio);
+        cambiosFecha.cambiar(List.of(idEntrega), dia.minusDays(1), null, usuario);
+        assertThat(hojas.hojasBaja(surtido.central(), dia.minusDays(1), ingreso, null)).hasSize(1);
+        cambiosFecha.cambiar(List.of(idEntrega), dia, null, usuario);
         // La hoja de ese día toma folio de su turno, en el lugar que le toca por su fecha.
         assertThat(haero.queryForObject("SELECT h.folio_anual FROM farmacia_hoja_baja h JOIN farmacia_receta r ON r.id = h.receta_id WHERE r.folio = ?",
                 Integer.class, folio)).isNotNull();

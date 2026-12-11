@@ -518,8 +518,9 @@ public class ServicioHojasCarrito {
         List<Object> parametros = new ArrayList<>(List.of(java.sql.Date.valueOf(dia), central));
         String filtro = "";
         if (idIngreso != null) {
-            filtro = " AND r.folio = ?";
-            parametros.add(ServicioCarrito.folio(dia, idIngreso));
+            // Por ingreso y no por el folio del día: si se cambió la fecha, la receta conserva el folio de su día original.
+            filtro = " AND r.folio LIKE ?";
+            parametros.add(ServicioCarrito.PREFIJO_FOLIO + "________-" + idIngreso);
         }
         List<Map<String, Object>> hojas = haero.queryForList("""
                 SELECT h.folio, h.folio_anual, h.folio_turno, h.dia, h.fecha, h.espacio, h.central, r.id AS receta, r.folio AS receta_folio, r.paciente_nombre,
