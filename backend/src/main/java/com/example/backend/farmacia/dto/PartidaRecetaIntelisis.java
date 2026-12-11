@@ -15,4 +15,7 @@ public class PartidaRecetaIntelisis {
     private boolean enCatalogo;
     // La clave que escribió el médico; si no es igual a "clave", Farmacia la cambió ("Cambiar clave").
     private String claveIndicada;
+    // Indicación del médico ("TOMAR 1 TAB CADA 24 HORAS") y piezas que alcanzan para 2 meses; null si no se entiende.
+    private String indicacion;
+    private Integer piezasDosMeses;
 }

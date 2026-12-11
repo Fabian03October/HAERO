@@ -81,7 +81,13 @@ export function juntarPorReceta(lista: EntregaApi[]): EntregaApi[] {
   imports: [MarcaSeguridad, FormsModule, Topbar, Sidebar],
   templateUrl: './devoluciones.html',
   styleUrls: ['../../panel-farmacia/panel-farmacia.css', '../../farmacia-comun.css'],
-  styles: ['.check { display: flex; align-items: center; gap: 6px; font-size: 12px; }'],
+  styles: [
+    '.check { display: flex; align-items: center; gap: 6px; font-size: 12px; }',
+    '.motivos { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }',
+    '.btn.chico { padding: 6px 12px; font-size: 13px; }',
+    '.motivos .activo { border-color: var(--color-guinda); background: var(--color-guinda-suave); color: var(--color-guinda); }',
+    '.etiqueta-campo { font-weight: 600; font-size: 14px; } .etiqueta-campo small { font-weight: 400; color: #777; }',
+  ],
 })
 export class Devoluciones {
   protected readonly session = inject(Session);
@@ -93,6 +99,16 @@ export class Devoluciones {
   readonly entrega = signal<EntregaEncontrada | null>(null);
   readonly devolucionesHoy = signal<DevolucionRegistrada[]>([]);
   readonly motivo = signal('');
+  // Motivos más comunes; ninguno es obligatorio.
+  readonly motivosRapidos = [
+    'Error al despachar', 'Cambio de tratamiento', 'Alta del paciente', 'Suspensión médica',
+    'Defunción', 'Paciente no lo necesitó', 'Sobró del tratamiento', 'Caja dañada',
+  ];
+  readonly otro = signal(false);
+  elegirOtro(): void {
+    this.otro.set(!this.otro());
+    this.motivo.set('');
+  }
   // Por qué se devuelve: un error al despachar deja lo devuelto pendiente; una receta cancelada la cierra.
   readonly cancelarReceta = signal(false);
   private readonly api = inject(FarmaciaApi);
@@ -136,7 +152,6 @@ export class Devoluciones {
     if (partidas.some((partida) => partida.excede)) faltan.push('corregir las partidas con más piezas de las entregadas');
     const sinComprobar = partidas.filter((p) => p.devolver > 0 && !p.verificacion).map((p) => p.lote);
     if (sinComprobar.length) faltan.push(`escanear la caja o revisar el lote impreso de: ${sinComprobar.join(', ')}`);
-    if (!this.motivo().trim()) faltan.push('el motivo de la devolución');
     return faltan;
   });
 
@@ -218,6 +233,7 @@ export class Devoluciones {
     this.encontradas.set(this.ultimaLista);
     this.aviso.set(this.ultimaLista.length ? `${this.ultimaLista.length} entregas coinciden; elige la que se devuelve.` : '');
     this.motivo.set('');
+    this.otro.set(false);
     this.cancelarReceta.set(false);
     this.codigoCaja.set('');
     this.avisoCaja.set('');
@@ -228,6 +244,7 @@ export class Devoluciones {
     this.encontradas.set([]);
     this.aviso.set('');
     this.motivo.set('');
+    this.otro.set(false);
     this.cancelarReceta.set(false);
     this.entrega.set({
       id: entrega.id,

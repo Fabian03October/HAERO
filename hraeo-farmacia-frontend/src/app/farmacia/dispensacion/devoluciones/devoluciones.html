@@ -31,10 +31,10 @@
               <button class="btn secondary" type="button" [disabled]="buscando()" (click)="buscar()">{{ buscando() ? 'Buscando…' : 'Buscar' }}</button>
             </div>
             @if (error()) {
-              <div class="banner error">{{ error() }}</div>
+              <div class="banner error flota">{{ error() }}</div>
             }
             @if (aviso()) {
-              <p class="hint pendiente">{{ aviso() }}</p>
+              <div class="banner info flota">{{ aviso() }}</div>
             }
             @if (encontradas().length) {
               <ul class="order-list">
@@ -109,17 +109,25 @@
               </table>
             </div>
 
-            <div class="field motivo">
-              <label for="motivo">Motivo de la devolución</label>
-              <input id="motivo" [ngModel]="motivo()" (ngModelChange)="motivo.set($event)" placeholder="Ej. cambio de tratamiento, alta del paciente" />
+            <div class="field">
+              <span class="etiqueta-campo">¿Qué pasa con la receta?</span>
+              <div class="motivos">
+                <button type="button" class="btn secondary chico" [class.activo]="!cancelarReceta()" (click)="cancelarReceta.set(false)">Se puede volver a surtir</button>
+                <button type="button" class="btn secondary chico" [class.activo]="cancelarReceta()" (click)="cancelarReceta.set(true)">Se cierra, ya no se surte</button>
+              </div>
             </div>
-            <fieldset class="field">
-              <legend>¿Por qué se devuelve?</legend>
-              <label class="check"><input type="radio" name="tipoDevolucion" [checked]="!cancelarReceta()" (change)="cancelarReceta.set(false)" />
-                Me equivoqué al despachar: lo devuelto queda pendiente y se puede volver a despachar</label>
-              <label class="check"><input type="radio" name="tipoDevolucion" [checked]="cancelarReceta()" (change)="cancelarReceta.set(true)" />
-                La receta se canceló: queda cerrada y ya no se surte</label>
-            </fieldset>
+            <div class="field">
+              <span class="etiqueta-campo">Motivo <small>(opcional)</small></span>
+              <div class="motivos">
+                @for (mot of motivosRapidos; track mot) {
+                  <button type="button" class="btn secondary chico" [class.activo]="motivo() === mot" (click)="motivo.set(motivo() === mot ? '' : mot)">{{ mot }}</button>
+                }
+                <button type="button" class="btn secondary chico" [class.activo]="otro()" (click)="elegirOtro()">Otro</button>
+              </div>
+              @if (otro()) {
+                <input id="motivo" [ngModel]="motivo()" (ngModelChange)="motivo.set($event)" maxlength="300" placeholder="Escribe el motivo" />
+              }
+            </div>
 
             <div class="card-foot">
               <span>

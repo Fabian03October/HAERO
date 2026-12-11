@@ -372,7 +372,7 @@ public class ServicioTrazabilidad {
     public List<LoteTrazableResponse> buscarLotes(String texto) {
         String q = ServicioInventarioFarmacia.texto(texto);
         if (q == null || q.length() < 3) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Escribe al menos 3 letras del medicamento, la clave o el lote");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Escribe al menos 3 letras del medicamento, la clave, el lote o la orden de suministro");
         }
         // El lote se busca en cualquier parte del número (en Intelisis puede traer un prefijo: "2L23198 CCC").
         String inicio = q + "%";
@@ -425,6 +425,30 @@ public class ServicioTrazabilidad {
                 """, rs -> {
             lote(lotes, claveBase(rs.getString(1)), rs.getString(2), rs.getString(3), fecha(rs.getDate(4))).enIntelisis = true;
         }, contiene, inicio, contiene, contiene);
+
+        // Por orden de suministro (AEO-…): los lotes de SICOMED de esa partida y lo que Intelisis recibió de ese pedido.
+        haero.query("""
+                SELECT m.clave, m.nombre_generico, l.numero_lote, l.caducidad
+                FROM lote l JOIN medicamento m ON m.clave = l.medicamento_clave
+                LEFT JOIN pedido_detalle d ON d.pedido_id = l.pedido_id AND d.medicamento_clave = l.medicamento_clave
+                WHERE l.orden_suministro LIKE ? OR d.orden_suministro LIKE ?
+                """, rs -> {
+            lote(lotes, rs.getString(1), rs.getString(2), rs.getString(3), fecha(rs.getDate(4))).enHaero = true;
+        }, contiene, contiene);
+        haero.query("""
+                SELECT b.clave, COALESCE(im.nombre_generico, m.nombre_generico), rl.serie_lote, MIN(rl.fecha_caducidad)
+                FROM intelisis_recepcion_lote rl
+                JOIN intelisis_recepcion r ON r.compra_id = rl.compra_id AND r.origen LIKE 'Pedido%'
+                JOIN intelisis_pedido ip ON ip.mov_id = r.origen_id
+                CROSS APPLY (SELECT CASE WHEN rl.articulo LIKE '%-1' THEN LEFT(rl.articulo, LEN(rl.articulo) - 2) ELSE rl.articulo END AS clave) b
+                JOIN intelisis_pedido_partida pp ON pp.compra_id = ip.compra_id AND pp.clave = b.clave
+                LEFT JOIN intelisis_medicamento im ON im.clave = b.clave
+                LEFT JOIN medicamento m ON m.clave = b.clave
+                WHERE pp.orden_suministro LIKE ?
+                GROUP BY b.clave, COALESCE(im.nombre_generico, m.nombre_generico), rl.serie_lote
+                """, rs -> {
+            lote(lotes, rs.getString(1), rs.getString(2), rs.getString(3), fecha(rs.getDate(4))).enIntelisis = true;
+        }, contiene);
 
         return lotes.values().stream()
                 .sorted(Comparator.comparing((LoteTrazable l) -> l.clave)

@@ -13,7 +13,9 @@ export const ALMACEN_MENU: ItemMenu[] = [
     // El catálogo de medicamentos se ocultó del menú (la página sigue en /almacen/recepcion/catalogo).
     hijos: [
       { etiqueta: 'Registrar entrada', routerLink: '/almacen/recepcion/entrada' },
+      { etiqueta: 'Entradas registradas', routerLink: '/almacen/recepcion/entradas' },
       { etiqueta: 'Pedidos', routerLink: '/almacen/recepcion/pedidos' },
+      { etiqueta: 'Agenda de proveedores', routerLink: '/almacen/recepcion/agenda' },
       { etiqueta: 'Pedidos cancelados', routerLink: '/almacen/recepcion/cancelar-pedido' },
       { etiqueta: 'Inventario', routerLink: '/almacen/recepcion/inventario' },
       { etiqueta: 'Inventario inicial (conteo)', routerLink: '/almacen/conteo-inicial' },
@@ -40,6 +42,7 @@ export const ALMACEN_MENU: ItemMenu[] = [
       { etiqueta: 'CPM por clave', routerLink: '/almacen/rotacion-alertas/cpm' },
     ],
   },
+  { etiqueta: 'Trazabilidad', routerLink: '/almacen/trazabilidad', icono: 'consultas' },
   {
     etiqueta: 'Movimientos especiales',
     icono: 'movimientos',

@@ -16,7 +16,7 @@
         </header>
 
         @if (mensaje()) {
-          <div class="banner" [class.error]="tipoMensaje() === 'error'" [class.warn]="tipoMensaje() === 'warn'" [class.info]="tipoMensaje() === 'info'">{{ mensaje() }}</div>
+          <div class="banner flota" [class.error]="tipoMensaje() === 'error'" [class.warn]="tipoMensaje() === 'warn'" [class.info]="tipoMensaje() === 'info'">{{ mensaje() }}</div>
         }
 
         <!-- Arriba, en una línea: escanear la caja (lo principal) y la baja del día. -->

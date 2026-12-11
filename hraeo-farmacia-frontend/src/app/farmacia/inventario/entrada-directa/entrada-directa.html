@@ -1,0 +1,150 @@
+<div class="panel">
+  <app-topbar
+    [nombreCompleto]="session.usuarioActual()?.nombreCompleto ?? ''"
+    [rol]="rolEtiqueta[session.usuarioActual()!.rol]"
+  />
+  <div class="shell">
+    <app-sidebar [items]="items" />
+    <main class="main">
+      <div class="page">
+        <header class="hero">
+          <div>
+            <p class="eyebrow">Abasto e inventario</p>
+            <h1>Entrada directa</h1>
+            <p class="hero-text">Mientras Almacén no use SICOMED: escanea lo que llegó a Farmacia, pon lote, caducidad, piezas y estante, y guárdalo. Se suma a Existencias y queda registrado quién, cuándo y por qué.</p>
+          </div>
+        </header>
+
+        @if (error()) {
+          <div class="banner error flota">{{ error() }}</div>
+        }
+
+        <section class="card">
+          <h2>1. Escanea la caja</h2>
+          <div class="en-linea">
+            <label class="field">Código de barras
+              <input #campoCodigo [(ngModel)]="codigoEscaneado" (keyup.enter)="escanear()" placeholder="Escanea y presiona Enter" />
+            </label>
+            <button type="button" class="btn" (click)="escanear()">Buscar</button>
+            <button type="button" class="btn" (click)="camaraAbierta.set(true)" aria-label="Escanear con la cámara">📷</button>
+          </div>
+          @if (camaraAbierta()) {
+            <app-escaner-camara (leido)="codigoDesdeCamara($event)" (cerrar)="camaraAbierta.set(false)" />
+          }
+          @if (codigoNuevo() && !clave()) {
+            <p class="nota">Código nuevo: elige de qué medicamento es. Al guardar se aprende el código.</p>
+            <app-buscador-medicamento [soloDadasDeAlta]="false" placeholder="Busca la clave o el nombre" (elegido)="elegirClave($event)" />
+          }
+          @if (!codigo() && !clave()) {
+            <p class="nota">¿La caja no tiene código? <button type="button" class="link" (click)="codigoNuevo.set(true)">Búscala por clave o nombre</button></p>
+            @if (codigoNuevo()) {
+              <app-buscador-medicamento [soloDadasDeAlta]="false" placeholder="Busca la clave o el nombre" (elegido)="elegirClave($event)" />
+            }
+          }
+
+          @if (clave()) {
+            <h2>2. {{ clave() }} · {{ nombre() }}</h2>
+            <div class="en-linea">
+              <label class="field">Lote <input [(ngModel)]="lote" maxlength="40" /></label>
+              <label class="field">Caducidad <input type="date" [(ngModel)]="caducidad" /></label>
+              <label class="field">Cantidad <app-cantidad-piezas [clave]="clave()" [(piezas)]="piezas" etiqueta="Cantidad" (enter)="agregar()" /></label>
+              <label class="field">Estante <input [(ngModel)]="estante" maxlength="40" placeholder="A1" /></label>
+              <button type="button" class="btn" (click)="agregar()">Agregar a la lista</button>
+            </div>
+          }
+        </section>
+
+        <details class="card">
+          <summary><strong>¿Lo tienes en una hoja? Pegar lista</strong></summary>
+          <p class="nota">Un renglón por lote: <b>clave | lote | caducidad | piezas | estante</b> (separados por tabulador, "|" o ";"). La caducidad puede ser MM/AA. Sin estante queda en <b>PENDIENTE</b>; si el lote ya está en Farmacia se queda en su estante. Pasa a la lista de abajo para revisarla antes de guardar.</p>
+          <textarea [(ngModel)]="textoLista" rows="8" class="pegar" placeholder="010.000.2545.00 | R1135300 | 08/28 | 980"></textarea>
+          <button type="button" class="btn" (click)="pegarLista()">Pasar a la lista</button>
+          @for (e of erroresLista(); track e) {
+            <div class="banner warn">{{ e }}</div>
+          }
+        </details>
+
+        <section class="card">
+          <h2>3. Lo que va a entrar ({{ lista().length }} renglones · {{ totalPiezas() }} piezas)</h2>
+          @if (lista().length) {
+            <table>
+              <thead><tr><th>Clave</th><th>Lote</th><th>Caducidad</th><th class="num">Piezas</th><th>Estante</th><th></th></tr></thead>
+              <tbody>
+                @for (r of lista(); track $index; let i = $index) {
+                  <tr>
+                    <td><strong>{{ r.clave }}</strong><small>{{ r.nombre }}</small></td>
+                    <td>{{ r.lote }}</td>
+                    <td>{{ fecha(r.caducidad) }}</td>
+                    <td class="num">{{ r.piezas }}</td>
+                    <td>{{ r.ubicacion ?? '—' }}</td>
+                    <td><button type="button" class="link" (click)="quitar(i)">Quitar</button></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+            <div class="en-linea">
+              <label class="field motivo">Motivo (opcional)
+                <input [(ngModel)]="motivo" maxlength="300" list="motivos-entrada" placeholder="Por ejemplo, traspaso de Intelisis 1234" />
+                <datalist id="motivos-entrada">@for (m of motivos; track m) { <option [value]="m"></option> }</datalist>
+              </label>
+              <button type="button" class="btn" [disabled]="guardando()" (click)="guardar()">{{ guardando() ? 'Guardando…' : 'Guardar entrada' }}</button>
+            </div>
+          } @else {
+            <p class="nota">Escanea una caja y agrégala; puedes juntar varias antes de guardar.</p>
+          }
+        </section>
+
+        @if (pendientes().length) {
+          <section class="card">
+            <h2>Pendientes de estante y código ({{ pendientes().length }})</h2>
+            <p class="nota">Lotes que entraron sin acomodar. Escanea la caja para guardar su código (si la caja trae el lote, se compara con el de SICOMED) y escribe el estante donde quedó; con Enter se guarda.</p>
+            @if (avisoPendiente()) {
+              <div class="banner info flota">{{ avisoPendiente() }}</div>
+            }
+            <table>
+              <thead><tr><th>Clave</th><th>Lote</th><th class="num">Piezas</th><th>Código de barras</th><th>Estante</th></tr></thead>
+              <tbody>
+                @for (l of pendientes(); track l.id) {
+                  <tr>
+                    <td><strong>{{ l.clave }}</strong><small>{{ l.medicamento }}</small></td>
+                    <td>{{ l.lote }}<small>Cad. {{ fecha(l.caducidad) }}</small></td>
+                    <td class="num">{{ l.piezas }}</td>
+                    <td>
+                      @if (l.codigos.length) { <small>Ya tiene: {{ l.codigos.join(', ') }}</small> }
+                      <input #cod placeholder="Escanea la caja" (keyup.enter)="codigoPendiente(l, cod.value); cod.value = ''" />
+                    </td>
+                    <td><input #est maxlength="40" placeholder="Ej. A3" (keyup.enter)="estantePendiente(l, est.value)" /></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </section>
+        }
+
+        <section class="card">
+          <h2>Entradas directas recientes</h2>
+          @if (recientes().length) {
+            <table>
+              <thead><tr><th>Entrada</th><th>Fecha</th><th>Quién</th><th>Clave</th><th>Lote</th><th class="num">Piezas</th><th>Motivo</th></tr></thead>
+              <tbody>
+                @for (r of recientes(); track $index) {
+                  <tr>
+                    <td>E-{{ r.entrada }}</td>
+                    <td>{{ fecha(r.fecha.slice(0, 10)) }} {{ r.fecha.slice(11, 16) }}</td>
+                    <td>{{ r.usuario }}</td>
+                    <td><strong>{{ r.clave }}</strong><small>{{ r.nombre }}</small></td>
+                    <td>{{ r.lote }}<small>Cad. {{ fecha(r.caducidad) }}</small></td>
+                    <td class="num">{{ r.piezas }}</td>
+                    <td>{{ r.motivo ?? '—' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          } @else {
+            <p class="nota">Todavía no hay entradas directas.</p>
+          }
+        </section>
+      </div>
+    </main>
+  </div>
+</div>

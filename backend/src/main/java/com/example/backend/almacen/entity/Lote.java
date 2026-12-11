@@ -80,6 +80,19 @@ public class Lote {
     @Column(length = 60)
     private String contrato;
 
+    // Lo que Almacén confirmó al recibir (V72): fondo, carta canje, orden de suministro y red fría.
+    @Column(length = 12)
+    private String fondo;
+
+    @Column(name = "carta_canje", length = 3)
+    private String cartaCanje;
+
+    @Column(name = "orden_suministro", length = 50)
+    private String ordenSuministro;
+
+    @Column(name = "red_fria")
+    private Boolean redFria;
+
     @Column(name = "fecha_alta", insertable = false, updatable = false)
     private LocalDateTime fechaAlta;
 }

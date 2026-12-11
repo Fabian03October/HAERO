@@ -16,7 +16,7 @@
         </header>
 
         @if (error() && cambiandoFecha() === null) {
-          <div class="banner error">{{ error() }}</div>
+          <div class="banner error flota">{{ error() }}</div>
         }
         @if (aviso()) {
           <div class="banner info" role="status">{{ aviso() }}</div>
@@ -80,7 +80,7 @@
                           <button class="link" type="button" (click)="cambiandoFecha.set(null)">Cancelar</button>
                           <button class="btn" type="button" [disabled]="!nuevaFecha" (click)="guardarFecha(s)">Guardar fecha</button>
                         </div>
-                        @if (error()) { <div class="banner error" role="alert">{{ error() }}</div> }
+                        @if (error()) { <div class="banner error flota" role="alert">{{ error() }}</div> }
                       </td>
                     </tr>
                   }

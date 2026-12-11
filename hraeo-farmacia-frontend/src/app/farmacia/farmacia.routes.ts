@@ -7,6 +7,7 @@ import { Devoluciones } from './dispensacion/devoluciones/devoluciones';
 import { ExistenciasFarmacia } from './inventario/existencias/existencias-farmacia';
 import { RecepcionFarmacia } from './inventario/recepcion/recepcion-farmacia';
 import { AltaInicialFarmacia } from './inventario/alta-inicial/alta-inicial-farmacia';
+import { EntradaDirecta } from './inventario/entrada-directa/entrada-directa';
 import { BajasFarmacia } from './inventario/bajas/bajas-farmacia';
 import { BajaIntelisis } from './baja-intelisis/baja-intelisis';
 import { HojasBaja } from './hojas-baja/hojas-baja';
@@ -34,6 +35,7 @@ export const FARMACIA_ROUTES: Routes = [
   { path: 'dispensacion/devoluciones', component: Devoluciones, ...SOLO_FARMACIA },
   { path: 'inventario/existencias', component: ExistenciasFarmacia, ...SOLO_FARMACIA },
   { path: 'inventario/recepcion', component: RecepcionFarmacia, ...SOLO_FARMACIA },
+  { path: 'inventario/entrada-directa', component: EntradaDirecta, ...SOLO_FARMACIA },
   // Inventario inicial por estantes: una sola vez; ya guardado, la ruta manda a Existencias.
   {
     path: 'inventario/alta-inicial',

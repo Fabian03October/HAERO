@@ -8,6 +8,8 @@ import { leerGs1 } from '../../shared/gs1';
 import { mensajeDeError } from '../../almacen/almacen-api';
 import { Paginacion, Paginador } from '../../shared/paginador/paginador';
 import { FARMACIA_MENU } from '../farmacia-nav';
+import { ALMACEN_MENU } from '../../almacen/almacen-nav';
+import { ActivatedRoute } from '@angular/router';
 import { cargarLogo } from '../../almacen/despacho/salidas-registradas/comprobante-salidas';
 import { armarReporteTrazabilidad, armarReporteVarios, conDatosHaero } from './reporte-trazabilidad';
 import { FarmaciaApi, LoteTrazable, PasoRecorrido, PeriodoTrazabilidad, Trazabilidad as TrazabilidadApi } from '../farmacia-api';
@@ -85,7 +87,9 @@ export function queBuscar(entrada: string): Busqueda {
 export class Trazabilidad {
   protected readonly session = inject(Session);
   protected readonly rolEtiqueta = ROL_ETIQUETA;
-  readonly items = FARMACIA_MENU;
+  // La misma pantalla en Almacén: por lote, clave u orden de suministro, sin datos de pacientes.
+  readonly enAlmacen = inject(ActivatedRoute).snapshot.data['area'] === 'ALMACEN';
+  readonly items = this.enAlmacen ? ALMACEN_MENU : FARMACIA_MENU;
 
   readonly busqueda = signal('');
   // Periodo opcional de las entregas a pacientes (no aplica a recetas, que ya tienen su ventana).
@@ -132,6 +136,8 @@ export class Trazabilidad {
     } else if (busqueda.tipo === 'LOTE') {
       this.busqueda.set(busqueda.lote);
       this.verLote(busqueda.lote);
+    } else if (busqueda.tipo === 'CURP' && this.enAlmacen) {
+      this.aviso.set('En Almacén se busca por medicamento, clave, lote u orden de suministro.');
     } else if (busqueda.tipo === 'CURP') {
       this.verPaciente(busqueda.valor);
     } else {
@@ -155,6 +161,11 @@ export class Trazabilidad {
         if (mismoLote.length === 1) {
           this.lotes.set(null);
           this.verLote(mismoLote[0].lote, mismoLote[0].clave);
+        } else if (this.enAlmacen) {
+          this.lotes.set(lotes.length ? lotes : null);
+          this.pagLotes.reiniciar();
+          this.limpiarResultado();
+          if (!lotes.length) this.aviso.set('Ningún lote coincide con ese medicamento, clave, lote u orden de suministro.');
         } else if (pareceExpediente) {
           // Un número puede ser expediente o el inicio de un lote: se busca el expediente y los lotes quedan abajo.
           this.lotes.set(lotes.length ? lotes : null);

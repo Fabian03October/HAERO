@@ -79,6 +79,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/hospitalizacion/**").hasRole("FARMACIA")
                         // Solicitudes de Oncología (diagnóstico y nota del médico): solo Farmacia.
                         .requestMatchers("/api/farmacia/quimioterapia/intelisis/**").hasRole("FARMACIA")
+                        // Almacén también consulta la trazabilidad (por lote, clave u orden de suministro).
+                        .requestMatchers(HttpMethod.GET, "/api/farmacia/trazabilidad", "/api/farmacia/trazabilidad/**").hasAnyRole("FARMACIA", "SUPERVISION", "ALMACEN")
                         .requestMatchers(HttpMethod.GET, "/api/farmacia/**").hasAnyRole("FARMACIA", "SUPERVISION")
                         .requestMatchers("/api/farmacia/**").hasRole("FARMACIA")
                         .anyRequest().authenticated()

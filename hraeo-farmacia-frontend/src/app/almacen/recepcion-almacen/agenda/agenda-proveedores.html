@@ -1,0 +1,99 @@
+<header class="screen-heading">
+  <p class="eyebrow">Recepción</p>
+  <h1>Agenda de proveedores</h1>
+  <p>Las citas para entregar pedidos. Se agendan desde <a routerLink="/almacen/recepcion/pedidos">Pedidos</a> con el botón "Agendar cita". Cuando llegue el proveedor, revisa aquí qué orden de suministro debe entregar.</p>
+</header>
+
+<div class="herramientas">
+  <label class="check"><input type="checkbox" [ngModel]="verAtendidas()" (ngModelChange)="verAtendidas.set($event)" /> Ver también las que ya llegaron o se cancelaron</label>
+  <button type="button" class="link-add" (click)="cargar()">Actualizar</button>
+</div>
+
+@if (error()) {
+  <div class="message error">{{ error() }}</div>
+}
+
+<section class="card">
+  <div class="card-heading">
+    <div><p class="eyebrow">Hoy</p><h2>Citas de hoy</h2></div>
+    <div class="counters"><span>{{ deHoy().length }}</span></div>
+  </div>
+  @for (c of deHoy(); track c.id) {
+    <ng-container *ngTemplateOutlet="cita; context: { $implicit: c }" />
+  } @empty {
+    <p class="card-help">{{ cargando() ? 'Cargando…' : 'No hay citas para hoy.' }}</p>
+  }
+</section>
+
+<section class="card">
+  <div class="card-heading">
+    <div><p class="eyebrow">Próximas</p><h2>Siguientes 60 días</h2></div>
+    <div class="counters"><span>{{ proximas().length }}</span></div>
+  </div>
+  @for (c of proximas(); track c.id) {
+    <ng-container *ngTemplateOutlet="cita; context: { $implicit: c }" />
+  } @empty {
+    <p class="card-help">{{ cargando() ? 'Cargando…' : 'No hay citas próximas.' }}</p>
+  }
+</section>
+
+<ng-template #cita let-c>
+  <article class="cita" [class.atendida]="c.estado !== 'PENDIENTE'">
+    <div class="cita-cabeza">
+      <div class="cuando"><strong>{{ hora(c) }}</strong><small>{{ diaTexto(c) }}</small></div>
+      <div class="quien">
+        <strong>{{ c.proveedor }}</strong>
+        <small>Pedido {{ c.numero_pedido }}@if (c.contrato) { · contrato {{ c.contrato }} }@if (c.fecha_entrega) { · entrega comprometida {{ fecha(c.fecha_entrega) }} }</small>
+        @if (c.notas) { <small>📝 {{ c.notas }}</small> }
+        <small>Agendó {{ c.usuario }}</small>
+      </div>
+      <div class="estado">
+        @if (c.estado === 'LLEGO') { <span class="status recibido">Llegó</span> }
+        @else if (c.estado === 'CANCELADA') { <span class="status cancelado">Cancelada</span> }
+        @else { <span class="status pendiente">Pendiente</span> }
+      </div>
+    </div>
+
+    @if (pedidoCancelado(c)) {
+      <p class="message error">⛔ El pedido {{ c.numero_pedido }} está CANCELADO en Intelisis: no recibir.</p>
+    } @else if (canceladas(c).length) {
+      <p class="message error">⚠ Partidas canceladas en Intelisis: {{ canceladas(c).map(p => p.clave).join(', ') }}. No recibir esas claves.</p>
+    }
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Clave</th><th>Orden de suministro que debe entregar</th><th class="number">Esperadas</th><th class="number">Faltan</th><th></th></tr>
+        </thead>
+        <tbody>
+          @for (p of c.partidas; track p.clave) {
+            <tr [class.cancelada]="partidaCancelada(p)">
+              <td><strong>{{ p.clave }}</strong><small>{{ p.nombre_generico }}</small></td>
+              <td>{{ p.orden_suministro ?? '—' }}</td>
+              <td class="number">{{ p.cantidad_esperada }}</td>
+              <td class="number">{{ faltan(p) }}</td>
+              <td>@if (partidaCancelada(p)) { <span class="status cancelado">Cancelada {{ p.cancelada_intelisis || '' }}</span> }</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <div class="cita-acciones">
+      @if (reagendando() === c.id) {
+        <input type="datetime-local" [(ngModel)]="nuevaFecha" />
+        <button type="button" class="link-add" (click)="guardarFecha(c)">Guardar</button>
+        <button type="button" class="link-remove" (click)="reagendando.set(null)">Cancelar</button>
+      } @else {
+        @if (c.estado === 'PENDIENTE') {
+          <button type="button" class="link-add" (click)="marcar(c, 'LLEGO')">✓ Llegó</button>
+          <a class="link-add" routerLink="/almacen/recepcion/entrada">Registrar entrada</a>
+          <button type="button" class="link-add" (click)="reagendar(c)">Cambiar día u hora</button>
+          <button type="button" class="link-remove" (click)="marcar(c, 'CANCELADA')">Cancelar cita</button>
+        } @else {
+          <button type="button" class="link-add" (click)="marcar(c, 'PENDIENTE')">Volver a pendiente</button>
+        }
+      }
+    </div>
+  </article>
+</ng-template>

@@ -3,6 +3,8 @@ import { PanelAlmacen } from './panel-almacen/panel-almacen';
 import { RecepcionAlmacen } from './recepcion-almacen/recepcion-almacen';
 import { RegistrarEntrada } from './recepcion-almacen/registrar-entrada/registrar-entrada';
 import { PedidosRecepcion } from './recepcion-almacen/pedidos/pedidos-recepcion';
+import { EntradasRegistradas } from './recepcion-almacen/entradas/entradas-registradas';
+import { AgendaProveedores } from './recepcion-almacen/agenda/agenda-proveedores';
 import { CancelarPedido } from './recepcion-almacen/cancelar-pedido/cancelar-pedido';
 import { InventarioInicial } from './recepcion-almacen/inventario-inicial';
 import { AltaInicialFarmacia } from '../farmacia/inventario/alta-inicial/alta-inicial-farmacia';
@@ -21,10 +23,12 @@ import { CanjeLote } from './movimientos-especiales/canje/canje-lote';
 import { Caducados } from './movimientos-especiales/caducados/caducados';
 import { MovimientosExternos } from './movimientos-especiales/externos/movimientos-externos';
 import { roleGuard } from '../auth/role-guard';
+import { Trazabilidad } from '../farmacia/trazabilidad/trazabilidad';
 
 export const ALMACEN_ROUTES: Routes = [
   { path: '', component: PanelAlmacen, canActivate: [roleGuard], data: { roles: ['ALMACEN'] } },
   // Inventario inicial por conteo: la misma pantalla que Farmacia (pantalla completa, guardado por partes), en cajas.
+  { path: 'trazabilidad', component: Trazabilidad, canActivate: [roleGuard], data: { roles: ['ALMACEN'], area: 'ALMACEN' } },
   { path: 'conteo-inicial', component: AltaInicialFarmacia, canActivate: [roleGuard], data: { roles: ['ALMACEN'], area: 'ALMACEN' } },
   // Recepción: cada historia de usuario es una página propia dentro del submenú.
   {
@@ -36,6 +40,8 @@ export const ALMACEN_ROUTES: Routes = [
       { path: '', pathMatch: 'full', redirectTo: 'inventario' },
       { path: 'entrada', component: RegistrarEntrada },
       { path: 'pedidos', component: PedidosRecepcion },
+      { path: 'entradas', component: EntradasRegistradas },
+      { path: 'agenda', component: AgendaProveedores },
       { path: 'cancelar-pedido', component: CancelarPedido },
       { path: 'inventario', component: InventarioInicial },
       { path: 'conteo-inicial', redirectTo: '/almacen/conteo-inicial' },

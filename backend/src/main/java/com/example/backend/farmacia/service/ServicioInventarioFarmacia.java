@@ -255,7 +255,11 @@ public class ServicioInventarioFarmacia {
         if (request.getPartidas() == null || request.getPartidas().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Agrega al menos un lote a la lista");
         }
-        Usuario usuario = usuario(nombreUsuario);
+        return entrar(request, MovimientoFarmacia.ALTA_INICIAL, null, CAMBIO_ALTA_INICIAL, usuario(nombreUsuario));
+    }
+
+    /** Suma a Farmacia los lotes contados (alta inicial) o recibidos sin pasar por Almacén (entrada directa). */
+    AltaInicialResponse entrar(AltaInicialRequest request, String tipoMovimiento, Long referenciaId, String cambioUbicacion, Usuario usuario) {
         int piezas = 0;
         Set<Long> lotes = new java.util.HashSet<>();
         for (PartidaAltaInicial partida : request.getPartidas()) {
@@ -271,9 +275,9 @@ public class ServicioInventarioFarmacia {
             // CA3: un lote vencido sí se da de alta (queda registrado), pero no estará disponible.
             LoteFarmacia lote = loteParaEntrada(medicamento, numeroLote, partida.getCaducidad(), null);
             if (texto(partida.getUbicacion()) != null) {
-                ubicar(lote, partida.getUbicacion(), CAMBIO_ALTA_INICIAL, usuario);
+                ubicar(lote, partida.getUbicacion(), cambioUbicacion, usuario);
             }
-            mover(lote, MovimientoFarmacia.ALTA_INICIAL, partida.getPiezas(), null, usuario);
+            mover(lote, tipoMovimiento, partida.getPiezas(), referenciaId, usuario);
             piezas += partida.getPiezas();
             lotes.add(lote.getId());
         }

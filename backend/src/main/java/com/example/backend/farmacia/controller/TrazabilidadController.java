@@ -31,6 +31,17 @@ public class TrazabilidadController {
                                                           @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
                                                           @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
                                                           Authentication authentication) {
+        // Almacén ve el recorrido del medicamento, no a los pacientes (solo Farmacia y Supervisión).
+        boolean soloAlmacen = authentication.getAuthorities().stream().anyMatch(a -> "ROLE_ALMACEN".equals(a.getAuthority()));
+        if (soloAlmacen) {
+            boolean porPaciente = (receta != null && !receta.isBlank()) || (paciente != null && !paciente.isBlank())
+                    || (expediente != null && !expediente.isBlank());
+            if (porPaciente) {
+                throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN,
+                        "Almacén consulta por lote, clave u orden de suministro; los pacientes solo los ven Farmacia y Supervisión");
+            }
+            return ResponseEntity.ok(sinPacientes(servicio.porLote(lote, clave, desde, hasta, authentication.getName())));
+        }
         if (receta != null && !receta.isBlank()) {
             return ResponseEntity.ok(servicio.porReceta(receta, authentication.getName()));
         }
@@ -47,5 +58,17 @@ public class TrazabilidadController {
     @GetMapping("/lotes")
     public ResponseEntity<List<LoteTrazableResponse>> lotes(@RequestParam String q) {
         return ResponseEntity.ok(servicio.buscarLotes(q));
+    }
+
+    /** Las entregas sin nombre ni expediente del paciente; lo demás (fecha, área, piezas, folio) se queda. */
+    static TrazabilidadResponse sinPacientes(TrazabilidadResponse r) {
+        List<com.example.backend.farmacia.dto.EntregaPacienteResponse> entregas = r.getEntregas() == null ? List.of()
+                : r.getEntregas().stream().map(e -> new com.example.backend.farmacia.dto.EntregaPacienteResponse(e.getFecha(), e.getFolio(),
+                        "Paciente (solo Farmacia)", null, e.getClave(), e.getLote(), e.getPiezas(), e.getDespachador(), e.getFuente(),
+                        null, e.getFinanciamiento(), e.getArea())).toList();
+        TrazabilidadResponse copia = new TrazabilidadResponse(r.getModo(), r.getValor(), r.getRecorrido(), entregas, r.getAviso(),
+                r.getCompras(), r.getExistencias());
+        copia.setFinanciamiento(r.getFinanciamiento());
+        return copia;
     }
 }

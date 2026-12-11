@@ -48,6 +48,19 @@ function Iniciar {
     Start-Process -FilePath "$Backend\iniciar.bat" -WorkingDirectory $Backend -WindowStyle Minimized
 }
 
+# nginx sirve las pantallas en 8090; si el servidor se reinició no arranca solo.
+$Nginx = "$Raiz\nginx"
+function PuertoAbierto([int]$puerto) {
+    try {
+        $cliente = New-Object Net.Sockets.TcpClient
+        $cliente.Connect('127.0.0.1', $puerto)
+        $cliente.Close()
+        return $true
+    } catch {
+        return $false
+    }
+}
+
 # El puerto se abre cuando Spring ya terminó de arrancar (después de las migraciones).
 function Arriba([int]$segundos) {
     $fin = (Get-Date).AddSeconds($segundos)
@@ -172,7 +185,12 @@ function Instalar($version) {
 Anotar "Actualización automática encendida (revisa cada $Minutos min)."
 while ($true) {
     try {
-        if (-not (ProcesoBackend)) {
+        if (-not (PuertoAbierto 8090)) {
+            Anotar 'nginx no estaba corriendo (pantallas en 8090): se levanta.'
+            Start-Process -FilePath "$Nginx\nginx.exe" -WorkingDirectory $Nginx -WindowStyle Hidden
+        }
+        # Si el puerto ya contesta, el backend está arriba aunque no se vea su proceso (lo arrancó otro usuario).
+        if (-not (PuertoAbierto $Puerto) -and -not (ProcesoBackend)) {
             Anotar 'El backend no estaba corriendo: se levanta.'
             Iniciar
             if (-not (Arriba 300)) { Anotar 'No arrancó en 5 minutos: revisa E:\SICOMED\backend\backend.log.' }

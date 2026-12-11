@@ -21,4 +21,7 @@ public class ExistenciaResponse {
     // De qué registro de Intelisis salió el lote y cuándo entró a SICOMED.
     private String movimientoIntelisis;
     private LocalDate fechaIngreso;
+    // CCC/SCC: lo confirmado al recibir o, si no, lo que dice el lote (null si no se sabe).
+    private String cartaCanje;
+    private String fondo;
 }

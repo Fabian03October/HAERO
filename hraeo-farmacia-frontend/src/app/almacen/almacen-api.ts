@@ -56,6 +56,9 @@ export interface Existencia {
   // Registro de Intelisis del que salió el lote y día en que entró a SICOMED.
   movimientoIntelisis: string | null;
   fechaIngreso: string | null;
+  // CCC/SCC confirmado al recibir o leído del número de lote; null si no se sabe.
+  cartaCanje: 'CCC' | 'SCC' | null;
+  fondo: string | null;
 }
 
 export interface FiltroExistencias {
@@ -140,6 +143,74 @@ export interface RegistrarEntradaRequest {
   lote: string;
   ubicaciones: UbicacionCantidad[];
   observaciones?: string;
+  // Lo que Almacén confirmó sobre la sugerencia (en la entrada; no en el alta inicial).
+  fondo?: string | null;
+  cartaCanje?: string | null;
+  ordenSuministro?: string | null;
+  redFria?: boolean | null;
+}
+
+export const FONDOS = ['SAEPGC', 'SAEAC', 'SADMI', 'SFAS', 'SIN FUENTE'] as const;
+
+// Lo que se le propone a Almacén al elegir el registro de Intelisis.
+export interface SugerenciaEntrada {
+  redFria: boolean;
+  motivoRedFria: string | null;
+  ordenSuministro: string | null;
+  fondo: string;
+  cartaCanje: 'CCC' | 'SCC' | null;
+}
+
+// Una entrada registrada (lote que llegó de compra o donación), para el comprobante y el reporte.
+export interface EntradaRegistrada {
+  id: number;
+  fecha_alta: string;
+  medicamento_clave: string;
+  nombre_generico: string;
+  presentacion: string;
+  numero_lote: string;
+  caducidad: string | null;
+  cajas_confirmadas: number | null;
+  cajas_intelisis: number | null;
+  proveedor: string | null;
+  numero_pedido: string | null;
+  contrato: string | null;
+  orden_suministro: string | null;
+  fondo: string | null;
+  carta_canje: string | null;
+  red_fria: boolean | null;
+  movimiento_intelisis: string | null;
+  observaciones: string | null;
+  usuario: string | null;
+  ubicaciones: string | null;
+}
+
+export type EstadoCita = 'PENDIENTE' | 'LLEGO' | 'CANCELADA';
+
+export interface PartidaCita {
+  clave: string;
+  nombre_generico: string;
+  cantidad_esperada: number;
+  cantidad_recibida: number;
+  recibida_intelisis: number | null;
+  cancelada_intelisis: number | null;
+  orden_suministro: string | null;
+}
+
+export interface CitaProveedor {
+  id: number;
+  pedido_id: number;
+  fecha_hora: string;
+  notas: string | null;
+  estado: EstadoCita;
+  usuario: string;
+  numero_pedido: string;
+  proveedor: string;
+  contrato: string | null;
+  estatus: string;
+  origen: string;
+  fecha_entrega: string | null;
+  partidas: PartidaCita[];
 }
 
 export interface RegistrarEntradaResponse {
@@ -631,6 +702,38 @@ export class AlmacenApi {
 
   registrarEntrada(request: RegistrarEntradaRequest): Observable<RegistrarEntradaResponse> {
     return this.http.post<RegistrarEntradaResponse>(`${API_BASE_URL}/almacen/entradas`, request, this.cabeceras());
+  }
+
+  sugerenciaEntrada(registro: RegistroIntelisis): Observable<SugerenciaEntrada> {
+    const params: Record<string, string> = { clave: registro.clave, lote: registro.lote };
+    if (registro.pedidoId) params['pedidoId'] = String(registro.pedidoId);
+    if (registro.caducidad) params['caducidad'] = registro.caducidad;
+    if (registro.fecha) params['llegada'] = registro.fecha;
+    if (registro.referencia) params['referencia'] = registro.referencia;
+    return this.http.get<SugerenciaEntrada>(`${API_BASE_URL}/almacen/entradas/sugerencia`, { ...this.cabeceras(), params });
+  }
+
+  entradasRegistradas(desde: string, hasta: string): Observable<EntradaRegistrada[]> {
+    return this.http.get<EntradaRegistrada[]>(`${API_BASE_URL}/almacen/entradas`, { ...this.cabeceras(), params: { desde, hasta } });
+  }
+
+  corregirEntrada(loteId: number, cambio: { clave: string; fondo: string | null; cartaCanje: string | null; redFria: boolean | null }): Observable<void> {
+    return this.http.put<void>(`${API_BASE_URL}/almacen/entradas/${loteId}`, cambio, this.cabeceras());
+  }
+
+  citas(desde?: string, hasta?: string): Observable<CitaProveedor[]> {
+    const params: Record<string, string> = {};
+    if (desde) params['desde'] = desde;
+    if (hasta) params['hasta'] = hasta;
+    return this.http.get<CitaProveedor[]>(`${API_BASE_URL}/almacen/citas`, { ...this.cabeceras(), params });
+  }
+
+  agendarCita(pedidoId: number, fechaHora: string, notas: string): Observable<{ id: number }> {
+    return this.http.post<{ id: number }>(`${API_BASE_URL}/almacen/citas`, { pedidoId, fechaHora, notas }, this.cabeceras());
+  }
+
+  actualizarCita(id: number, cambio: { fechaHora?: string; notas?: string; estado?: EstadoCita }): Observable<void> {
+    return this.http.put<void>(`${API_BASE_URL}/almacen/citas/${id}`, cambio, this.cabeceras());
   }
 
   registrosIntelisis(clave: string, tipo: TipoCapturaIntelisis): Observable<RegistroIntelisis[]> {

@@ -175,6 +175,10 @@ public class ServicioRecepcion {
         lote.setCajasConfirmadas(totalCajas);
         lote.setObservaciones(recortar(request.getObservaciones(), 300));
         lote.setContrato(recortar(registro.contrato(), 60));
+        lote.setFondo(recortar(request.getFondo(), 12));
+        lote.setCartaCanje(recortar(request.getCartaCanje(), 3));
+        lote.setOrdenSuministro(recortar(request.getOrdenSuministro(), 50));
+        lote.setRedFria(request.getRedFria());
         lote = loteRepository.save(lote);
 
         // El alta inicial no es una entrada nueva: es lo que ya estaba en los anaqueles.

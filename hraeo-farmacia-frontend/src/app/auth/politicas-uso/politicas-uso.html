@@ -61,7 +61,7 @@
             {{ hoy | date: 'dd/MM/yyyy HH:mm' }}.
           </p>
           @if (error()) {
-            <div class="banner error" role="alert">{{ error() }}</div>
+            <div class="banner error flota" role="alert">{{ error() }}</div>
           }
           <div class="acciones">
             <button class="btn secondary" type="button" (click)="rechazar()">No acepto (cerrar sesión)</button>

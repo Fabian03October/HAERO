@@ -288,3 +288,13 @@ h1 {
 .motivos-rapidos { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
 .motivos-rapidos .chip { padding: 5px 10px; border: 1px solid var(--color-border); border-radius: 999px; background: var(--color-card); color: var(--color-text-secundario); font: inherit; font-size: 12px; cursor: pointer; }
 .motivos-rapidos .chip.activo { border-color: var(--color-guinda-medio); background: var(--color-guinda-medio); color: #fff; }
+
+/* Avisos de resultado o error: se quedan pegados arriba al bajar en la pantalla, para que siempre se vean. */
+.banner.flota {
+  position: sticky;
+  top: 8px;
+  z-index: 30;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+  font-size: 14px;
+  font-weight: 600;
+}

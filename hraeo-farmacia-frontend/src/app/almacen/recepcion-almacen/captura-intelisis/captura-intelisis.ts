@@ -2,7 +2,7 @@ import { Component, ElementRef, computed, inject, input, signal, viewChild } fro
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
-import { AlmacenApi, RegistroIntelisis, TipoCapturaIntelisis, UbicacionCantidad, mensajeDeError } from '../../almacen-api';
+import { AlmacenApi, FONDOS, RegistroIntelisis, SugerenciaEntrada, TipoCapturaIntelisis, UbicacionCantidad, mensajeDeError } from '../../almacen-api';
 import { InventarioAlmacen } from '../../inventario-almacen';
 import { PedidosAlmacen } from '../../pedidos-almacen';
 import { RotacionAlmacen } from '../../rotacion-almacen';
@@ -120,6 +120,13 @@ export class CapturaIntelisis {
 
   ubicaciones: UbicacionCantidad[] = [{ ubicacion: '', cajas: 0 }];
   observaciones = '';
+
+  // Solo en la entrada: SICOMED sugiere red fría, fondo y carta canje; Almacén confirma o cambia.
+  protected readonly fondos = FONDOS;
+  readonly sugerencia = signal<SugerenciaEntrada | null>(null);
+  redFria = false;
+  fondo = '';
+  cartaCanje = '';
 
   // Ubicación de trabajo: la de la caja anterior, para no escribirla en cada caja del mismo anaquel.
   readonly mantenerUbicacion = signal(leerGuardado(CLAVE_MANTENER_UBICACION) !== '0');
@@ -257,6 +264,26 @@ export class CapturaIntelisis {
     this.ubicaciones = [{ ubicacion: this.mantenerUbicacion() ? this.ultimaUbicacion() : '', cajas }];
     this.observaciones = '';
     this.mensaje.set('');
+    this.sugerir(registro);
+  }
+
+  private sugerir(registro: RegistroIntelisis): void {
+    this.sugerencia.set(null);
+    this.redFria = false;
+    this.fondo = '';
+    this.cartaCanje = '';
+    if (this.esAlta()) return;
+    this.api.sugerenciaEntrada(registro).subscribe({
+      next: (s) => {
+        if (!this.esSeleccionado(registro)) return;
+        this.sugerencia.set(s);
+        this.redFria = s.redFria;
+        this.fondo = s.fondo;
+        this.cartaCanje = s.cartaCanje ?? '';
+      },
+      // Sin sugerencia igual se puede recibir: Almacén elige a mano.
+      error: () => this.sugerencia.set({ redFria: false, motivoRedFria: null, ordenSuministro: null, fondo: 'SIN FUENTE', cartaCanje: null }),
+    });
   }
 
   /** Para resaltar la caducidad: ya vencido o a menos de 9 meses (mismo umbral que las alertas). */
@@ -272,6 +299,7 @@ export class CapturaIntelisis {
   /** Vuelve a la lista para elegir otro registro. */
   cambiarRegistro(): void {
     this.seleccionado.set(null);
+    this.sugerencia.set(null);
   }
 
   esSeleccionado(registro: RegistroIntelisis): boolean {
@@ -321,6 +349,12 @@ export class CapturaIntelisis {
         lote: registro.lote,
         ubicaciones,
         observaciones: this.observaciones.trim() || undefined,
+        ...(this.esAlta() ? {} : {
+          redFria: this.redFria,
+          fondo: this.fondo || null,
+          cartaCanje: this.cartaCanje || null,
+          ordenSuministro: this.sugerencia()?.ordenSuministro ?? null,
+        }),
       })
       .subscribe({
         next: () => {
@@ -405,6 +439,7 @@ export class CapturaIntelisis {
     this.clave.set('');
     this.registros.set([]);
     this.seleccionado.set(null);
+    this.sugerencia.set(null);
     this.buscarRegistro.set('');
     this.ubicaciones = [{ ubicacion: '', cajas: 0 }];
     this.observaciones = '';

@@ -16,7 +16,7 @@
         </header>
 
         @if (mensaje(); as m) {
-          <div class="banner" [class.error]="m.tipo === 'error'" [class.info]="m.tipo === 'ok'">{{ m.texto }}</div>
+          <div class="banner flota" [class.error]="m.tipo === 'error'" [class.info]="m.tipo === 'ok'">{{ m.texto }}</div>
         }
 
         <!-- 1) Con paciente: lo surtido -->

@@ -235,11 +235,43 @@
             Intelisis tiene {{ registro.piezas | number: '1.0-0' }} piezas y no se sabe cuántas trae la caja.
           }
         </p>
+        @if (!esAlta()) {
+          <div class="confirmar-datos">
+            <p class="titulo-paso">Confirma lo que llegó</p>
+            @if (sugerencia(); as s) {
+              <label class="mantener">
+                <input type="checkbox" [(ngModel)]="redFria" />
+                Llegó en red fría
+                <small>({{ s.motivoRedFria ? 'sugerido: ' + s.motivoRedFria : 'sugerido: no' }})</small>
+              </label>
+              <div class="form-row">
+                <label>Fondo
+                  <select [(ngModel)]="fondo">
+                    @for (f of fondos; track f) { <option [value]="f">{{ f }}</option> }
+                  </select>
+                </label>
+                <label>Carta canje
+                  <select [(ngModel)]="cartaCanje">
+                    <option value="">Sin dato</option>
+                    <option value="CCC">CCC · con carta canje</option>
+                    <option value="SCC">SCC · sin carta canje</option>
+                  </select>
+                </label>
+              </div>
+              <p class="card-help">
+                Orden de suministro: <strong>{{ s.ordenSuministro || 'sin orden en Intelisis' }}</strong>.
+                Sugerido por el lote y la orden: fondo {{ s.fondo }}, carta canje {{ s.cartaCanje || 'sin dato' }}. Cámbialo si la caja dice otra cosa.
+              </p>
+            } @else {
+              <p class="card-help">Calculando red fría, fondo y carta canje…</p>
+            }
+          </div>
+        }
         <label>Observaciones (opcional)
           <input [(ngModel)]="observaciones" maxlength="300" placeholder="Por ejemplo, por qué no coinciden las cajas" />
         </label>
 
-        <button class="primary-button" type="button" [disabled]="guardando()" (click)="confirmar()">
+        <button class="primary-button" type="button" [disabled]="guardando() || (!esAlta() && !sugerencia())" (click)="confirmar()">
           {{ guardando() ? 'Guardando…' : (esAlta() ? 'Confirmar alta' : 'Confirmar entrada') }}
         </button>
       </div>

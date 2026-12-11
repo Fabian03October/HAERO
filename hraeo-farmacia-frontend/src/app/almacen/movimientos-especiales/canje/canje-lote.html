@@ -13,6 +13,28 @@
   </div>
 }
 
+@if (movimientos.conCartaCanje().length) {
+  <section class="card aviso-canje">
+    <div class="card-heading">
+      <div>
+        <p class="eyebrow">Aviso automático</p>
+        <h2>Lotes con carta canje (CCC) por caducar</h2>
+      </div>
+      <div class="counters"><span>{{ movimientos.conCartaCanje().length }}</span></div>
+    </div>
+    <p class="card-help">Tienen menos de {{ mesesParaCanje }} meses de vida y llegaron con carta canje: pide al proveedor el lote nuevo. Toca "Canjear" para registrarlo cuando llegue.</p>
+    <ul class="lista-canje">
+      @for (lote of movimientos.conCartaCanje(); track lote.loteId) {
+        <li>
+          <span><strong>{{ lote.clave }}</strong> · {{ medicamento(lote.clave) }}</span>
+          <span>Lote {{ lote.lote }} · caduca {{ formatoCaducidad(lote.caducidad) }} ({{ lote.mesesDeVida }} {{ lote.mesesDeVida === 1 ? 'mes' : 'meses' }}) · {{ lote.cajas }} cajas · {{ lote.proveedor }}</span>
+          <button type="button" class="link-add" (click)="elegirOrigen(String(lote.loteId))">Canjear</button>
+        </li>
+      }
+    </ul>
+  </section>
+}
+
 <div class="two-columns">
   <section class="card">
     <div class="card-heading">
@@ -30,7 +52,7 @@
         <select [ngModel]="origenSeleccionado()" (ngModelChange)="elegirOrigen($event)">
           <option value="">Selecciona el lote próximo a caducar</option>
           @for (lote of movimientos.lotesParaCanje(); track lote.loteId) {
-            <option [value]="lote.loteId">{{ lote.clave }} · {{ lote.lote }} · caduca {{ formatoCaducidad(lote.caducidad) }}</option>
+            <option [value]="lote.loteId">{{ lote.clave }} · {{ lote.lote }} · caduca {{ formatoCaducidad(lote.caducidad) }}{{ lote.cartaCanje ? ' · ' + lote.cartaCanje : '' }}</option>
           }
         </select>
       </label>
@@ -45,6 +67,9 @@
             }
             · le quedan {{ lote.mesesDeVida }} {{ lote.mesesDeVida === 1 ? 'mes' : 'meses' }}
           </span>
+          @if (lote.cartaCanje === 'SCC') {
+            <small class="sin-carta">⚠ Este lote llegó SIN carta canje (SCC): el proveedor no está obligado a cambiarlo.</small>
+          }
           <small>Al confirmar, todo el lote sale del inventario disponible y ya no se puede despachar.</small>
         </div>
       } @else if (!movimientos.lotesParaCanje().length) {

@@ -4,6 +4,8 @@ import { DatePipe } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { DIAS_PEDIDO_VIGENTE, Pedido, PedidosAlmacen } from '../../pedidos-almacen';
 import { Paginacion, Paginador } from '../../../shared/paginador/paginador';
+import { AlmacenApi, mensajeDeError } from '../../almacen-api';
+import { Notificaciones } from '../../../shared/notificaciones/notificaciones';
 
 // AHORA: pendientes con entrega reciente o próxima (lo que de verdad se espera). POR_RECIBIR:
 // todo lo que Intelisis tiene pendiente del último año, aunque sea viejo.
@@ -18,7 +20,7 @@ const FILTROS: FiltroPedidos[] = ['AHORA', 'POR_RECIBIR', 'RECIBIDOS', 'CANCELAD
 @Component({
   selector: 'app-pedidos-recepcion',
   imports: [FormsModule, DatePipe, Paginador],
-  host: { '(document:keydown.escape)': 'cerrarDetalle()' },
+  host: { '(document:keydown.escape)': 'citaPara.set(null); cerrarDetalle()' },
   templateUrl: './pedidos-recepcion.html',
   styleUrls: ['../recepcion-comun.css', './pedidos-recepcion.css'],
 })
@@ -45,6 +47,40 @@ export class PedidosRecepcion {
 
   cerrarDetalle(): void {
     this.detalleId.set(null);
+  }
+
+  // Agendar cita con el proveedor: cualquier pedido, de Intelisis o de SICOMED, en cualquier estado.
+  private readonly api = inject(AlmacenApi);
+  private readonly notificaciones = inject(Notificaciones);
+  readonly citaPara = signal<Pedido | null>(null);
+  readonly guardandoCita = signal(false);
+  citaFechaHora = '';
+  citaNotas = '';
+
+  abrirCita(pedido: Pedido): void {
+    this.citaFechaHora = '';
+    this.citaNotas = '';
+    this.citaPara.set(pedido);
+  }
+
+  agendar(): void {
+    const pedido = this.citaPara();
+    if (!pedido || !this.citaFechaHora) {
+      this.notificaciones.error('Elige el día y la hora de la cita.', 'Falta la fecha');
+      return;
+    }
+    this.guardandoCita.set(true);
+    this.api.agendarCita(pedido.id, this.citaFechaHora, this.citaNotas.trim()).subscribe({
+      next: () => {
+        this.guardandoCita.set(false);
+        this.citaPara.set(null);
+        this.notificaciones.exito('Cita agendada', `Pedido ${pedido.numero}: ${this.citaFechaHora.replace('T', ' a las ')}. Aparece en la Agenda de proveedores.`);
+      },
+      error: (error) => {
+        this.guardandoCita.set(false);
+        this.notificaciones.error(mensajeDeError(error, 'No se pudo agendar la cita.'), 'No se agendó');
+      },
+    });
   }
 
   avance(pedido: Pedido): number {

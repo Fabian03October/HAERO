@@ -15,6 +15,8 @@ public class RegistrarEntregaRequest {
     private List<CajaEntregaRequest> cajas;
     // Si al paciente ya se le entregó alguna de estas claves en los últimos días: por qué se entrega otra vez.
     private String justificacionRepetida;
+    // Ventanilla: por qué se entrega más de lo que alcanza para 2 meses (lo pide la pantalla, se guarda tal cual).
+    private String justificacionDosMeses;
     // Día en que de verdad se surtió (vacío = hoy); si se captura después, queda registrado como cambio de fecha.
     private java.time.LocalDate fecha;
     // La receta se cerró como cancelada en Devoluciones por error (ej. se capturaron 59 y eran 60): se reabre y se surte.

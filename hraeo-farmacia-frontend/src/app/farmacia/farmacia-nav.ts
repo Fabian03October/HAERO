@@ -36,6 +36,8 @@ export const FARMACIA_MENU: ItemMenu[] = [
     hijos: [
       { etiqueta: 'Solicitudes a Almacén', routerLink: '/farmacia/solicitudes' },
       { etiqueta: 'Recepción de despachos', routerLink: '/farmacia/inventario/recepcion' },
+      // Mientras Almacén no use SICOMED; se quita cuando empiece a despachar.
+      { etiqueta: 'Entrada directa', routerLink: '/farmacia/inventario/entrada-directa' },
       { etiqueta: 'Devolución de stock (alta)', routerLink: '/farmacia/inventario/altas' },
       { etiqueta: 'Existencias', routerLink: '/farmacia/inventario/existencias' },
       { etiqueta: 'Caducados y mermas', routerLink: '/farmacia/inventario/bajas' },

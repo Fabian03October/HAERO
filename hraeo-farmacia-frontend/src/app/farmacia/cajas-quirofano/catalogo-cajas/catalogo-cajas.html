@@ -16,7 +16,7 @@
         </header>
 
         @if (mensaje()) {
-          <div class="banner" [class.error]="tipoMensaje() === 'error'" [class.info]="tipoMensaje() === 'info'">{{ mensaje() }}</div>
+          <div class="banner flota" [class.error]="tipoMensaje() === 'error'" [class.info]="tipoMensaje() === 'info'">{{ mensaje() }}</div>
         }
         @if (recienGuardada(); as caja) {
           <div class="banner info vale-listo">

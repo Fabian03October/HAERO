@@ -22,6 +22,7 @@ export interface LoteAgrupado {
   ubicaciones: { ubicacion: string; cajas: number }[];
   mesesDeVida: number;
   vencido: boolean;
+  cartaCanje?: 'CCC' | 'SCC' | null;
 }
 
 // Enlace lote origen → lote nuevo (HU18 CA3), tal como lo devuelve el backend.
@@ -109,6 +110,8 @@ export class MovimientosEspecialesAlmacen {
 
   readonly lotes = computed(() => agruparLotes(this.inventario.lotes()));
   readonly lotesParaCanje = computed(() => this.lotes().filter((lote) => !lote.vencido && lote.mesesDeVida < MESES_PARA_CANJE));
+  // Aviso automático: lotes con carta canje (CCC) que ya entran en canje; hay que pedírselo al proveedor.
+  readonly conCartaCanje = computed(() => this.lotesParaCanje().filter((lote) => lote.cartaCanje === 'CCC'));
   // Sugerencia del backend para el despachador; nada se mueve sin su confirmación (HU19 CA4).
   readonly vencidosPorApartar = computed<LoteAgrupado[]>(() =>
     this._porApartar().map((lote) => ({
@@ -335,7 +338,7 @@ function agruparLotes(filas: LoteInventario[]): LoteAgrupado[] {
     const llave = String(fila.loteId ?? `${fila.clave}|${fila.lote}`);
     let grupo = grupos.get(llave);
     if (!grupo) {
-      grupo = { loteId: fila.loteId ?? 0, clave: fila.clave, lote: fila.lote, caducidad: fila.caducidad, proveedor: fila.proveedor, cajas: 0, ubicaciones: [], mesesDeVida: mesesDeVida(fila.caducidad), vencido: estaVencido(fila.caducidad) };
+      grupo = { loteId: fila.loteId ?? 0, clave: fila.clave, lote: fila.lote, caducidad: fila.caducidad, proveedor: fila.proveedor, cajas: 0, ubicaciones: [], mesesDeVida: mesesDeVida(fila.caducidad), vencido: estaVencido(fila.caducidad), cartaCanje: fila.cartaCanje ?? null };
       grupos.set(llave, grupo);
     }
     grupo.cajas += fila.cajas;

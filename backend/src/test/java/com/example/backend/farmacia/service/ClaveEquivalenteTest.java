@@ -72,8 +72,7 @@ class ClaveEquivalenteTest {
         assertThat(ServicioCambioClave.base("010.000.5720.00")).isEqualTo("010.000.5720");
         assertThat(ServicioCambioClave.base("FCB-18")).isNull();
         assertThat(cambios.hermanas("010.000.5720.03")).allSatisfy(h -> assertThat(h.clave()).startsWith("010.000.5720."));
-        assertThatThrownBy(() -> cambios.cambiar(new CambioClaveRequest("VENTANILLA", "123", "010.000.5720.00", null, "010.000.5720.01", false, " "), usuario()))
-                .isInstanceOf(ResponseStatusException.class);
+        // El motivo ya es opcional (opciones rápidas, no obligatorio): solo se valida que la clave nueva exista.
         assertThatThrownBy(() -> cambios.cambiar(new CambioClaveRequest("VENTANILLA", "123", "010.000.5720.00", null, "NO-EXISTE", false, "x"), usuario()))
                 .isInstanceOf(ResponseStatusException.class);
     }

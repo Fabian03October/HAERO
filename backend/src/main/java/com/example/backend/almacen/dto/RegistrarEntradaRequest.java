@@ -23,4 +23,9 @@ public class RegistrarEntradaRequest {
     private List<UbicacionCantidad> ubicaciones;
     // Opcional: p. ej. por qué las cajas contadas no coinciden con Intelisis.
     private String observaciones;
+    // Confirmado por Almacén sobre lo que se le sugirió (GET /entradas/sugerencia); vacío en el alta inicial.
+    private String fondo;
+    private String cartaCanje;
+    private String ordenSuministro;
+    private Boolean redFria;
 }

@@ -27,7 +27,7 @@
         </header>
 
         @if (mensaje()) {
-          <div class="banner" [class.error]="!mensajeOk()" [class.info]="mensajeOk()">{{ mensaje() }}</div>
+          <div class="banner flota" [class.error]="!mensajeOk()" [class.info]="mensajeOk()">{{ mensaje() }}</div>
         }
 
         @if (!estado()) {

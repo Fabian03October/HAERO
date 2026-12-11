@@ -16,10 +16,10 @@
         </header>
 
         @if (error()) {
-          <div class="banner error">{{ error() }}</div>
+          <div class="banner error flota">{{ error() }}</div>
         }
         @if (caducadosHoy().length) {
-          <div class="banner error">
+          <div class="banner error flota">
             <strong>Hoy caducaron {{ caducadosHoy().length }} {{ caducadosHoy().length === 1 ? 'lote' : 'lotes' }} ({{ piezasHoy().toLocaleString('es-MX') }} piezas).</strong>
             Ya se dieron de baja y no se pueden entregar. Retíralos del estante y entrégalos a Almacén con un acta (abajo).
             <button class="btn" type="button" (click)="verHoy()">Ver los de hoy</button>
@@ -27,7 +27,7 @@
         }
 
         @if (caducadasEnCajas().length) {
-          <div class="banner error">
+          <div class="banner error flota">
             <strong>Hay medicamento caducado dentro de cajas de quirófano:</strong>
             @for (p of caducadasEnCajas(); track p.loteId; let ultimo = $last) {
               {{ p.clave }} lote {{ p.lote }} ({{ p.piezas }} pz, caducó el {{ fecha(p.caducidad) }}) en {{ p.cajas.join(', ') }}{{ ultimo ? '.' : ';' }}
@@ -36,7 +36,7 @@
           </div>
         }
         @if (actasAtrasadas().length) {
-          <div class="banner error">
+          <div class="banner error flota">
             <strong>{{ actasAtrasadas().length }} {{ actasAtrasadas().length === 1 ? 'acta lleva' : 'actas llevan' }} 2 días o más sin que Almacén la reciba:</strong>
             {{ actasAtrasadas().map((a) => a.folio).join(', ') }}. Pide a Almacén que la marque como recibida.
           </div>

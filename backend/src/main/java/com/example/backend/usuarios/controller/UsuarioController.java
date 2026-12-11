@@ -26,10 +26,13 @@ public class UsuarioController {
 
     private final ServicioUsuarios servicioUsuarios;
     private final ServicioPanelAdmin servicioPanelAdmin;
+    private final com.example.backend.usuarios.service.ServicioPermisos permisos;
 
-    public UsuarioController(ServicioUsuarios servicioUsuarios, ServicioPanelAdmin servicioPanelAdmin) {
+    public UsuarioController(ServicioUsuarios servicioUsuarios, ServicioPanelAdmin servicioPanelAdmin,
+                             com.example.backend.usuarios.service.ServicioPermisos permisos) {
         this.servicioUsuarios = servicioUsuarios;
         this.servicioPanelAdmin = servicioPanelAdmin;
+        this.permisos = permisos;
     }
 
     // Inicio de Administración: resumen de usuarios, pendientes, actividad y estado del sistema.
@@ -106,5 +109,29 @@ public class UsuarioController {
     public ResponseEntity<AceptacionPoliticasResponse> aceptarPoliticas(@RequestBody AceptarPoliticasRequest request,
                                                                        Authentication authentication) {
         return ResponseEntity.ok(servicioUsuarios.aceptarPoliticas(authentication.getName(), request));
+    }
+
+    // ---------- Permisos especiales (subroles) ----------
+
+    /** Los permisos especiales de quien tiene la sesión (para mostrar u ocultar opciones del menú). */
+    @GetMapping("/me/permisos")
+    public java.util.List<String> misPermisos(org.springframework.security.core.Authentication authentication) {
+        return permisos.deNombre(authentication.getName());
+    }
+
+    @GetMapping("/permisos")
+    public java.util.Map<String, String> catalogoPermisos() {
+        return com.example.backend.usuarios.service.ServicioPermisos.CATALOGO;
+    }
+
+    @GetMapping("/{id}/permisos")
+    public java.util.List<String> permisosDe(@PathVariable Long id) {
+        return permisos.deUsuario(id);
+    }
+
+    @PutMapping("/{id}/permisos")
+    public java.util.List<String> asignarPermisos(@PathVariable Long id, @RequestBody java.util.List<String> lista,
+                                                  org.springframework.security.core.Authentication authentication) {
+        return permisos.asignar(id, lista, authentication.getName());
     }
 }

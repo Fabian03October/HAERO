@@ -127,9 +127,8 @@ public class ServicioDevoluciones {
         Entrega entrega = entregaRepository.bloquear(request.getEntregaId() == null ? -1 : request.getEntregaId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Entrega no encontrada"));
         String motivo = ServicioInventarioFarmacia.texto(request.getMotivo());
-        if (motivo == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Escribe el motivo de la devolución");
-        }
+        // El motivo es opcional: sin él queda "Sin motivo".
+        if (motivo == null) motivo = "Sin motivo";
         List<PartidaDevueltaRequest> devueltas = request.getPartidas() == null ? List.of()
                 : request.getPartidas().stream().filter(p -> p.getPiezas() != null && p.getPiezas() > 0).toList();
         if (devueltas.isEmpty()) {

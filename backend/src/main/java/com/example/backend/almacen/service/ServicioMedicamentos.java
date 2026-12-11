@@ -80,6 +80,14 @@ public class ServicioMedicamentos {
         return aRespuesta(medicamento, codigosPorClave(), seguridad);
     }
 
+    /** Al recibir, Almacén confirma si la clave va en red fría; el alto riesgo se queda como estaba. */
+    @Transactional
+    public void marcarRedFria(String clave, boolean redFria, String nombreUsuario) {
+        MedicamentoSeguridad actual = seguridadRepository.findById(clave).orElse(null);
+        if (actual != null ? actual.isRedFria() == redFria : !redFria) return;
+        actualizarSeguridad(clave, actual == null ? null : actual.getAltoRiesgo(), redFria, nombreUsuario);
+    }
+
     /** Codigos de barras por clave, en una sola consulta. */
     private Map<String, Integer> codigosPorClave() {
         Map<String, Integer> codigos = new HashMap<>();

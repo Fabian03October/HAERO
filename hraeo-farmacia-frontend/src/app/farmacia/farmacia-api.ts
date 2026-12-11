@@ -151,6 +151,9 @@ export interface PartidaRecetaIntelisis {
   enCatalogo: boolean;
   // La clave que escribió el médico; distinta de "clave" si Farmacia la cambió ("Cambiar clave").
   claveIndicada: string | null;
+  // Indicación del médico y piezas que alcanzan para 2 meses según ella; null si no se entiende.
+  indicacion: string | null;
+  piezasDosMeses: number | null;
 }
 
 export interface RecetaIntelisis {
@@ -178,6 +181,8 @@ export interface EntregaRequest {
   cajas: { clave: string; lote?: string; piezas: number }[];
   // Si al paciente ya se le entregó alguna de estas claves en los últimos 7 días.
   justificacionRepetida?: string;
+  // Ventanilla: por qué se entrega más de lo que alcanza para 2 meses ("clave: motivo; …").
+  justificacionDosMeses?: string;
   // Día real del surtido (AAAA-MM-DD); vacío = hoy.
   fecha?: string;
   // Receta cancelada en Devoluciones por error: se reabre y se surte.
@@ -604,6 +609,27 @@ export interface RenglonQuimioRequest {
 }
 
 // A qué clave pertenece el código de barras de una caja.
+export interface PartidaEntradaDirecta {
+  clave: string;
+  lote: string;
+  caducidad: string;
+  piezas: number;
+  codigo: string | null;
+  ubicacion: string | null;
+}
+
+export interface EntradaDirectaRenglon {
+  entrada: number;
+  fecha: string;
+  motivo: string | null;
+  usuario: string;
+  clave: string;
+  nombre: string;
+  lote: string;
+  caducidad: string;
+  piezas: number;
+}
+
 export interface CodigoMedicamento {
   codigo: string;
   clave: string;
@@ -1098,6 +1124,15 @@ export class FarmaciaApi {
   /** Enlaza el código de la caja a una clave que se dio de alta sin código. */
   enlazarCodigo(codigo: string, clave: string): Observable<void> {
     return this.http.post<void>(`${this.base}/codigos`, { codigo, clave }, this.cabeceras());
+  }
+
+  /** Entrada directa: medicamento que llegó a Farmacia sin despacho de Almacén en SICOMED. */
+  registrarEntradaDirecta(partidas: PartidaEntradaDirecta[], motivo: string): Observable<{ lotes: number; piezas: number }> {
+    return this.http.post<{ lotes: number; piezas: number }>(`${this.base}/entrada-directa`, { partidas, motivo }, this.cabeceras());
+  }
+
+  entradasDirectas(): Observable<EntradaDirectaRenglon[]> {
+    return this.http.get<EntradaDirectaRenglon[]>(`${this.base}/entrada-directa`, this.cabeceras());
   }
 
   /** Clave a la que pertenece un código de barras de caja; error 404 si todavía no se conoce. */

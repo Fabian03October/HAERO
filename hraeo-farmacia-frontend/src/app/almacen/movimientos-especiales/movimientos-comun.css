@@ -82,3 +82,8 @@
 .institution { display: block; margin-top: 4px; color: var(--color-text-muted); font-size: 11px; white-space: normal; }
 
 .message-link { margin-left: 8px; color: inherit; font-weight: 800; }
+
+.aviso-canje { border-color: #e6c77a; background: #fffaf0; }
+.lista-canje { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.lista-canje li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: 12px; align-items: center; padding: 8px 10px; border: 1px solid #eadfc4; border-radius: 10px; background: #fff; font-size: 13px; }
+.sin-carta { color: #98423b; font-weight: 700; }

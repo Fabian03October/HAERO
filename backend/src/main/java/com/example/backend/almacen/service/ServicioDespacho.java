@@ -108,7 +108,9 @@ public class ServicioDespacho {
                             esFefo,
                             e.getLote().getProveedor(),
                             e.getLote().getMovimientoIntelisis(),
-                            e.getLote().getFechaAlta() == null ? null : e.getLote().getFechaAlta().toLocalDate()
+                            e.getLote().getFechaAlta() == null ? null : e.getLote().getFechaAlta().toLocalDate(),
+                            cartaCanje(e.getLote()),
+                            e.getLote().getFondo()
                     );
                 })
                 .toList();
@@ -612,5 +614,12 @@ public class ServicioDespacho {
                 solicitud.getPaquetes(),
                 solicitud.getCajasPorPaquete()
         );
+    }
+
+    /** Lo confirmado al recibir; si no, lo que diga el número de lote ("… CCC"). No se adivina por la caducidad. */
+    static String cartaCanje(com.example.backend.almacen.entity.Lote lote) {
+        if (lote.getCartaCanje() != null) return lote.getCartaCanje();
+        String deLote = com.example.backend.farmacia.service.ServicioFinanciamientoIntelisis.cartaCanje(lote.getNumeroLote(), null, null);
+        return deLote;
     }
 }

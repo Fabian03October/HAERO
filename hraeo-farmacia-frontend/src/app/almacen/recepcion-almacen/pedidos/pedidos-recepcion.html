@@ -69,6 +69,7 @@
               @if (pedido.estado === 'CANCELADO') {
                 <small class="motivo">No recibir</small>
               }
+              <button type="button" class="link-add" (click)="$event.stopPropagation(); abrirCita(pedido)">Agendar cita</button>
             </td>
           </tr>
         } @empty {
@@ -122,6 +123,7 @@
       @if (pedido.estado === 'CANCELADO') {
         <p class="message error">Cancelado en Intelisis: no recibir.</p>
       }
+      <button type="button" class="link-add" (click)="abrirCita(pedido)">📅 Agendar cita con el proveedor</button>
 
       <h3>Claves del pedido</h3>
       <div class="table-wrap">
@@ -152,6 +154,31 @@
           </tbody>
         </table>
       </div>
+    </section>
+  </div>
+}
+
+<!-- Agendar cita con el proveedor. -->
+@if (citaPara(); as pedido) {
+  <div class="detalle-fondo cita-fondo" (click)="citaPara.set(null)">
+    <section class="detalle cita" role="dialog" aria-modal="true" aria-labelledby="cita-titulo" (click)="$event.stopPropagation()">
+      <header class="detalle-header">
+        <div>
+          <p class="eyebrow">{{ pedido.proveedor }}</p>
+          <h2 id="cita-titulo">Agendar cita · {{ pedido.numero }}</h2>
+        </div>
+        <button type="button" class="detalle-cerrar" (click)="citaPara.set(null)" aria-label="Cerrar">✕</button>
+      </header>
+      @if (pedido.estado === 'CANCELADO') {
+        <p class="message error">Este pedido está cancelado en Intelisis. Puedes agendar, pero la cita lo va a avisar.</p>
+      }
+      <label>Día y hora
+        <input type="datetime-local" [(ngModel)]="citaFechaHora" />
+      </label>
+      <label>Notas (opcional)
+        <input [(ngModel)]="citaNotas" maxlength="300" placeholder="Por ejemplo, quién viene o qué claves trae" />
+      </label>
+      <button type="button" class="primary-button" [disabled]="guardandoCita()" (click)="agendar()">{{ guardandoCita() ? 'Guardando…' : 'Agendar' }}</button>
     </section>
   </div>
 }

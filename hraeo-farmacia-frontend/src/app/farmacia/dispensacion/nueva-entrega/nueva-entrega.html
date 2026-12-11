@@ -87,7 +87,7 @@
           </div>
         }
         @if (mensaje()) {
-          <div class="banner" [class.error]="tipoMensaje() === 'error'" [class.warn]="tipoMensaje() === 'warn'" [class.info]="tipoMensaje() === 'info'">{{ mensaje() }}
+          <div class="banner flota" [class.error]="tipoMensaje() === 'error'" [class.warn]="tipoMensaje() === 'warn'" [class.info]="tipoMensaje() === 'info'">{{ mensaje() }}
             @if (ultimaEntrega(); as entrega) {
               <button class="btn chico" type="button" (click)="imprimirHojaBaja(entrega)">🖨 Imprimir hoja de baja</button>
             }
@@ -411,7 +411,7 @@
               <tbody>
                 @for (item of resumen(); track item.clave) {
                   @let poco = !item.porPeriodos && !item.noDispensada && item.entregada > 0 && item.entregada < item.indicada;
-                  @let detalle = item.noDispensada || item.estado === 'PARCIAL' || item.excede || poco;
+                  @let detalle = item.noDispensada || item.estado === 'PARCIAL' || item.excede || poco || item.masDeDosMeses;
                   <tr [class.excede]="item.excede" [class.con-detalle]="detalle" [class.completa]="item.pendiente === 0 && !item.noDispensada && !item.excede">
                     <td class="medicamento">
                       <strong>{{ item.clave }}</strong> <app-marca-seguridad [clave]="item.clave" />
@@ -448,6 +448,25 @@
                             } @else if (poco) {
                               <small class="ya-recibio" role="alert">⚠ Pide {{ item.indicada }} y pusiste {{ item.entregada }}. ¿Te equivocaste al escribir las piezas?</small>
                             }
+                            @if (item.masDeDosMeses) {
+                              <div class="detalle-fila dos-meses">
+                                <small class="ya-recibio" role="alert">
+                                  ⚠ Das {{ item.entregada }} pz y para 2 meses alcanzan {{ item.piezasDosMeses }} pz
+                                  @if (item.indicacion) { (indicación: «{{ item.indicacion }}») }. Revísalo; el motivo es opcional.
+                                </small>
+                                <div class="motivos">
+                                  @for (mot of motivosDosMeses; track mot) {
+                                    <button type="button" class="btn secondary chico" [class.activo]="item.justificacionDosMeses === mot" (click)="cambiarJustificacionDosMeses(item.clave, mot)">{{ mot }}</button>
+                                  }
+                                  @let otroDos = otroDosMeses().has(item.clave) || (!!item.justificacionDosMeses?.trim() && !motivosDosMeses.includes(item.justificacionDosMeses!));
+                                  <button type="button" class="btn secondary chico" [class.activo]="otroDos" (click)="cambiarJustificacionDosMeses(item.clave, '', true)">Otro</button>
+                                </div>
+                                @if (otroDos) {
+                                  <input class="celda motivo" [id]="'dos-meses-' + item.clave" [ngModel]="item.justificacionDosMeses" (ngModelChange)="cambiarJustificacionDosMeses(item.clave, $event, true)"
+                                         maxlength="200" placeholder="¿Por qué se entrega más de 2 meses?" aria-label="Justificación de más de 2 meses" />
+                                }
+                              </div>
+                            }
                             @if (item.excede) {
                               <small class="error-text">⚠ Das {{ item.entregada }} y la receta pide {{ item.indicada }}: {{ item.entregada - item.indicada }} de más, se descuadra contra Intelisis</small>
                             }
@@ -456,11 +475,14 @@
                                 <span class="etiqueta">No dispensada</span>
                                 <div class="motivos">
                                   @for (mot of motivosNoDispensada; track mot) {
-                                    <button type="button" class="btn secondary chico" [class.activo]="item.motivo === mot" (click)="cambiarMotivo(item.clave, mot)">{{ mot }}</button>
+                                    <button type="button" class="btn secondary chico" [class.activo]="item.motivo === mot" (click)="elegirRapido(item.clave, mot)">{{ mot }}</button>
                                   }
+                                  <button type="button" class="btn secondary chico" [class.activo]="escribeOtro(item.clave, item.motivo, motivosNoDispensada)" (click)="elegirOtro(item.clave)">Otro</button>
                                 </div>
-                                <input class="celda motivo" [id]="'motivo-' + item.clave" [ngModel]="item.motivo" (ngModelChange)="cambiarMotivo(item.clave, $event)"
-                                       maxlength="300" placeholder="¿Por qué no se dispensa? (obligatorio)" aria-label="Motivo de no dispensada" />
+                                @if (escribeOtro(item.clave, item.motivo, motivosNoDispensada)) {
+                                  <input class="celda motivo" [id]="'motivo-' + item.clave" [ngModel]="item.motivo" (ngModelChange)="cambiarMotivo(item.clave, $event)"
+                                         maxlength="300" placeholder="Escribe el motivo" aria-label="Motivo de no dispensada" />
+                                }
                               </div>
                               @if (existenciaQueContradice(item); as lote) {
                                 <small class="ya-recibio" role="alert">⚠ Sí hay existencia en Farmacia (lote {{ lote.lote }}, {{ lote.piezas }} pz): si no se dispensa por otra razón, elige o escribe el motivo real.</small>
@@ -473,14 +495,15 @@
                                           title="El médico indicó surtir por bloques (ej. 2 cajas cada 2 meses): no es faltante"
                                           (click)="elegirPorPeriodos(item.clave, item.motivo)">📅 Por periodos</button>
                                   @for (mot of motivosParcial; track mot) {
-                                    <button type="button" class="btn secondary chico" [class.activo]="item.motivo === mot" (click)="cambiarMotivo(item.clave, mot)">{{ mot }}</button>
+                                    <button type="button" class="btn secondary chico" [class.activo]="item.motivo === mot" (click)="elegirRapido(item.clave, mot)">{{ mot }}</button>
                                   }
+                                  <button type="button" class="btn secondary chico" [class.activo]="escribeOtro(item.clave, item.motivo, motivosParcial)" (click)="elegirOtro(item.clave)">Otro</button>
                                 </div>
                                 @if (item.porPeriodos) {
                                   <input class="celda motivo" [ngModel]="detallePeriodos(item.motivo)" (ngModelChange)="cambiarDetallePeriodos(item.clave, $event)" maxlength="250"
                                          placeholder="Anota para ubicarte, ej. TX 2 meses, 2 cajas cada 2 meses" aria-label="Detalle de la entrega por periodos" />
-                                } @else {
-                                  <input class="celda motivo" [ngModel]="item.motivo" (ngModelChange)="cambiarMotivo(item.clave, $event)" maxlength="300" placeholder="¿Por qué no se entrega completa?" aria-label="Motivo de la entrega incompleta" />
+                                } @else if (escribeOtro(item.clave, item.motivo, motivosParcial)) {
+                                  <input class="celda motivo" [id]="'motivo-' + item.clave" [ngModel]="item.motivo" (ngModelChange)="cambiarMotivo(item.clave, $event)" maxlength="300" placeholder="Escribe el motivo, ej. TEMPORAL" aria-label="Motivo de la entrega incompleta" />
                                 }
                               </div>
                             }

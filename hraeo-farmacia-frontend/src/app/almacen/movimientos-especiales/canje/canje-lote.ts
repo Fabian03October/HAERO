@@ -18,6 +18,7 @@ export class CanjeLote {
   private readonly solicitudes = inject(SolicitudesAlmacen);
   protected readonly formatoCaducidad = formatoCaducidad;
   protected readonly mesesParaCanje = MESES_PARA_CANJE;
+  protected readonly String = String;
 
   // Id del lote de origen en el backend ('' = ninguno).
   readonly origenSeleccionado = signal('');

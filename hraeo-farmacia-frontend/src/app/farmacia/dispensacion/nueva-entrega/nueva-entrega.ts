@@ -43,6 +43,10 @@ interface ClaveReceta {
   historial?: Faltante[];
   // La que escribió el médico en Intelisis (solo las que vienen de Intelisis); se puede "Cambiar clave".
   claveIndicada?: string | null;
+  // Indicación del médico (Intelisis), piezas que alcanzan para 2 meses y, si se da más, por qué.
+  indicacion?: string | null;
+  piezasDosMeses?: number | null;
+  justificacionDosMeses?: string;
 }
 
 // Caja escaneada para la entrega (HU28, HU30).
@@ -147,8 +151,29 @@ export class NuevaEntrega {
   readonly recetaPorPeriodos = recetaPorPeriodos;
   readonly detallePeriodos = detallePeriodos;
 
+  // Claves en las que se tocó "Otro": solo entonces aparece el campo para escribir el motivo (ej. "TEMPORAL").
+  readonly otroMotivo = signal<ReadonlySet<string>>(new Set());
+
+  /** El campo de texto se ve si tocaron "Otro" o si ya hay un motivo que no es de los botones. */
+  escribeOtro(clave: string, motivo: string | null, rapidos: readonly string[]): boolean {
+    return this.otroMotivo().has(clave) || (!!motivo?.trim() && !rapidos.includes(motivo) && !esPorPeriodos(motivo));
+  }
+
+  elegirOtro(clave: string): void {
+    this.otroMotivo.update((s) => new Set(s).add(clave));
+    this.cambiarMotivo(clave, '');
+    setTimeout(() => document.getElementById('motivo-' + clave)?.focus());
+  }
+
+  /** Un botón rápido cierra el campo de "Otro". */
+  elegirRapido(clave: string, motivo: string): void {
+    this.otroMotivo.update((s) => { const n = new Set(s); n.delete(clave); return n; });
+    this.cambiarMotivo(clave, motivo);
+  }
+
   /** "Por periodos" con lo que anotan para ubicarse (ej. "TX 2 meses"); se guarda en el motivo. */
   elegirPorPeriodos(clave: string, motivoActual: string): void {
+    this.otroMotivo.update((s) => { const n = new Set(s); n.delete(clave); return n; });
     if (!esPorPeriodos(motivoActual)) this.cambiarMotivo(clave, POR_PERIODOS);
   }
 
@@ -263,7 +288,9 @@ export class NuevaEntrega {
       else if (entregada >= item.indicada) estado = 'COMPLETA';
       else if (entregada > 0) estado = 'PARCIAL';
       const porPeriodos = estado === 'PARCIAL' && esPorPeriodos(item.motivo);
-      return { ...item, entregada, pendiente: Math.max(0, item.indicada - entregada), estado, porPeriodos, excede: entregada > item.indicada };
+      // Más de lo que alcanza para 2 meses según la indicación del médico: se entrega solo con justificación.
+      const masDeDosMeses = item.piezasDosMeses != null && entregada > item.piezasDosMeses;
+      return { ...item, entregada, pendiente: Math.max(0, item.indicada - entregada), estado, porPeriodos, excede: entregada > item.indicada, masDeDosMeses };
     }),
   );
 
@@ -528,8 +555,12 @@ export class NuevaEntrega {
     const porClave = new Map<string, ClaveReceta>();
     for (const partida of receta.partidas.filter((p) => p.enCatalogo && p.clave)) {
       const actual = porClave.get(partida.clave!);
-      if (actual) actual.indicada += partida.cantidad;
-      else porClave.set(partida.clave!, { clave: partida.clave!, medicamento: partida.medicamento, piezasPorCaja: partida.piezasPorCaja, indicada: partida.cantidad, noDispensada: false, motivo: '', claveIndicada: partida.claveIndicada });
+      if (actual) {
+        actual.indicada += partida.cantidad;
+        actual.piezasDosMeses = actual.piezasDosMeses != null && partida.piezasDosMeses != null ? actual.piezasDosMeses + partida.piezasDosMeses : null;
+        actual.indicacion = [actual.indicacion, partida.indicacion].filter(Boolean).join(' / ') || null;
+      } else porClave.set(partida.clave!, { clave: partida.clave!, medicamento: partida.medicamento, piezasPorCaja: partida.piezasPorCaja, indicada: partida.cantidad, noDispensada: false, motivo: '', claveIndicada: partida.claveIndicada,
+        indicacion: partida.indicacion, piezasDosMeses: partida.piezasDosMeses, justificacionDosMeses: '' });
     }
     this.claves.set([...porClave.values()]);
     this.buscarSugerenciasClave();
@@ -663,6 +694,16 @@ export class NuevaEntrega {
   alternarNoDispensada(clave: string, valor: boolean): void {
     this.marcarNoDispensada(clave, valor);
     if (valor) setTimeout(() => (document.getElementById(`motivo-${clave}`) as HTMLInputElement | null)?.focus());
+  }
+
+  // Motivos rápidos para entregar más de 2 meses.
+  readonly motivosDosMeses = ['Paciente foráneo', 'Indicación médica', 'Tratamiento crónico'];
+  readonly otroDosMeses = signal<ReadonlySet<string>>(new Set());
+
+  cambiarJustificacionDosMeses(clave: string, texto: string, otro = false): void {
+    this.otroDosMeses.update((s) => { const n = new Set(s); if (otro) n.add(clave); else if (this.motivosDosMeses.includes(texto)) n.delete(clave); return n; });
+    this.claves.update((lista) => lista.map((item) => (item.clave === clave ? { ...item, justificacionDosMeses: texto } : item)));
+    if (otro) setTimeout(() => document.getElementById('dos-meses-' + clave)?.focus());
   }
 
   cambiarMotivo(clave: string, motivo: string): void {
@@ -827,6 +868,8 @@ export class NuevaEntrega {
           })),
         cajas: this.cajas().map((caja) => ({ clave: caja.clave, lote: caja.lote.trim() || undefined, piezas: caja.piezas })),
         justificacionRepetida: this.previasDeLaEntrega().length ? this.justificacionRepetida().trim() : undefined,
+        justificacionDosMeses: this.resumen().filter((item) => item.masDeDosMeses)
+          .map((item) => `${item.clave} (${item.entregada} pz, 2 meses = ${item.piezasDosMeses}): ${item.justificacionDosMeses?.trim() || 'sin motivo'}`).join('; ') || undefined,
         fecha: this.fechaSurtido(),
       });
   }

@@ -1,0 +1,97 @@
+<header class="screen-heading">
+  <p class="eyebrow">Recepción</p>
+  <h1>Entradas registradas</h1>
+  <p>Lo que Almacén recibió de cada pedido. El comprobante de cada entrada se descarga cuando lo necesites, y el reporte del periodo sale en PDF o Excel.</p>
+</header>
+
+<section class="card">
+  <div class="card-heading">
+    <div class="periodo">
+      <label>Desde <input type="date" [ngModel]="desde()" (ngModelChange)="desde.set($event)" /></label>
+      <label>Hasta <input type="date" [ngModel]="hasta()" (ngModelChange)="hasta.set($event)" /></label>
+      <button type="button" class="primary-button" (click)="cargar()">Buscar</button>
+    </div>
+    <div class="acciones">
+      <button type="button" class="link-add" (click)="reporte('pdf')">⬇ Reporte PDF</button>
+      <button type="button" class="link-add" (click)="reporte('excel')">⬇ Reporte Excel</button>
+    </div>
+  </div>
+
+  <div class="list-tools">
+    <span class="card-help">{{ filtradas().length }} entradas · {{ entradas().length }} en el periodo</span>
+    <input class="search" type="search" [ngModel]="busqueda()" (ngModelChange)="busqueda.set($event); pag.reiniciar()"
+           placeholder="Buscar por clave, lote, proveedor, pedido, contrato, orden de suministro o fondo" aria-label="Buscar entradas" />
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Fecha</th>
+          <th>Medicamento</th>
+          <th>Lote</th>
+          <th class="number">Cajas</th>
+          <th>Pedido</th>
+          <th>Fondo</th>
+          <th>Carta canje</th>
+          <th>Red fría</th>
+          <th>Recibió</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (e of pag.visibles(); track e.id) {
+          <tr>
+            <td>{{ fechaHora(e.fecha_alta) }}</td>
+            <td><strong>{{ e.medicamento_clave }}</strong><small>{{ e.nombre_generico }}</small></td>
+            <td>{{ e.numero_lote }}<small>Cad. {{ e.caducidad ? fecha(e.caducidad) : '—' }}</small></td>
+            <td class="number">{{ e.cajas_confirmadas ?? 0 }}</td>
+            <td>
+              {{ e.numero_pedido ?? 'Sin pedido' }}
+              <small>{{ e.proveedor ?? '' }}</small>
+              @if (e.contrato) { <small>Contrato {{ e.contrato }}</small> }
+              @if (e.orden_suministro) { <small>O.S. {{ e.orden_suministro }}</small> }
+            </td>
+            @if (editando() === e.id) {
+              <td>
+                <select [(ngModel)]="fondo">
+                  <option value="">Sin dato</option>
+                  @for (f of fondos; track f) { <option [value]="f">{{ f }}</option> }
+                </select>
+              </td>
+              <td>
+                <select [(ngModel)]="cartaCanje">
+                  <option value="">Sin dato</option>
+                  <option value="CCC">CCC</option>
+                  <option value="SCC">SCC</option>
+                </select>
+              </td>
+              <td><label class="check"><input type="checkbox" [(ngModel)]="redFria" /> Sí</label></td>
+              <td>{{ e.usuario ?? '—' }}</td>
+              <td class="acciones-fila">
+                <button type="button" class="link-add" (click)="guardar(e)">Guardar</button>
+                <button type="button" class="link-remove" (click)="editando.set(null)">Cancelar</button>
+              </td>
+            } @else {
+              <td>{{ e.fondo ?? '—' }}</td>
+              <td>{{ e.carta_canje ?? '—' }}</td>
+              <td>{{ e.red_fria == null ? '—' : e.red_fria ? '❄ Sí' : 'No' }}</td>
+              <td>{{ e.usuario ?? '—' }}</td>
+              <td class="acciones-fila">
+                <button type="button" class="link-add" (click)="comprobante(e)">⬇ Comprobante</button>
+                <button type="button" class="link-add" (click)="editar(e)">Corregir</button>
+              </td>
+            }
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="10" class="empty">
+              {{ cargando() ? 'Cargando…' : error() || 'No hay entradas registradas en este periodo.' }}
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <app-paginador [control]="pag" />
+</section>

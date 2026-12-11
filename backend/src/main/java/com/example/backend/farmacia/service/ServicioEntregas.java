@@ -197,6 +197,8 @@ public class ServicioEntregas {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La justificación no puede pasar de 300 caracteres");
             }
             entrega.setJustificacionRepetida(previas.isEmpty() ? null : justificacion);
+            String dosMeses = ServicioInventarioFarmacia.texto(request.getJustificacionDosMeses());
+            entrega.setJustificacionDosMeses(dosMeses == null || dosMeses.length() <= 500 ? dosMeses : dosMeses.substring(0, 500));
         }
 
         for (CajaEntregaRequest caja : cajas) {

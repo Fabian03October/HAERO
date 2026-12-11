@@ -55,6 +55,11 @@ public class Entrega {
     @Column(name = "justificacion_repetida", length = 300)
     private String justificacionRepetida;
 
+    // Ventanilla: por qué se entregó más de lo que alcanza para 2 meses según la indicación (V75).
+    @org.hibernate.annotations.Nationalized
+    @Column(name = "justificacion_dos_meses", length = 500)
+    private String justificacionDosMeses;
+
     @OneToMany(mappedBy = "entrega", cascade = CascadeType.ALL)
     @OrderBy("id")
     private List<PartidaEntrega> partidas = new ArrayList<>();

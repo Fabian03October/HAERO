@@ -22,6 +22,8 @@ export interface LoteInventario {
   fechaIngreso?: string;
   // Lote al que sustituye cuando entró por un canje (HU18 CA3).
   loteOrigen?: string;
+  cartaCanje?: 'CCC' | 'SCC' | null;
+  fondo?: string | null;
 }
 
 // Inventario de Almacén leído del backend (GET /api/almacen/existencias). Las
@@ -83,5 +85,7 @@ function aLoteInventario(fila: Existencia): LoteInventario {
     cajas: fila.cajas,
     fuente: fila.movimientoIntelisis ?? undefined,
     fechaIngreso: fila.fechaIngreso ?? undefined,
+    cartaCanje: fila.cartaCanje ?? null,
+    fondo: fila.fondo ?? null,
   };
 }

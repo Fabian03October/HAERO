@@ -1,0 +1,13 @@
+.herramientas { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.check { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; }
+.cita { border: 1px solid var(--color-border); border-radius: 12px; padding: 14px; display: grid; gap: 10px; }
+.cita + .cita { margin-top: 12px; }
+.cita.atendida { opacity: 0.65; }
+.cita-cabeza { display: grid; grid-template-columns: 90px minmax(0, 1fr) auto; gap: 14px; align-items: start; }
+.cuando strong { display: block; color: var(--color-guinda); font-size: 22px; }
+.cuando small, .quien small, td small { display: block; color: var(--color-text-muted); font-size: 12px; }
+.quien strong { font-size: 15px; }
+tr.cancelada td { text-decoration: line-through; color: #98423b; }
+tr.cancelada td:last-child { text-decoration: none; }
+.cita-acciones { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.cita-acciones input { padding: 6px 8px; border: 1px solid var(--color-border-campo); border-radius: 8px; font: inherit; }

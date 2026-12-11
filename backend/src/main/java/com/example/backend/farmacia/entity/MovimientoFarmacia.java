@@ -16,6 +16,8 @@ public class MovimientoFarmacia {
 
     public static final String ALTA_INICIAL = "ALTA_INICIAL";
     public static final String RECEPCION = "RECEPCION";
+    // Medicamento que llegó a Farmacia sin despacho de Almacén en SICOMED (mientras Almacén no use el sistema).
+    public static final String ENTRADA_DIRECTA = "ENTRADA_DIRECTA";
     public static final String ENTREGA = "ENTREGA";
     public static final String DEVOLUCION = "DEVOLUCION";
     public static final String BAJA = "BAJA";

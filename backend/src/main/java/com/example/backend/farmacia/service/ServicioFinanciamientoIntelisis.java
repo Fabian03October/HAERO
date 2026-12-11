@@ -300,7 +300,7 @@ public class ServicioFinanciamientoIntelisis {
     }
 
     /** SAEPGC, SAEAC, SADMI o SFAS según la orden de suministro y, si no dice, el lote. */
-    static String fuente(String ordenSuministro, String lote) {
+    public static String fuente(String ordenSuministro, String lote) {
         String deOrden = fuenteDe(ordenSuministro);
         if (deOrden != null) return deOrden;
         String deLote = fuenteDe(lote);
@@ -319,7 +319,7 @@ public class ServicioFinanciamientoIntelisis {
     }
 
     /** Carta canje: lo que diga el lote; si no, más de 12 meses de vida al llegar = SCC. */
-    static String cartaCanje(String lote, LocalDate caducidad, LocalDate llegada) {
+    public static String cartaCanje(String lote, LocalDate caducidad, LocalDate llegada) {
         String l = lote == null ? "" : lote.toUpperCase(Locale.ROOT);
         if (l.contains("CCC") || l.contains("C.C.C")) return "CCC";
         if (l.contains("SCC") || l.contains("S.C.C")) return "SCC";

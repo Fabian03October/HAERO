@@ -25,7 +25,7 @@
         </header>
 
         @if (error()) {
-          <div class="banner error">{{ error() }}</div>
+          <div class="banner error flota">{{ error() }}</div>
         }
 
         <!-- Buscar a un paciente en todas las áreas -->
@@ -552,7 +552,7 @@
                 </div>
                 <small class="sub">Cama {{ cm?.espacio ?? h?.espacio }} · Exp. {{ cm?.expediente ?? h?.expediente ?? '—' }}. {{ cm ? 'Marca para imprimir; "Surtir" lo agrega a su tarjeta del carrito (se descuenta al escanear o con S.S.E.).' : 'Ya salió del hospital: "Surtir" registra lo que consumió en un día de su estancia y abre la hoja de ese día.' }}</small>
                 @if (mensajeCarrito() && vista() === 'MAPA') {
-                  <div class="banner" [class.error]="tipoMensajeCarrito() === 'error'" [class.warn]="tipoMensajeCarrito() === 'warn'" [class.info]="tipoMensajeCarrito() === 'info'">
+                  <div class="banner flota" [class.error]="tipoMensajeCarrito() === 'error'" [class.warn]="tipoMensajeCarrito() === 'warn'" [class.info]="tipoMensajeCarrito() === 'info'">
                     {{ mensajeCarrito() }} <button class="link" type="button" aria-label="Cerrar aviso" (click)="mensajeCarrito.set('')">✕</button>
                   </div>
                 }

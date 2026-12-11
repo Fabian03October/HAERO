@@ -153,10 +153,10 @@ public class ServicioRecetasIntelisis {
 
             Map<Integer, List<Object[]>> partidas = new HashMap<>();
             String marcadores = recetas.keySet().stream().map(id -> "?").collect(Collectors.joining(", "));
-            intelisis.query("SELECT d.ID_Receta, d.Articulo, d.Farmaco, d.Cantidad FROM vsa_RecetaD d WITH (NOLOCK) "
+            intelisis.query("SELECT d.ID_Receta, d.Articulo, d.Farmaco, d.Cantidad, d.Indicacion FROM vsa_RecetaD d WITH (NOLOCK) "
                     + "WHERE d.ID_Receta IN (" + marcadores + ") ORDER BY d.ID_Receta, d.ID_RecetaD", rs -> {
                 partidas.computeIfAbsent(rs.getInt(1), id -> new ArrayList<>())
-                        .add(new Object[]{limpio(rs.getString(2)), limpio(rs.getString(3)), rs.getDouble(4)});
+                        .add(new Object[]{limpio(rs.getString(2)), limpio(rs.getString(3)), rs.getDouble(4), limpio(rs.getString(5))});
             }, recetas.keySet().toArray());
 
             // "Cambiar clave": la clave mal escrita por el médico se surte con la que eligió Farmacia (para todos o para esa receta).
@@ -182,9 +182,10 @@ public class ServicioRecetasIntelisis {
                     Medicamento medicamento = claveSurtir == null ? null : catalogo.get(claveSurtir);
                     return medicamento != null
                             ? new PartidaRecetaIntelisis(medicamento.getClave(), medicamento.getNombreGenerico(), medicamento.getPiezasPorCaja(),
-                                    piezasIndicadas((double) p[2], medicamento.getPiezasPorCaja()), true, claveEscrita)
+                                    piezasIndicadas((double) p[2], medicamento.getPiezasPorCaja()), true, claveEscrita,
+                                    (String) p[3], DosisIndicacion.piezasDosMeses((String) p[3], medicamento.getPiezasPorCaja()))
                             : new PartidaRecetaIntelisis(null, p[1] != null ? (String) p[1] : (String) p[0], null, piezasIndicadas((double) p[2], null), false,
-                                    claveEscrita);
+                                    claveEscrita, (String) p[3], null);
                 }).toList();
                 respuesta.add(new RecetaIntelisisResponse(folio, String.valueOf(id), (LocalDateTime) r[1], (String) r[2],
                         (PacienteResponse) r[3], estadoEnHaero, claves, (String) r[4], (String) r[5], (String) r[6]));
