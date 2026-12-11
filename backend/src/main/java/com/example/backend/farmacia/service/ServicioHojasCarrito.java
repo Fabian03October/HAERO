@@ -323,7 +323,11 @@ public class ServicioHojasCarrito {
             if (!conSurtido) {
                 continue;
             }
-            recetas.findByFolioIgnoreCase(ServicioCarrito.folio(hoy, cama.getIdIngreso())).ifPresent(r -> recetasDelCarrito.add(r.getId()));
+            recetas.findByFolioIgnoreCase(ServicioCarrito.folio(hoy, cama.getIdIngreso())).ifPresent(r -> {
+                recetasDelCarrito.add(r.getId());
+                // Firma la hoja quien da de baja ESTE despacho (antes se quedaba quien la creó en la mañana).
+                haero.update("UPDATE farmacia_hoja_baja SET usuario_id = ? WHERE receta_id = ?", usuario.getId(), r.getId());
+            });
             recetas.findByFolioIgnoreCase(ServicioCarrito.folio(hoy, cama.getIdIngreso()))
                     .filter(receta -> !hojasBaja.existsByRecetaId(receta.getId()))
                     .ifPresent(receta -> {
@@ -389,6 +393,8 @@ public class ServicioHojasCarrito {
         Receta receta = recetas.findByFolioIgnoreCase(ServicioCarrito.folio(dia, idIngreso)).orElseThrow();
         String espacio = carrito.internadoOEgresado(idIngreso).espacio();
         // La hoja de ese día (si el paciente ya se había surtido ese día, su área se respeta).
+        // Si la hoja de ese día ya existía, la firma quien registra este surtido.
+        haero.update("UPDATE farmacia_hoja_baja SET usuario_id = ? WHERE receta_id = ?", usuario.getId(), receta.getId());
         String central = haero.queryForList("SELECT central FROM farmacia_hoja_baja WHERE receta_id = ?", String.class, receta.getId()).stream().findFirst()
                 .orElseGet(() -> {
                     String area = haero.queryForObject("SELECT central FROM hosp_cama WHERE espacio = ?", String.class, espacio);
