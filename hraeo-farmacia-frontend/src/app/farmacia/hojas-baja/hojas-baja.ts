@@ -93,6 +93,9 @@ export class HojasBaja {
         this.cambiandoFecha.set(null);
         this.error.set('');
         this.aviso.set(cambiadas ? `Fecha cambiada al ${this.nuevaFecha.split('-').reverse().join('/')}. El folio cambió al que le toca por su fecha: reimprime su hoja.` : 'Ya tenía esa fecha; no se cambió nada.');
+        // El surtido se mueve a su nueva fecha: el filtro se abre hasta ese día para que no parezca que desapareció.
+        if (this.nuevaFecha < this.desde) this.desde = this.nuevaFecha;
+        if (this.nuevaFecha > this.hasta) this.hasta = this.nuevaFecha;
         this.cargar();
       },
       error: (e) => this.error.set(mensajeDeError(e, 'No se pudo cambiar la fecha.')),
