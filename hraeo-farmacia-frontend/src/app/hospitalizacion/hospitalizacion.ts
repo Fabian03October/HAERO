@@ -66,6 +66,7 @@ type Candidato = CandidatoCarrito & { historial?: boolean; fecha?: string; llave
 import { abrirEn, abrirHojaBaja, pestanaParaImprimir, ultimaHoja } from '../farmacia/hojas-baja/abrir-hoja-baja';
 import { BuscadorMedicamento } from '../farmacia/buscador-medicamento/buscador-medicamento';
 import { Medicamento } from '../almacen/almacen-api';
+import { Notificaciones } from '../shared/notificaciones/notificaciones';
 @Component({
   selector: 'app-hospitalizacion',
   imports: [NgTemplateOutlet, CantidadPiezas, Paginador, MarcaSeguridad, FormsModule, Topbar, Sidebar, EscanerCamara, BuscadorMedicamento, CambiarClave],
@@ -88,6 +89,7 @@ export class Hospitalizacion {
   // Hospitalización la usa solo Farmacia.
   readonly items: ItemMenu[] = FARMACIA_MENU;
   private readonly router = inject(Router);
+  private readonly notificaciones = inject(Notificaciones);
 
   readonly areas = signal<AreaHospitalizacion[]>([]);
   readonly area = signal<string>('');
@@ -1052,11 +1054,15 @@ export class Hospitalizacion {
       error: (error) => {
         this.terminando.set(false);
         if (error?.status === 409 && !confirmarCancelados) {
-          if (confirm(mensajeDeError(error, 'Hay medicamentos por decidir en el carrito.') +
-            '\n\nLo que no saques del carrito cuenta como YA APLICADO y se queda en la baja. ¿Finalizar así?')) {
-            return this.terminarCarrito(true, pestana);
-          }
+          // La pregunta va en la misma pantalla (la del navegador se quedaba escondida detrás de la pestaña en blanco).
           pestana?.close();
+          void this.notificaciones.confirmar({
+            titulo: 'Hay medicamentos por decidir',
+            mensaje: mensajeDeError(error, 'Hay medicamentos por decidir en el carrito.')
+              + ' Lo que no saques del carrito cuenta como YA APLICADO y se queda en la baja.',
+            textoAceptar: 'Finalizar así',
+            textoCancelar: 'Revisar primero',
+          }).then((ok) => { if (ok) this.terminarCarrito(true); });
           return;
         }
         pestana?.close();
