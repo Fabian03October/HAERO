@@ -1,5 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
+import { Observable, forkJoin, map } from 'rxjs';
 import { mensajeDeError } from '../../almacen/almacen-api';
 import { HojaBaja, HospitalizacionApi } from '../hospitalizacion-api';
 
@@ -30,7 +31,15 @@ export class ImprimirBajas {
     const volumen = this.api.bajasVolumen(central, dia, folio ? Number(folio) : undefined);
     const porPaciente = this.api.hojasBaja(central, dia, ingreso ? Number(ingreso) : undefined, parametros.get('cierre') ?? undefined);
     const alta = parametros.get('alta');
-    const hojas = alta
+    // ?h=...&h=...: varias hojas elegidas en el historial, en una sola impresión.
+    const varias = parametros.getAll('h').map((h): Observable<HojaBaja[]> => {
+      if (h.startsWith('e:')) return this.api.hojaBajaEntrega(h.slice(2));
+      const [c, d, i, cierre] = h.slice(2).split('|');
+      return this.api.hojasBaja(c, d, Number(i), cierre || undefined);
+    });
+    const hojas = varias.length
+      ? forkJoin(varias).pipe(map((listas) => listas.flat()))
+      : alta
       ? this.api.hojaAlta(Number(alta))
       : entrega
       ? this.api.hojaBajaEntrega(entrega)

@@ -13,6 +13,21 @@ export function abrirHojaBaja(surtido: { id: number; central?: string | null; di
   abrirEn(`/farmacia/hospitalizacion/imprimir/bajas?${params}`, pestana);
 }
 
+// Una hoja como parámetro "h" para imprimir varias juntas: "p:central|dia|ingreso|cierre" (paciente) o "e:1,2" (entregas).
+export function parametroHoja(s: { id: number; central?: string | null; diaHoja?: string | null; ingreso?: number | null; entregas?: number[];
+                                   cierre?: string | null }): string {
+  return s.central && s.diaHoja && s.ingreso
+    ? `p:${s.central}|${s.diaHoja}|${s.ingreso}|${s.cierre ?? ''}`
+    : `e:${(s.entregas?.length ? s.entregas : [s.id]).join(',')}`;
+}
+
+/** Varias hojas de baja en una sola impresión (cada una en su hoja). */
+export function abrirVariasHojas(surtidos: Parameters<typeof parametroHoja>[0][]): void {
+  const params = new URLSearchParams();
+  surtidos.forEach((s) => params.append('h', parametroHoja(s)));
+  abrirEn(`/farmacia/hospitalizacion/imprimir/bajas?${params}`);
+}
+
 // Chrome bloquea las pestañas que se abren después de esperar al servidor: se abre vacía al dar clic
 // (pestanaParaImprimir) y aquí se le pone la hoja; sin pestaña, se abre una nueva.
 export function pestanaParaImprimir(): Window | null {

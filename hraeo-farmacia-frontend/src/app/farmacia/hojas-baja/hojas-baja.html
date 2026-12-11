@@ -42,6 +42,7 @@
             </div>
             <div class="acciones">
               <button class="btn" type="submit" [disabled]="cargando()">{{ cargando() ? 'Buscando…' : 'Buscar' }}</button>
+              <button class="btn" type="button" [disabled]="!elegidas().size" (click)="imprimirElegidas()">🖨 Imprimir seleccionadas ({{ elegidas().size }})</button>
               <button class="btn secondary" type="button" [disabled]="generandoCenso()" (click)="descargarCenso()">{{ generandoCenso() ? 'Armando…' : '⬇ Censo (Excel)' }}</button>
               <button class="btn secondary" type="button" [disabled]="generandoCenso()" (click)="descargarCenso('pdf')">⬇ Censo (PDF)</button>
             </div>
@@ -50,11 +51,12 @@
           <div class="table-wrap">
             <table>
               <thead>
-                <tr><th>Fecha</th><th>Folio</th><th>Área</th><th>Paciente</th><th>Receta / solicitud</th><th class="number">Piezas</th><th>Surtió</th><th></th></tr>
+                <tr><th></th><th>Fecha</th><th>Folio</th><th>Área</th><th>Paciente</th><th>Receta / solicitud</th><th class="number">Piezas</th><th>Surtió</th><th></th></tr>
               </thead>
               <tbody>
                 @for (s of pag.visibles(); track s.id) {
                   <tr>
+                    <td><input type="checkbox" [attr.aria-label]="'Elegir hoja ' + s.folio" [checked]="elegidas().has(s.id)" (change)="alternarHoja(s)" /></td>
                     <td>{{ fechaHora(s.fecha) }}</td>
                     <td>{{ s.folio }}@if (s.entregas.length > 1) { <small class="sub">{{ s.entregas.length }} medicamentos surtidos</small> }</td>
                     <td>{{ etiquetaArea[s.area] }}</td>
@@ -72,7 +74,7 @@
                   </tr>
                   @if (cambiandoFecha() === s.id) {
                     <tr>
-                      <td colspan="8">
+                      <td colspan="9">
                         <div class="en-linea">
                           <label class="field">Fecha real <input type="date" name="nuevaFecha" [min]="inicioAnio" [max]="hoyIso" [(ngModel)]="nuevaFecha" /></label>
                           <span class="motivos-rapidos">@for (m of motivosFecha; track m) {<button type="button" class="chip" [class.activo]="motivoFecha === m" (click)="motivoFecha = motivoFecha === m ? '' : m">{{ m }}</button>}</span>
@@ -85,7 +87,7 @@
                     </tr>
                   }
                 } @empty {
-                  <tr><td colspan="8" class="empty">{{ cargando() ? 'Buscando…' : 'No hay surtidos con esos filtros.' }}</td></tr>
+                  <tr><td colspan="9" class="empty">{{ cargando() ? 'Buscando…' : 'No hay surtidos con esos filtros.' }}</td></tr>
                 }
               </tbody>
             </table>

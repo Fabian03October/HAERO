@@ -8,7 +8,7 @@ import { Paginacion, Paginador } from '../../shared/paginador/paginador';
 import { mensajeDeError } from '../../almacen/almacen-api';
 import { FARMACIA_MENU } from '../farmacia-nav';
 import { FarmaciaApi, SurtidoHistorial } from '../farmacia-api';
-import { abrirHojaBaja } from './abrir-hoja-baja';
+import { abrirHojaBaja, abrirVariasHojas } from './abrir-hoja-baja';
 
 // Historial de surtidos de todas las áreas: cada uno con su hoja de baja para reimprimir.
 @Component({
@@ -128,6 +128,15 @@ export class HojasBaja {
 
   imprimir(s: SurtidoHistorial): void {
     abrirHojaBaja(s);
+  }
+
+  // Varias hojas a la vez: se marcan y salen juntas en una sola impresión.
+  readonly elegidas = signal<ReadonlyMap<number, SurtidoHistorial>>(new Map());
+  alternarHoja(s: SurtidoHistorial): void {
+    this.elegidas.update((m) => { const n = new Map(m); if (n.has(s.id)) n.delete(s.id); else n.set(s.id, s); return n; });
+  }
+  imprimirElegidas(): void {
+    if (this.elegidas().size) abrirVariasHojas([...this.elegidas().values()]);
   }
 
   fechaHora(valor: string): string {
