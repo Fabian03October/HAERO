@@ -101,7 +101,7 @@ export class Devoluciones {
   readonly motivo = signal('');
   // Motivos más comunes; ninguno es obligatorio.
   readonly motivosRapidos = [
-    'Error al despachar', 'Cambio de tratamiento', 'Alta del paciente', 'Suspensión médica',
+    'Error de captura', 'Cambio de tratamiento', 'Alta del paciente', 'Suspensión médica',
     'Defunción', 'Paciente no lo necesitó', 'Sobró del tratamiento', 'Caja dañada',
   ];
   readonly otro = signal(false);
@@ -109,7 +109,7 @@ export class Devoluciones {
     this.otro.set(!this.otro());
     this.motivo.set('');
   }
-  // Por qué se devuelve: un error al despachar deja lo devuelto pendiente; una receta cancelada la cierra.
+  // Por qué se devuelve: un error de captura deja lo devuelto pendiente; una receta cancelada la cierra.
   readonly cancelarReceta = signal(false);
   private readonly api = inject(FarmaciaApi);
   // Si la búsqueda trae varias entregas (por ejemplo, por expediente), se elige una.

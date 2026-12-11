@@ -47,7 +47,7 @@ class SurtidoDiaAnteriorTest {
         LocalDate dia = hoy.minusDays(2);
         Assumptions.assumeTrue(dia.getYear() == hoy.getYear(), "Cerca del 1 de enero la prueba no aplica");
 
-        var surtido = hojas.surtirDiaAnterior(ingreso, dia, clave, 2, null, null, usuario);
+        var surtido = hojas.surtirDiaAnterior(ingreso, dia, clave, 2, null, null, null, usuario);
 
         String folio = "HOSP-" + dia.format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE) + "-" + ingreso;
         Map<String, Object> entrega = haero.queryForMap("""
@@ -61,12 +61,12 @@ class SurtidoDiaAnteriorTest {
         assertThat(haero.queryForObject("SELECT h.folio_anual FROM farmacia_hoja_baja h JOIN farmacia_receta r ON r.id = h.receta_id WHERE r.folio = ?",
                 Integer.class, folio)).isNotNull();
         // Otro medicamento en la misma sesión del carrito con esa fecha: misma hoja (mismo cierre), no una nueva.
-        var otro = hojas.surtirDiaAnterior(ingreso, dia, clave, 1, null, surtido.cierre(), usuario);
+        var otro = hojas.surtirDiaAnterior(ingreso, dia, clave, 1, null, surtido.cierre(), null, usuario);
         assertThat(otro.cierre()).isEqualTo(surtido.cierre());
 
-        assertThatThrownBy(() -> hojas.surtirDiaAnterior(ingreso, hoy.minusDays(5), clave, 1, null, null, usuario))
+        assertThatThrownBy(() -> hojas.surtirDiaAnterior(ingreso, hoy.minusDays(5), clave, 1, null, null, null, usuario))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("no tenía indicado");
-        assertThatThrownBy(() -> hojas.surtirDiaAnterior(ingreso, hoy, clave, 1, null, null, usuario))
+        assertThatThrownBy(() -> hojas.surtirDiaAnterior(ingreso, hoy, clave, 1, null, null, null, usuario))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("día anterior");
 
         // Ya salió de la cama (egreso de hoy): no tiene carrito, así que lo de hoy también se registra aquí.
@@ -75,7 +75,7 @@ class SurtidoDiaAnteriorTest {
                 VALUES (-990002, -990002, ?, ?, 'PRUEBA', ?, 1, NULL, SYSDATETIME())
                 """, ingreso, clave, Timestamp.valueOf(hoy.minusDays(4).atTime(9, 0)));
         haero.update("UPDATE hosp_estancia SET activa = 0, egreso_detectado = SYSDATETIME() WHERE id_ingreso = ?", ingreso);
-        var deHoy = hojas.surtirDiaAnterior(ingreso, hoy, clave, 1, null, null, usuario);
+        var deHoy = hojas.surtirDiaAnterior(ingreso, hoy, clave, 1, null, null, null, usuario);
         assertThat(deHoy.dia()).isEqualTo(hoy);
     }
 
