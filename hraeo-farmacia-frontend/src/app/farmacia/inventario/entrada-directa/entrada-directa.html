@@ -67,8 +67,10 @@
         <section class="card">
           <h2>3. Lo que va a entrar ({{ lista().length }} renglones · {{ totalPiezas() }} piezas)</h2>
           @if (lista().length) {
-            <table>
-              <thead><tr><th>Clave</th><th>Lote</th><th>Caducidad</th><th class="num">Piezas</th><th>Estante</th><th></th></tr></thead>
+            <div class="table-wrap">
+            <table class="tabla-entrada">
+              <colgroup><col /><col class="c-lote" /><col class="c-fecha" /><col class="c-piezas" /><col class="c-estante" /><col class="c-accion" /></colgroup>
+              <thead><tr><th>Medicamento</th><th>Lote</th><th>Caducidad</th><th class="num">Piezas</th><th>Estante</th><th></th></tr></thead>
               <tbody>
                 @for (r of lista(); track $index; let i = $index) {
                   <tr>
@@ -82,6 +84,7 @@
                 }
               </tbody>
             </table>
+            </div>
             <div class="en-linea">
               <label class="field motivo">Motivo (opcional)
                 <input [(ngModel)]="motivo" maxlength="300" list="motivos-entrada" placeholder="Por ejemplo, traspaso de Intelisis 1234" />
@@ -101,8 +104,10 @@
             @if (avisoPendiente()) {
               <div class="banner info flota">{{ avisoPendiente() }}</div>
             }
-            <table>
-              <thead><tr><th>Clave</th><th>Lote</th><th class="num">Piezas</th><th>Código de barras</th><th>Estante</th></tr></thead>
+            <div class="table-wrap">
+            <table class="tabla-entrada">
+              <colgroup><col /><col class="c-lote" /><col class="c-piezas" /><col class="c-codigo" /><col class="c-estante-campo" /></colgroup>
+              <thead><tr><th>Medicamento</th><th>Lote</th><th class="num">Piezas</th><th>Código de barras</th><th>Estante</th></tr></thead>
               <tbody>
                 @for (l of pendientes(); track l.id) {
                   <tr>
@@ -110,22 +115,25 @@
                     <td>{{ l.lote }}<small>Cad. {{ fecha(l.caducidad) }}</small></td>
                     <td class="num">{{ l.piezas }}</td>
                     <td>
-                      @if (l.codigos.length) { <small>Ya tiene: {{ l.codigos.join(', ') }}</small> }
-                      <input #cod placeholder="Escanea la caja" (keyup.enter)="codigoPendiente(l, cod.value); cod.value = ''" />
+                      @if (l.codigos.length) { <small class="ya-tiene">Ya tiene: {{ l.codigos.join(', ') }}</small> }
+                      <input #cod class="campo" placeholder="Escanea la caja" (keyup.enter)="codigoPendiente(l, cod.value); cod.value = ''" />
                     </td>
-                    <td><input #est maxlength="40" placeholder="Ej. A3" (keyup.enter)="estantePendiente(l, est.value)" /></td>
+                    <td><input #est class="campo" maxlength="40" placeholder="Ej. A3" (keyup.enter)="estantePendiente(l, est.value)" /></td>
                   </tr>
                 }
               </tbody>
             </table>
+            </div>
           </section>
         }
 
         <section class="card">
           <h2>Entradas directas recientes</h2>
           @if (recientes().length) {
-            <table>
-              <thead><tr><th>Entrada</th><th>Fecha</th><th>Quién</th><th>Clave</th><th>Lote</th><th class="num">Piezas</th><th>Motivo</th></tr></thead>
+            <div class="table-wrap">
+            <table class="tabla-entrada">
+              <colgroup><col class="c-entrada" /><col class="c-fecha-hora" /><col class="c-quien" /><col /><col class="c-lote" /><col class="c-piezas" /><col class="c-motivo" /></colgroup>
+              <thead><tr><th>Entrada</th><th>Fecha</th><th>Quién</th><th>Medicamento</th><th>Lote</th><th class="num">Piezas</th><th>Motivo</th></tr></thead>
               <tbody>
                 @for (r of recientes(); track $index) {
                   <tr>
@@ -140,6 +148,7 @@
                 }
               </tbody>
             </table>
+            </div>
           } @else {
             <p class="nota">Todavía no hay entradas directas.</p>
           }
