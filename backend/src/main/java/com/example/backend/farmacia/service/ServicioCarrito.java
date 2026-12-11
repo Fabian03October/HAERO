@@ -595,6 +595,7 @@ public class ServicioCarrito {
             surtidos.computeIfAbsent(rs.getString(1), k -> new ArrayList<>()).add(new HistorialCamaResponse.Surtido(dia,
                     rs.getTimestamp(3).toLocalDateTime(), rs.getInt(4), rs.getString(5)));
         }, PREFIJO_FOLIO + "%-" + idIngreso);
+        Map<String, String> equivalentes = equivalentes(idIngreso);
         return haero.query("""
                 SELECT indicado_en, clave, medicamento, dosis, unidad, via, cada, cada_unidad, activo, suspendido_en, folio
                 FROM hosp_medicamento WHERE id_ingreso = ? ORDER BY indicado_en DESC, id DESC
@@ -607,12 +608,13 @@ public class ServicioCarrito {
             Integer f = rs.wasNull() ? null : folio;
             Timestamp indicado = rs.getTimestamp(1);
             Timestamp suspendido = rs.getTimestamp(10);
-            String clave = rs.getString(2);
+            String claveIndicada = rs.getString(2);
+            String clave = equivalentes.getOrDefault(origenSinClave(claveIndicada, rs.getString(3)), claveIndicada);
             return new HistorialCamaResponse.Indicacion(indicado == null ? null : indicado.toLocalDateTime(), clave, rs.getString(3),
                     ServicioSincronizacionHospitalizacion.posologia(d, rs.getString(5), rs.getString(6), c, rs.getString(8)),
                     rs.getBoolean(9), suspendido == null ? null : suspendido.toLocalDateTime(), f,
                     clave == null ? 0 : surtidos.getOrDefault(clave, List.of()).stream().mapToInt(HistorialCamaResponse.Surtido::piezas).sum(),
-                    clave == null ? List.of() : surtidos.getOrDefault(clave, List.of()));
+                    clave == null ? List.of() : surtidos.getOrDefault(clave, List.of()), claveIndicada);
         }, idIngreso);
     }
 

@@ -536,14 +536,24 @@ export class Hospitalizacion {
   // Sin código de barras: se surte desde el renglón del paciente (lote por FEFO).
   // "Elegir clave" (llega sin clave del catálogo) o "Cambiar clave" (el médico escribió una que no es): solo para este
   // paciente o para todos, con motivo.
-  readonly clavePara = signal<{ cama: CamaCarrito; linea: LineaCarrito } | null>(null);
+  readonly clavePara = signal<{ cama: Pick<CamaCarrito, 'idIngreso' | 'espacio'>; linea: Pick<LineaCarrito, 'claveIndicada' | 'medicamento'> } | null>(null);
+  /** Historial: la misma ventana de "Cambiar clave", para una indicación de cualquier día (o de un paciente que ya salió). */
+  cambiarClaveHistorial(idIngreso: number, h: { espacio: string }, i: IndicacionEstancia): void {
+    this.clavePara.set({ cama: { idIngreso, espacio: h.espacio }, linea: { claveIndicada: i.claveIndicada ?? i.clave, medicamento: i.medicamento } });
+  }
   /** La ventana queda arriba de la lista: se lleva la vista hasta ella para que se vea qué se está cambiando. */
   abrirCambioClave(cama: CamaCarrito, linea: LineaCarrito): void {
     this.clavePara.set({ cama, linea });
   }
 
-  claveCambiada(linea: LineaCarrito, c: ClaveCambiada): void {
+  claveCambiada(linea: Pick<LineaCarrito, 'medicamento'>, c: ClaveCambiada): void {
+    const idIngreso = this.clavePara()?.cama.idIngreso;
     this.clavePara.set(null);
+    // Si se cambió desde el Historial, se recarga con la clave nueva (y se sueltan las marcas de la clave de antes).
+    if (idIngreso != null && this.modal()?.tipo === 'HISTORIAL') {
+      this.egresadoElegidos.set(new Map());
+      this.cargarHistorial(idIngreso);
+    }
     this.avisarCarrito(`${linea.medicamento}: se surte con ${c.clave} (${c.nombre}) ${c.paraTodos ? 'para todos los pacientes' : 'solo para este paciente'}.`, 'info');
     this.cargarCarrito();
   }

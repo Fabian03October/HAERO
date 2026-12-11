@@ -620,9 +620,16 @@
                 }
               </span>
               <span class="estado-linea" [class.surtido]="i.activo" [class.pendiente]="sinSurtir(h, i.clave)">{{ sinSurtir(h, i.clave) ? 'Sin surtir' : i.activo ? 'Activa' : 'Suspendida' }}</span>
-              @if (puedeSurtir && i.clave && modal()?.tipo === 'HISTORIAL') {
-                <button class="btn secondary chico" type="button" title="Surtir un aditivo para esta solución (ej. potasio), con el día en que se dio"
-                        (click)="abrirAditivoHistorial(id, h, i)">+ Aditivo</button>
+              @if (puedeSurtir && modal()?.tipo === 'HISTORIAL') {
+                <details class="menu">
+                  <summary class="icono" [attr.aria-label]="'Más opciones de ' + i.medicamento">⋯</summary>
+                  <div class="menu-lista" (click)="$any($event.currentTarget).parentElement.open = false">
+                    <button type="button" (click)="cambiarClaveHistorial(id, h, i)">{{ i.clave ? 'Cambiar clave' : 'Elegir clave' }}</button>
+                    @if (i.clave) {
+                      <button type="button" title="Surtir un aditivo para esta solución (ej. potasio), con el día en que se dio" (click)="abrirAditivoHistorial(id, h, i)">+ Aditivo</button>
+                    }
+                  </div>
+                </details>
               }
               @if (puedeSurtir) {
                 @if (yaEnTarjeta(id, i)) {
