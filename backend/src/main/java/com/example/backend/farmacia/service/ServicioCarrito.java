@@ -541,7 +541,8 @@ public class ServicioCarrito {
      * aunque después se haya cancelado. Toda la estancia, desde el 1 de enero; si el paciente ya salió, también hoy.
      */
     @Transactional
-    public EntregaResponse surtirDiaAnterior(int idIngreso, LocalDate dia, String claveSurtida, Integer piezas, String lote, String nombreUsuario) {
+    public EntregaResponse surtirDiaAnterior(int idIngreso, LocalDate dia, String claveSurtida, Integer piezas, String lote, String aditivoDeSolucion,
+                                             String nombreUsuario) {
         String clave = ServicioInventarioFarmacia.texto(claveSurtida);
         if (clave == null || piezas == null || piezas <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indica la clave y las piezas que se surtieron");
@@ -553,11 +554,14 @@ public class ServicioCarrito {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Elige un día anterior a hoy, desde el 1 de enero");
         }
         Internado internado = internadoOEgresado(idIngreso);
-        if (!indicadoEseDia(idIngreso, dia, clave)) {
+        // Aditivo (ej. potasio para la Hartmann): basta con que la solución estuviera indicada ese día; se da de baja la clave del aditivo.
+        String aditivoDe = ServicioInventarioFarmacia.texto(aditivoDeSolucion);
+        String requerida = aditivoDe != null ? aditivoDe : clave;
+        if (!indicadoEseDia(idIngreso, dia, requerida)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El " + dia.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
-                    + " el paciente de la cama " + internado.espacio + " no tenía indicado " + clave);
+                    + " el paciente de la cama " + internado.espacio + " no tenía indicado " + requerida);
         }
-        return registrarEnReceta(internado, dia, clave, piezas, lote, null, nombreUsuario);
+        return registrarEnReceta(internado, dia, clave, piezas, lote, aditivoDe, nombreUsuario);
     }
 
     /** Estaba indicado ese día: se indicó antes de que terminara y seguía activo o se canceló ese día o después. */

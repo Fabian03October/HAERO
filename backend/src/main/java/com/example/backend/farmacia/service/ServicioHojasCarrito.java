@@ -374,17 +374,17 @@ public class ServicioHojasCarrito {
      */
     @Transactional
     public SurtidoDiaAnterior surtirDiaAnterior(int idIngreso, LocalDate dia, String clave, Integer piezas, String lote, LocalDateTime cierre,
-                                                String nombreUsuario) {
+                                                String aditivoDe, String nombreUsuario) {
         // Carrito con fecha de otro día: todo lo surtido en esa sesión comparte el cierre (una hoja por paciente, no una por medicamento).
         LocalDateTime ahora = LocalDateTime.now();
         boolean mismaSesion = cierre != null && cierre.toLocalDate().equals(ahora.toLocalDate()) && !cierre.isAfter(ahora);
-        return registrarDiaAnterior(idIngreso, dia, clave, piezas, lote, nombreUsuario, mismaSesion ? cierre : ahora);
+        return registrarDiaAnterior(idIngreso, dia, clave, piezas, lote, aditivoDe, nombreUsuario, mismaSesion ? cierre : ahora);
     }
 
     // ahora: el mismo para todos los lotes de un despacho, así salen juntos en su hoja.
-    private SurtidoDiaAnterior registrarDiaAnterior(int idIngreso, LocalDate dia, String clave, Integer piezas, String lote, String nombreUsuario,
+    private SurtidoDiaAnterior registrarDiaAnterior(int idIngreso, LocalDate dia, String clave, Integer piezas, String lote, String aditivoDe, String nombreUsuario,
                                                     LocalDateTime ahora) {
-        var entrega = carrito.surtirDiaAnterior(idIngreso, dia, clave, piezas, lote, nombreUsuario);
+        var entrega = carrito.surtirDiaAnterior(idIngreso, dia, clave, piezas, lote, aditivoDe, nombreUsuario);
         Usuario usuario = inventario.usuario(nombreUsuario);
         Receta receta = recetas.findByFolioIgnoreCase(ServicioCarrito.folio(dia, idIngreso)).orElseThrow();
         String espacio = carrito.internadoOEgresado(idIngreso).espacio();
@@ -460,7 +460,7 @@ public class ServicioHojasCarrito {
         carrito.quitar(quitar, nombreUsuario);
         SurtidoDiaAnterior ultimo = null;
         for (var lote : porLote.entrySet()) {
-            ultimo = registrarDiaAnterior(idIngreso, dia, clave, lote.getValue(), lote.getKey(), nombreUsuario, ahora);
+            ultimo = registrarDiaAnterior(idIngreso, dia, clave, lote.getValue(), lote.getKey(), null, nombreUsuario, ahora);
         }
         return ultimo;
     }

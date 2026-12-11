@@ -606,6 +606,10 @@
                 }
               </span>
               <span class="estado-linea" [class.surtido]="i.activo" [class.pendiente]="sinSurtir(h, i.clave)">{{ sinSurtir(h, i.clave) ? 'Sin surtir' : i.activo ? 'Activa' : 'Suspendida' }}</span>
+              @if (puedeSurtir && i.clave && modal()?.tipo === 'HISTORIAL') {
+                <button class="btn secondary chico" type="button" title="Surtir un aditivo para esta solución (ej. potasio), con el día en que se dio"
+                        (click)="abrirAditivoHistorial(id, h, i)">+ Aditivo</button>
+              }
               @if (puedeSurtir) {
                 @if (yaEnTarjeta(id, i)) {
                   <span class="sub">✔ En su tarjeta</span>
@@ -720,6 +724,9 @@
                   <button class="cerrar-x" type="button" aria-label="Cerrar" (click)="cerrarAditivo()">⊗</button>
                 </div>
                 <small class="sub">Busca la clave que vas a surtir (basta con unos números, ej. 0524 cloruro de potasio). Se da de baja esa clave; la solución no.</small>
+                @if (ad.fecha) {
+                  <label class="sub">Se dio el día <input type="date" [min]="eneroCarrito" [max]="hoyCarrito" [ngModel]="ad.fecha" (ngModelChange)="fechaAditivo($event)" /></label>
+                }
                 @if (ad.agregados?.length) {
                   <small class="sub">Ya van: <b>{{ ad.agregados!.join(' · ') }}</b>. ¿Otro aditivo para esta solución?</small>
                 }

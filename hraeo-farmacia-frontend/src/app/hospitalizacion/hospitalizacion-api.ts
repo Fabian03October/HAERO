@@ -388,8 +388,8 @@ export class HospitalizacionApi {
 
   /** Surtido de un día anterior que no se capturó (aunque después se cancelara): queda con esa fecha y su propia hoja. */
   /** cierre: el del surtido anterior de la misma sesión con esa fecha, para que todo salga en una sola hoja por paciente. */
-  surtirDiaAnterior(idIngreso: number, dia: string, clave: string, piezas: number, lote?: string, cierre?: string): Observable<SurtidoDiaAnterior> {
-    return this.http.post<SurtidoDiaAnterior>(`${API_BASE_URL}/farmacia/carrito/surtir-dia-anterior`, { idIngreso, dia, clave, piezas, lote, cierre }, this.cabeceras());
+  surtirDiaAnterior(idIngreso: number, dia: string, clave: string, piezas: number, lote?: string, cierre?: string, aditivoDe?: string | null): Observable<SurtidoDiaAnterior> {
+    return this.http.post<SurtidoDiaAnterior>(`${API_BASE_URL}/farmacia/carrito/surtir-dia-anterior`, { idIngreso, dia, clave, piezas, lote, cierre, aditivoDe }, this.cabeceras());
   }
 
   /** Carrito abierto: lo ya metido de esa clave se surtió otro día; sale de hoy y queda en ese día (mismos lotes, su hoja). */

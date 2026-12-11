@@ -563,8 +563,27 @@ export class Hospitalizacion {
   // Aditivo de una solución sin escanear: se busca la clave (ej. "0524" potasio) y se surte para esa cama y solución.
   // Una solución puede llevar varios aditivos (o varias piezas de uno): tras meter uno, se vuelve a abrir para agregar otro
   // hasta "Listo". agregados: lo ya metido en esta vuelta, para que se vea.
-  readonly aditivoPara = signal<{ cama: CamaCarrito; linea: LineaCarrito; agregados?: string[] } | null>(null);
-  private aditivoAbierto: { cama: CamaCarrito; linea: LineaCarrito; agregados: string[] } | null = null;
+  // fecha: aditivo desde el Historial, para la solución de un día anterior (o de un paciente que ya salió).
+  readonly aditivoPara = signal<{ cama: Pick<CamaCarrito, 'idIngreso' | 'espacio' | 'paciente'>; linea: Pick<LineaCarrito, 'clave' | 'medicamento'>;
+    agregados?: string[]; fecha?: string } | null>(null);
+  private aditivoAbierto: { cama: Pick<CamaCarrito, 'idIngreso' | 'espacio' | 'paciente'>; linea: Pick<LineaCarrito, 'clave' | 'medicamento'>;
+    agregados: string[]; fecha?: string } | null = null;
+
+  /** Historial: aditivo para una solución indicada; se elige el día en que se dio (de inicio ayer, o el día elegido del egresado). */
+  abrirAditivoHistorial(idIngreso: number, h: { espacio: string; paciente: string | null }, i: IndicacionEstancia): void {
+    if (!i.clave) return;
+    const ayer = new Date(`${this.hoyCarrito}T12:00:00`);
+    ayer.setDate(ayer.getDate() - 1);
+    const fecha = this.egresadoDia() || (this.camaDe(idIngreso) ? ayer.toLocaleDateString('en-CA') : this.hoyCarrito);
+    this.aditivoAbierto = { cama: { idIngreso, espacio: h.espacio, paciente: h.paciente }, linea: { clave: i.clave, medicamento: i.medicamento },
+      agregados: [], fecha };
+    this.aditivoPara.set(this.aditivoAbierto);
+  }
+  fechaAditivo(fecha: string): void {
+    if (!this.aditivoAbierto || !fecha) return;
+    this.aditivoAbierto.fecha = fecha;
+    this.aditivoPara.set({ ...this.aditivoAbierto });
+  }
   abrirAditivo(cama: CamaCarrito, linea: LineaCarrito): void {
     this.aditivoAbierto = { cama, linea, agregados: [] };
     this.aditivoPara.set(this.aditivoAbierto);
@@ -578,8 +597,17 @@ export class Hospitalizacion {
     if (!a) return;
     this.aditivoPara.set(null);
     const candidato: Candidato = { idIngreso: a.cama.idIngreso, espacio: a.cama.espacio, paciente: a.cama.paciente, sugeridas: 0, entregadas: 0,
-      aditivoDe: a.linea.clave, aditivoNombre: a.linea.medicamento };
+      aditivoDe: a.linea.clave, aditivoNombre: a.linea.medicamento, fecha: a.fecha };
     this.prepararSurtido({ clave: m.clave, medicamento: m.nombreGenerico, lote: null, candidatos: [candidato] }, candidato);
+  }
+
+  // Aditivo: se vuelve a ofrecer otro para la misma solución (hasta "Listo").
+  private otroAditivo(candidato: Candidato, piezas: number, medicamento: string): void {
+    const ad = this.aditivoAbierto;
+    if (candidato.aditivoDe && ad && ad.linea.clave === candidato.aditivoDe && ad.cama.idIngreso === candidato.idIngreso) {
+      ad.agregados = [...ad.agregados, `${piezas} pz de ${medicamento}`];
+      this.aditivoPara.set({ ...ad });
+    }
   }
 
   surtirRenglon(cama: CamaCarrito, linea: LineaCarrito): void {
@@ -927,16 +955,20 @@ export class Hospitalizacion {
         this.cargarHistorial(candidato.idIngreso);
       }
     };
-    if (fecha < this.hoyCarrito && !candidato.aditivoDe) {
+    // Día anterior, o un paciente que ya salió (no tiene carrito de hoy): se guarda en la hoja de ese día.
+    if (fecha < this.hoyCarrito || (!!candidato.fecha && !this.camaDe(candidato.idIngreso))) {
       const sesion = this.sesionDiaAnterior();
       this.surtiendo.set(true);
-      this.api.surtirDiaAnterior(candidato.idIngreso, fecha, escaneo.clave, piezas, lote, sesion?.dia === fecha ? sesion.cierre : undefined).subscribe({
+      this.api.surtirDiaAnterior(candidato.idIngreso, fecha, escaneo.clave, piezas, lote, sesion?.dia === fecha ? sesion.cierre : undefined,
+        candidato.aditivoDe).subscribe({
         next: (r) => {
           this.surtiendo.set(false);
           this.anotarSesion(r);
           listo();
           this.porSurtir.set(null);
           this.candidato.set(null);
+          this.otroAditivo(candidato, piezas, escaneo.medicamento);
+          if (this.modal()?.idIngreso === candidato.idIngreso) this.cargarHistorial(candidato.idIngreso);
           this.avisarCarrito(`Guardado con fecha del ${this.diaLargo(r.dia)}: ${piezas} pzs de ${escaneo.medicamento} (cama ${candidato.espacio}). `
             + 'Al terminar, imprime las hojas de ese día con el botón "Imprimir hojas" de arriba.', 'info');
           this.cargarCarrito();
@@ -958,12 +990,7 @@ export class Hospitalizacion {
         this.avisarCarrito(`Surtido a cama ${candidato.espacio}: ${piezas} pzs de ${escaneo.medicamento}. Lote ${lotes}.`, 'info');
         this.porSurtir.set(null);
         this.candidato.set(null);
-        // Aditivo: se vuelve a ofrecer otro para la misma solución (hasta "Listo").
-        const ad = this.aditivoAbierto;
-        if (candidato.aditivoDe && ad && ad.linea.clave === candidato.aditivoDe && ad.cama.idIngreso === candidato.idIngreso) {
-          ad.agregados = [...ad.agregados, `${piezas} pz de ${escaneo.medicamento}`];
-          this.aditivoPara.set({ ...ad });
-        }
+        this.otroAditivo(candidato, piezas, escaneo.medicamento);
         this.cargarCarrito();
         this.campoCodigo()?.nativeElement.focus();
       },
