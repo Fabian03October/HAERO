@@ -1141,7 +1141,8 @@ public class ServicioQuimioterapia {
                             + " no alcanza la dosis de " + cantidad.stripTrailingZeros().toPlainString() + " " + (unidad == null ? "" : unidad)
                             + ": se necesitan al menos " + minimo);
                 }
-                if (disponible.compareTo(cantidad) > 0 && !DESTINOS_SOBRANTE.contains(destino)) {
+                // Set.of(...).contains(null) truena: sin destino se pide igual que con uno que no existe.
+                if (disponible.compareTo(cantidad) > 0 && (destino == null || !DESTINOS_SOBRANTE.contains(destino))) {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Sobra parte de un frasco de " + surtida
                             + ": indica si se desecha (merma) o se guarda (resguardo)");
                 }
