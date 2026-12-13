@@ -11,10 +11,41 @@ Lo que se sube a git son **los guiones**: `comun.py` y `videos/*.py`. Los videos
 
 | # | Video | Guion | Estado |
 |---|---|---|---|
-| 01 | Ventanilla: Entrega con receta | `videos/ventanilla_entrega.py` | Primera versión, en revisión |
+| 01 | Ventanilla: Entrega con receta | `videos/ventanilla_entrega.py` | En revisión |
+| 02 | Ventanilla: Recetas parciales | `videos/ventanilla_recetas_parciales.py` | En revisión |
+| 03 | Ventanilla: Devoluciones | `videos/ventanilla_devoluciones.py` | En revisión |
+| 04 | Hospitalización: mapa de camas y carrito | `videos/hospitalizacion_carrito.py` | En revisión |
+| 05 | Quimioterapia | `videos/quimioterapia.py` | En revisión |
+| 06 | Quirófano: cajas y catálogo | `videos/quirofano.py` | En revisión |
+| 07 | Solicitudes a Almacén | `videos/solicitudes_almacen.py` | En revisión |
+| 08 | Recepción de despachos | `videos/recepcion_despachos.py` | En revisión |
+| 09 | Devolución de stock (alta) | `videos/devolucion_stock.py` | En revisión |
+| 10 | Existencias | `videos/existencias.py` | En revisión |
+| 11 | Caducados y mermas | `videos/caducados_mermas.py` | En revisión |
+| 12 | Hojas de baja | `videos/hojas_de_baja.py` | En revisión |
+| 13 | Baja en Intelisis | `videos/baja_intelisis.py` | En revisión |
+| 14 | Trazabilidad | `videos/trazabilidad.py` | En revisión |
+| 15 | ¿Cómo devuelvo o cancelo? Cada caso | `videos/como_devuelvo.py` | En revisión |
+| 16 | Tiempo real y a destiempo | `videos/tiempo_real_destiempo.py` | En revisión |
+| 17 | Entrada directa | `videos/entrada_directa.py` | En revisión |
+| 18 | Preguntas frecuentes (una tarjeta por pregunta) | `videos/preguntas_frecuentes.py` | En revisión |
+| 19 | Reportes: cuáles hay y para qué sirven | `videos/reportes.py` | En revisión |
 
-Orden acordado: primero **Farmacia**, en el orden del manual `docs/manuales/Manual ilustrado SICOMED Farmacia -
-Despachadores.pdf`. **Almacén y Supervisión todavía no**: van a tener ajustes.
+**Manual.** `manual_farmacia.py` genera `docs/manuales/Manual SICOMED Farmacia.pdf`: el manual completo de Farmacia (una
+página por pantalla, pasos, "Ojo", el video de cada tema, casos especiales, preguntas frecuentes, reportes y glosario), con
+capturas del local y nombres ficticios. Si cambia una pantalla, se corrige el texto en el script y se vuelve a generar:
+`PYTHONPATH=. .venv/bin/python manual_farmacia.py`. Para una tarjeta de capítulo en un video: `v.capitulo("Pregunta 1", "texto")`.
+
+Orden acordado: primero **Farmacia**, en el orden del manual `docs/manuales/Manual SICOMED Farmacia.pdf` (lo genera
+`manual_farmacia.py`; reemplazó al manual ilustrado de despachadores). **Almacén y Supervisión todavía no**: van a tener ajustes.
+
+**Privacidad.** La base local trae pacientes y médicos **reales** (espejo de Intelisis). `comun.py` cambia sus nombres
+por nombres ficticios dentro del navegador del video (`PRIVACIDAD_JS`); la base no se toca. No abras en un video la
+nota del médico ni PDFs que genere el backend: esos no pasan por el filtro.
+
+**Volver a grabar.** Casi todos los guiones no guardan nada, o llegan a la confirmación y la cancelan. Los que sí
+guardan: 01 (paciente y folio nuevos cada vez), 03 (devuelve 1 pieza de una entrega de prueba; ver el guion) y 04
+(surte 1 pieza con S.S.E.).
 
 ## Cómo generar un video
 
@@ -41,7 +72,14 @@ La sesión no usa contraseña. `comun.py` firma un token con el mismo secreto qu
 
 ## Cómo escribir uno nuevo
 
-Copia un guion de `videos/` y cambia los pasos. Los pasos disponibles:
+Copia un guion de `videos/` y cambia los pasos. Empieza con
+`with Video("02-nombre-del-archivo", titulo="Título que sale en la intro", modulo="Farmacia · Área") as v:`.
+La intro (tarjeta de SICOMED con logo y narración) y el cierre se ponen solos.
+
+Calidad: la página se dibuja a 1536×864 con zoom 1.25 y se graba cuadro por cuadro en 1920×1080 (Full HD). No se usa
+la grabadora de Playwright porque comprime mucho y se ve pixeleado.
+
+Los pasos disponibles:
 
 - `v.ir("/farmacia/...")` abre una pantalla.
 - `v.decir("texto", en="selector")` narra con subtítulo y, si se da `en`, resalta eso mientras habla.
@@ -52,7 +90,8 @@ Copia un guion de `videos/` y cambia los pasos. Los pasos disponibles:
 Recomendaciones:
 
 - Antes de grabar, revisa el recorrido con capturas: es más barato que grabar y descubrir el error al final.
-- Usa folios nuevos en cada corrida (ver `FOLIO` en el 01) para poder volver a grabar.
+- Usa folio y expediente nuevos en cada corrida (ver `FOLIO` y `EXPEDIENTE` en el 01) para poder volver a grabar: si se repite
+  el paciente, SICOMED avisa que ya se le entregó y el guion se atora.
 - Los selectores van por el texto o el placeholder que ve el usuario. Si cambia el texto de un botón en la
   pantalla, hay que cambiarlo también aquí.
 - La voz se pide a Microsoft (edge-tts) y se guarda en `cache/`. Si el texto no cambia, no se vuelve a pedir. Solo

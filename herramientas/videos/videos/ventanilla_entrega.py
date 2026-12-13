@@ -3,9 +3,10 @@ import random
 
 from comun import Video
 
-FOLIO = f"R-2026-{random.randint(100000, 999999)}"  # folio nuevo cada vez, para que se pueda volver a grabar
+FOLIO = f"R-2026-{random.randint(100000, 999999)}"  # folio y expediente nuevos cada vez, para que se pueda volver a grabar
+EXPEDIENTE = str(random.randint(900000, 999999))
 
-with Video("01-ventanilla-entrega-con-receta") as v:
+with Video("01-ventanilla-entrega-con-receta", titulo="Entrega con receta", modulo="Farmacia · Ventanilla") as v:
     v.ir("/farmacia")
     v.decir("Hola. En este video vas a aprender a registrar la entrega de una receta en Ventanilla.")
     v.decir("En el menú de la izquierda abre Ventanilla y entra a Entrega con receta.")
@@ -14,7 +15,7 @@ with Video("01-ventanilla-entrega-con-receta") as v:
     v.decir("Son tres pasos: el paciente y su receta, escanear las cajas, y confirmar.")
 
     v.decir("Primero busca al paciente. Puedes buscarlo por expediente, nombre, CURP o el folio de la receta.", en="text=Buscar al paciente por")
-    v.escribir("#paciente", "900777")
+    v.escribir("#paciente", EXPEDIENTE)
     v.clic("button:has-text('Buscar')")
     v.decir("Normalmente aquí aparece el paciente con sus recetas de Intelisis. "
             "Si Intelisis no responde, como en este ejemplo, captura el nombre tal como viene en la receta y da clic en Usar.",
