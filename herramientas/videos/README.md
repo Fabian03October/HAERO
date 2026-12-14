@@ -30,6 +30,7 @@ Lo que se sube a git son **los guiones**: `comun.py` y `videos/*.py`. Los videos
 | 17 | Entrada directa | `videos/entrada_directa.py` | En revisión |
 | 18 | Preguntas frecuentes (una tarjeta por pregunta) | `videos/preguntas_frecuentes.py` | En revisión |
 | 19 | Reportes: cuáles hay y para qué sirven | `videos/reportes.py` | En revisión |
+| 20 | Quimio: compartir frascos entre dos pacientes | `videos/quimio_compartir_frascos.py` | En revisión |
 
 **Manual.** `manual_farmacia.py` genera `docs/manuales/Manual SICOMED Farmacia.pdf`: el manual completo de Farmacia (una
 página por pantalla, pasos, "Ojo", el video de cada tema, casos especiales, preguntas frecuentes, reportes y glosario), con
