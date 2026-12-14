@@ -27,6 +27,8 @@ with Video("05-quimioterapia", titulo="Quimioterapia", modulo="Farmacia · Atenc
     v.clic(v.page.locator("main button:text-is('Surtir')").first, pausa=2500)
 
     v.decir("Arriba ves al paciente, el diagnóstico y la fecha en que se requiere.")
+    if v.page.locator("#sin-intelisis").count():  # el espejo local corre sin Intelisis: se llena sin narrarlo
+        v.page.fill("#sin-intelisis", "Revisé el expediente con Oncología")
     v.decir("A la izquierda están los medicamentos de la nota del médico. SICOMED sugiere las claves de cada uno, "
             "con lo que hay en Farmacia. Tú eliges la clave.", en="text=Medicamentos de la nota")
     v.decir("Para el nivolumab da clic en la clave. SICOMED calcula cuántos frascos se necesitan para la dosis.",
@@ -40,10 +42,23 @@ with Video("05-quimioterapia", titulo="Quimioterapia", modulo="Farmacia · Atenc
     for _ in range(2):
         v.clic("main button:has-text('No se surte (sin existencia)')", pausa=1000)
 
+    # Remanente: una pieza menos de nivolumab, y lo que falta sale de un frasco guardado.
+    piezas = v.page.locator("main input[aria-label='Corregir piezas']").first
+    nivolumab = int(piezas.input_value()) - 1
+    v.decir("A veces la dosis no se completa con frascos nuevos, porque una parte sale de un frasco que ya tenían guardado. "
+            "Entonces pon las piezas que sí se entregan.", en=piezas)
+    piezas.fill(str(nivolumab))
+    piezas.press("Enter")
+    v.pausa(1.2)
+    remanente = v.page.locator("main label:has-text('sale de un remanente guardado')").first
+    v.decir("SICOMED te avisa cuánto falta para la dosis. Marca: El resto sale de un remanente guardado. "
+            "Así ya te deja registrar, y queda anotado que esa parte salió del remanente.", en=remanente)
+    v.clic(remanente, pausa=1000)
+
     v.decir("Paso tres: pasa las cajas por el lector, en cualquier orden. SICOMED las acomoda en su medicamento.",
             en="#escaner-surtido")
     v.escribir("#escaner-surtido", "PRUEBA-010.000.6109.00", enter=True, pausa=800)
-    for codigo, veces in (("PRUEBA-010.000.6109.00", 4), ("PRUEBA-010.000.0406.00", 1)):
+    for codigo, veces in (("PRUEBA-010.000.6109.00", nivolumab - 1), ("PRUEBA-010.000.0406.00", 1)):
         for _ in range(veces):  # las demás cajas, como si pasaran por el lector
             v.page.fill("#escaner-surtido", codigo)
             v.page.press("#escaner-surtido", "Enter")
@@ -58,7 +73,7 @@ with Video("05-quimioterapia", titulo="Quimioterapia", modulo="Farmacia · Atenc
 
     v.decir("Ahora da clic en Registrar entrega.", en="main button:has-text('Registrar entrega')")
     v.clic("main button:has-text('Registrar entrega')", pausa=1500)
-    v.decir("SICOMED te muestra el resumen: lo que se entrega, el sobrante, y lo que no se surte con su motivo. "
+    v.decir("SICOMED te muestra el resumen: lo que se entrega, el sobrante, lo que sale del remanente, y lo que no se surte con su motivo. "
             "Si está bien, da clic en Sí, registrar. Se descuenta del inventario de Farmacia.",
             en="text=¿Registrar la entrega?")
     v.decir("Si quieres corregir algo antes, da clic en Revisar.", en="main button:text-is('Revisar')")

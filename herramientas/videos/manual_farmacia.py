@@ -165,6 +165,8 @@ SECCIONES = [
       "Si de algo no hay, márcalo <b>No se surte (sin existencia)</b>.",
       "<b>Escanea</b> las cajas en cualquier orden.",
       "Si sobra parte del último frasco, elige: <b>se desecha</b> (merma) o <b>se guarda</b> (estabilidad).",
+      "Si falta un poco para la dosis porque sale de un frasco ya guardado (ej. 400 mg nuevos + 20 mg guardados = 420 mg), "
+      "marca <b>El resto sale de un remanente guardado</b>.",
       "Da clic en <b>Registrar entrega</b>, revisa y da <b>Sí, registrar</b>."],
      ["<b>Reprogramar</b> cambia la fecha si el paciente viene otro día. <b>Su hoja</b> imprime la solicitud.",
       "Tu hoja de baja sale abajo, en Quimioterapias surtidas."], "05"),
@@ -302,6 +304,9 @@ PREGUNTAS = [
     ("¿Cómo agrego un aditivo a una solución?",
      "Internado, hoy: ⋯ del renglón de la solución › <b>Surtir aditivo</b>. Días anteriores: <b>🕘 Historial</b> › ⋯ › <b>+ Aditivo</b>, con su fecha. "
      "Ya se fue: en su historial, <b>+ Aditivo</b> (se guarda junto con Registrar)."),
+    ("Quimio: la dosis es 420 mg, entrego 2 frascos de 200 y los 20 mg salen de uno guardado. No me deja avanzar.",
+     "Deja las piezas en 2 y marca <b>El resto sale de un remanente guardado</b>. Ya te deja registrar, "
+     "y queda anotado que esos 20 mg salieron del remanente."),
 ]
 
 NO_HACE = [
