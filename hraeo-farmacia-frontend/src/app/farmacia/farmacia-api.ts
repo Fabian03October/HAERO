@@ -597,7 +597,7 @@ export interface RenglonQuimioRequest {
   dosisCantidad: number | null;
   dosisUnidad: string | null;
   contenidoPorPieza: number | null;
-  destinoSobrante: 'MERMA' | 'RESGUARDO' | null;
+  destinoSobrante: 'MERMA' | 'RESGUARDO' | 'REMANENTE' | null;
   // Escaneo continuo: piezas por lote (deben sumar "piezas"); si viene, manda sobre "lote".
   lotes: { lote: string | null; piezas: number; codigo: string | null }[] | null;
   // No se entrega (sin existencia, o no se maneja y el paciente lo compra); lo demás sí.

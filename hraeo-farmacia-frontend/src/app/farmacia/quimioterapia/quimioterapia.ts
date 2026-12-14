@@ -54,7 +54,7 @@ interface RenglonQuimio {
   dosisCantidad: number | null;
   dosisUnidad: string;
   contenidoPorPieza: number | null;
-  destinoSobrante: 'MERMA' | 'RESGUARDO' | null;
+  destinoSobrante: 'MERMA' | 'RESGUARDO' | 'REMANENTE' | null;
   // Escaneo continuo: una entrada por pieza escaneada (codigo = el de la caja, fefo = la caja no traía lote).
   escaneos: { lote: string; caducidad: string; codigo: string; fefo: boolean }[];
   // No se puede escanear (sin código o sin lector): se usa "lote" (vacío = el que caduca primero).
@@ -379,8 +379,8 @@ export class Quimioterapia {
       const entregada = this.entregadoSinDevolver().get(this.claveSurtida(r));
       if (entregada) faltan.push(`quitar ${this.claveSurtida(r)}: ya se entregó en la sesión ${entregada.sesion} y no se ha devuelto`);
       if (this.pideMotivoAlternativa(r) && !r.motivoAlternativa.trim()) faltan.push(`el motivo de surtir la alternativa de ${r.principal.clave}`);
-      if ((this.sobrante(r) ?? 0) > 0 && !r.destinoSobrante) faltan.push(`qué se hace con el sobrante de ${this.claveSurtida(r)}`);
-      if (this.sobrante(r) !== null && this.sobrante(r)! < 0) {
+      if ((this.sobrante(r) ?? 0) > 0 && (!r.destinoSobrante || r.destinoSobrante === 'REMANENTE')) faltan.push(`qué se hace con el sobrante de ${this.claveSurtida(r)}`);
+      if (this.sobrante(r) !== null && this.sobrante(r)! < 0 && r.destinoSobrante !== 'REMANENTE') {
         const nota = this.notaDe(r);
         const cob = nota && this.cobertura(nota);
         faltan.push(cob && cob.faltan > 0
@@ -2085,7 +2085,7 @@ export class Quimioterapia {
           dosisCantidad: this.dosisDelRenglon(r),
           dosisUnidad: this.dosisDelRenglon(r) ? r.dosisUnidad : null,
           contenidoPorPieza: this.notaDe(r)?.solucion ? null : r.contenidoPorPieza,
-          destinoSobrante: (this.sobrante(r) ?? 0) > 0 ? r.destinoSobrante : null,
+          destinoSobrante: (this.sobrante(r) ?? 0) !== 0 ? r.destinoSobrante : null,
         })),
         justificacionSinIntelisis: this.sinIntelisis() ? this.justificacionSinIntelisis().trim() : null,
         fecha: this.fechaSurtido(),

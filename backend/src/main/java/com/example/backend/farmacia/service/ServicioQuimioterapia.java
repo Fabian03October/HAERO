@@ -90,6 +90,7 @@ public class ServicioQuimioterapia {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ServicioQuimioterapia.class);
     static final String PREFIJO_FOLIO = "QUIM-";
     private static final Set<String> DESTINOS_SOBRANTE = Set.of("MERMA", "RESGUARDO");
+    private static final String REMANENTE = "REMANENTE";
 
     // Filtros de la lista de solicitudes de Oncología.
     static final String POR_SURTIR = "POR_SURTIR";
@@ -1135,11 +1136,12 @@ public class ServicioQuimioterapia {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La dosis y el contenido por frasco de " + surtida + " deben ser mayores a cero");
                 }
                 BigDecimal disponible = porPieza.multiply(BigDecimal.valueOf(renglon.piezas()));
-                if (disponible.compareTo(cantidad) < 0) {
+                // Lo que falta puede salir de un remanente guardado (REMANENTE); no se lleva la cuenta del remanente.
+                if (disponible.compareTo(cantidad) < 0 && !REMANENTE.equals(destino)) {
                     int minimo = cantidad.divide(porPieza, 0, RoundingMode.CEILING).intValue();
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Con " + renglon.piezas() + " piezas de " + surtida
                             + " no alcanza la dosis de " + cantidad.stripTrailingZeros().toPlainString() + " " + (unidad == null ? "" : unidad)
-                            + ": se necesitan al menos " + minimo);
+                            + ": se necesitan al menos " + minimo + ", o marca que el resto sale de un remanente guardado");
                 }
                 // Set.of(...).contains(null) truena: sin destino se pide igual que con uno que no existe.
                 if (disponible.compareTo(cantidad) > 0 && (destino == null || !DESTINOS_SOBRANTE.contains(destino))) {

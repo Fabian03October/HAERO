@@ -1008,7 +1008,12 @@
                                          placeholder="Sí hay de {{ r.principal.clave }}: ¿por qué se surte la alternativa?" />
                                 }
                                 @if (sob !== null && sob < 0) {
-                                  <p class="ts-aviso mal">No alcanza: faltan {{ -sob }} {{ r.dosisUnidad }} para {{ dosisDelRenglon(r) }} {{ r.dosisUnidad }}. Sube las piezas o suma otra presentación en el paso 2.</p>
+                                  <p class="ts-aviso" [class.mal]="r.destinoSobrante !== 'REMANENTE'">Faltan {{ -sob }} {{ r.dosisUnidad }} para {{ dosisDelRenglon(r) }} {{ r.dosisUnidad }}. Sube las piezas, suma otra presentación en el paso 2, o:</p>
+                                  <label class="check-confirmar">
+                                    <input type="checkbox" [checked]="r.destinoSobrante === 'REMANENTE'"
+                                           (change)="cambiarRenglon(r.id, { destinoSobrante: $any($event.target).checked ? 'REMANENTE' : null })" />
+                                    El resto ({{ -sob }} {{ r.dosisUnidad }}) sale de un remanente guardado
+                                  </label>
                                 } @else if (sob !== null && sob > 0) {
                                   <div class="ts-motivo">
                                     <span>Sobran <b>{{ sob }} {{ r.dosisUnidad }}</b> del último frasco:</span>
@@ -1072,6 +1077,7 @@
                     <strong>{{ claveSurtida(r) }}</strong> {{ r.usar === 'ALTERNATIVA' && r.alternativa ? r.alternativa.nombre : r.principal.nombre }}
                     · {{ r.noSurtido ? 'no se surte: ' + r.motivoNoSurtido : r.piezas + ' pz' + (lotesEscaneados(r).length > 1 ? ' (' + lotesEscaneados(r).length + ' lotes)' : '') }}
                     {{ !r.noSurtido && (sobrante(r) ?? 0) > 0 ? '· sobrante ' + (r.destinoSobrante === 'MERMA' ? 'se desecha' : 'se guarda') : '' }}
+                    {{ !r.noSurtido && (sobrante(r) ?? 0) < 0 ? '· ' + -sobrante(r)! + ' ' + r.dosisUnidad + ' salen de un remanente guardado' : '' }}
                   </li>
                 }
               </ul>
@@ -1140,7 +1146,7 @@
                       <td class="nombre">
                         @for (r of q.renglones; track $index) {
                           <span class="alternativa-usada" [class.no-surtido-texto]="r.noSurtido">
-                            {{ r.claveSurtida }} {{ r.medicamento }} · {{ r.dosis }} · {{ r.noSurtido ? 'NO SURTIDO: ' + r.motivoNoSurtido : r.piezas + ' pz' + (r.motivoParcial ? ' · PARCIAL: ' + r.motivoParcial : '') }}{{ r.claveSurtida !== r.claveIndicada ? ' (alternativa de ' + r.claveIndicada + (r.motivoAlternativa ? ': ' + r.motivoAlternativa : '') + ')' : '' }}{{ r.sobrante ? ' · sobrante ' + r.sobrante + ' ' + r.dosisUnidad + ' (' + (r.destinoSobrante === 'MERMA' ? 'merma' : 'resguardo') + ')' : '' }}
+                            {{ r.claveSurtida }} {{ r.medicamento }} · {{ r.dosis }} · {{ r.noSurtido ? 'NO SURTIDO: ' + r.motivoNoSurtido : r.piezas + ' pz' + (r.motivoParcial ? ' · PARCIAL: ' + r.motivoParcial : '') }}{{ r.claveSurtida !== r.claveIndicada ? ' (alternativa de ' + r.claveIndicada + (r.motivoAlternativa ? ': ' + r.motivoAlternativa : '') + ')' : '' }}{{ r.sobrante && r.destinoSobrante === 'REMANENTE' ? ' · ' + -r.sobrante + ' ' + r.dosisUnidad + ' de un remanente guardado' : r.sobrante ? ' · sobrante ' + r.sobrante + ' ' + r.dosisUnidad + ' (' + (r.destinoSobrante === 'MERMA' ? 'merma' : 'resguardo') + ')' : '' }}
                           </span>
                         }
                       </td>
