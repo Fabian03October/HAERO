@@ -628,6 +628,7 @@ export interface EntradaDirectaRenglon {
   lote: string;
   caducidad: string;
   piezas: number;
+  piezasPorCaja?: number | null;
 }
 
 export interface CodigoMedicamento {
@@ -763,6 +764,8 @@ export interface RegistrarQuimio {
   // Si Intelisis no responde: cómo se confirmó al paciente (expediente físico).
   justificacionSinIntelisis: string | null;
   fecha?: string | null;
+  // Tratamiento de varios días o por ciclo: se vuelve a dar lo entregado en un día anterior de la misma solicitud.
+  otroDiaDelTratamiento?: boolean;
 }
 
 export interface QuimioRegistrada {
@@ -1133,6 +1136,14 @@ export class FarmaciaApi {
 
   entradasDirectas(): Observable<EntradaDirectaRenglon[]> {
     return this.http.get<EntradaDirectaRenglon[]>(`${this.base}/entrada-directa`, this.cabeceras());
+  }
+
+  /** Todas las entradas directas de un periodo (para descargar). Sin fechas: todas. */
+  entradasDirectasPeriodo(desde: string, hasta: string): Observable<EntradaDirectaRenglon[]> {
+    const p = new URLSearchParams();
+    if (desde) p.set('desde', desde);
+    if (hasta) p.set('hasta', hasta);
+    return this.http.get<EntradaDirectaRenglon[]>(`${this.base}/entrada-directa/periodo?${p}`, this.cabeceras());
   }
 
   /** Clave a la que pertenece un código de barras de caja; error 404 si todavía no se conoce. */

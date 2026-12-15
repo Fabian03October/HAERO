@@ -376,8 +376,10 @@ export class Quimioterapia {
         if (!r.motivoNoSurtido.trim()) faltan.push(`por qué no se surte ${this.claveSurtida(r)}`);
         continue;
       }
-      const entregada = this.entregadoSinDevolver().get(this.claveSurtida(r));
-      if (entregada) faltan.push(`quitar ${this.claveSurtida(r)}: ya se entregó en la sesión ${entregada.sesion} y no se ha devuelto`);
+      const entregada = this.entregadoQueBloquea().get(this.claveSurtida(r));
+      if (entregada) faltan.push(entregada.dia && entregada.dia < this.fechaSurtido()
+        ? `marcar «Es otro día del tratamiento» o quitar ${this.claveSurtida(r)}: ya se entregó en la sesión ${entregada.sesion}`
+        : `quitar ${this.claveSurtida(r)}: ya se entregó hoy en la sesión ${entregada.sesion} y no se ha devuelto`);
       if (this.pideMotivoAlternativa(r) && !r.motivoAlternativa.trim()) faltan.push(`el motivo de surtir la alternativa de ${r.principal.clave}`);
       if ((this.sobrante(r) ?? 0) > 0 && (!r.destinoSobrante || r.destinoSobrante === 'REMANENTE')) faltan.push(`qué se hace con el sobrante de ${this.claveSurtida(r)}`);
       if (this.sobrante(r) !== null && this.sobrante(r)! < 0 && r.destinoSobrante !== 'REMANENTE') {
@@ -905,22 +907,40 @@ export class Quimioterapia {
    * vuelven a surtir. Si se devolvieron (Ventanilla › Devoluciones), se liberan.
    */
   readonly entregadoSinDevolver = computed(() => {
-    const mapa = new Map<string, { sesion: number; folioEntrega: string; piezas: number }>();
+    const mapa = new Map<string, { sesion: number; folioEntrega: string; piezas: number; dia: string }>();
     for (const s of this.sesiones()?.sesiones ?? []) {
       for (const p of s.partidas ?? []) {
         const pendiente = p.entregada - (p.devuelta ?? 0);
         if (pendiente <= 0) continue;
         const previo = mapa.get(p.clave);
-        mapa.set(p.clave, { sesion: s.sesion, folioEntrega: s.folioEntrega, piezas: (previo?.piezas ?? 0) + pendiente });
+        const dia = (s.fecha ?? '').slice(0, 10);
+        mapa.set(p.clave, { sesion: s.sesion, folioEntrega: s.folioEntrega, piezas: (previo?.piezas ?? 0) + pendiente,
+          dia: previo && previo.dia > dia ? previo.dia : dia });
       }
     }
     return mapa;
   });
 
+  /**
+   * Tratamiento de varios días o por ciclo ("DIA 1, DIA 2 Y 3", "POR 5 DIAS"): el paciente regresa otro día por la
+   * misma solicitud. Marcado, lo entregado en un día anterior se vuelve a surtir; lo del mismo día sigue bloqueado.
+   */
+  readonly otroDiaTratamiento = signal(false);
+  /** Hay algo entregado en un día anterior al del surtido: se ofrece marcar "Es otro día del tratamiento". */
+  readonly entregadoOtroDia = computed(() =>
+    [...this.entregadoSinDevolver().values()].some((e) => !!e.dia && e.dia < this.fechaSurtido()),
+  );
+  /** Lo que de verdad no se puede volver a dar: lo entregado el mismo día, o de otro día si no se marcó el ciclo. */
+  readonly entregadoQueBloquea = computed(() => {
+    const otroDia = this.otroDiaTratamiento();
+    const dia = this.fechaSurtido();
+    return new Map([...this.entregadoSinDevolver()].filter(([, e]) => !(otroDia && !!e.dia && e.dia < dia)));
+  });
+
   /** Si este medicamento de la nota ya se entregó y no se ha devuelto, no se puede elegir otra vez. */
-  bloqueoDe(m: MedicamentoEnNota): { clave: string; sesion: number; folioEntrega: string; piezas: number } | null {
+  bloqueoDe(m: MedicamentoEnNota): { clave: string; sesion: number; folioEntrega: string; piezas: number; dia: string } | null {
     for (const h of this.historialDe(m).surtido) {
-      const info = this.entregadoSinDevolver().get(h.clave);
+      const info = this.entregadoQueBloquea().get(h.clave);
       if (info) return { clave: h.clave, ...info };
     }
     return null;
@@ -1507,6 +1527,7 @@ export class Quimioterapia {
   /** Si la solicitud ya se surtió antes (otra sesión o ciclo), se avisa y debe ser el mismo paciente. */
   private consultarSesiones(): void {
     this.sesiones.set(null);
+    this.otroDiaTratamiento.set(false);
     this.api.sesionesQuimio(this.folio().trim()).subscribe({ next: (s) => this.sesiones.set(s), error: () => this.sesiones.set(null) });
   }
 
@@ -2089,6 +2110,7 @@ export class Quimioterapia {
         })),
         justificacionSinIntelisis: this.sinIntelisis() ? this.justificacionSinIntelisis().trim() : null,
         fecha: this.fechaSurtido(),
+        otroDiaDelTratamiento: this.otroDiaTratamiento() && this.entregadoOtroDia(),
       })
       .subscribe({
         next: (registrada) => {
@@ -2127,6 +2149,7 @@ export class Quimioterapia {
     this.noExiste.set(false);
     this.cambiarPaciente();
     this.sesiones.set(null);
+    this.otroDiaTratamiento.set(false);
     this.intelisisCaido.set(false);
     this.nombreManual.set('');
     this.justificacionSinIntelisis.set('');

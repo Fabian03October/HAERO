@@ -482,6 +482,17 @@
             </div>
           }
 
+          @if (entregadoOtroDia()) {
+            <!-- Tratamiento de varios días o por ciclo: el paciente regresa otro día por la misma solicitud. -->
+            <label class="otro-dia" [class.activo]="otroDiaTratamiento()">
+              <input type="checkbox" [ngModel]="otroDiaTratamiento()" (ngModelChange)="otroDiaTratamiento.set($event)" />
+              <span>
+                <b>📅 Es otro día del tratamiento</b> (la nota indica varios días o ciclo: "DÍA 1, DÍA 2…", "POR 5 DÍAS")
+                <small>Lo que se entregó en días anteriores de esta solicitud se vuelve a surtir hoy, como una sesión nueva. Lo ya entregado hoy sigue sin poder darse dos veces.</small>
+              </span>
+            </label>
+          }
+
           <!-- Tabla de 1 clic: un renglón por medicamento de la nota; clic en la clave = se agrega. -->
           @if (detalle()?.medicamentos?.length) {
             <p class="eyebrow titulo-tabla">Medicamentos de la nota</p>
@@ -489,7 +500,7 @@
               <!-- Sesión 2 en adelante: lo que ya se surtió de esta misma solicitud y lo que falta. -->
               <div class="resumen-sesiones">
                 @if (rs.surtidos.length) { <span><b>✓ Ya entregado:</b> {{ rs.surtidos.join(', ') }}</span> }
-                @if (rs.faltan.length) { <span><b>Falta:</b> {{ rs.faltan.join(', ') }}</span> } @else { <span><b>Ya se entregó todo lo de la nota en sesiones anteriores.</b> Solo se libera lo que el paciente devuelva.</span> }
+                @if (rs.faltan.length) { <span><b>Falta:</b> {{ rs.faltan.join(', ') }}</span> } @else if (!otroDiaTratamiento()) { <span><b>Ya se entregó todo lo de la nota en sesiones anteriores.</b> Solo se libera lo que el paciente devuelva, o marca abajo si hoy es otro día del tratamiento.</span> }
               </div>
             }
             <div class="nota-dos-paneles">
@@ -588,7 +599,10 @@
                       } @else if (bloqueo && !agregados.length) {
                         <!-- Ya entregado en otra sesión de esta solicitud y sin devolver: no se vuelve a dar. -->
                         <div class="bloqueado">
-                          <strong>Ya se entregó ({{ bloqueo.piezas }} pz de {{ bloqueo.clave }}, sesión {{ bloqueo.sesion }}).</strong>
+                          <strong>Ya se entregó ({{ bloqueo.piezas }} pz de {{ bloqueo.clave }}, sesión {{ bloqueo.sesion }}{{ bloqueo.dia ? ', ' + (bloqueo.dia | date: 'dd/MM') : '' }}).</strong>
+                          @if (bloqueo.dia && bloqueo.dia < fechaSurtido()) {
+                            <small>Si la indicación es de varios días o por ciclo y hoy toca otra dosis, marca arriba <b>📅 Es otro día del tratamiento</b>.</small>
+                          }
                           <small>Si se recetó mal y el paciente lo regresó, registra la devolución en Ventanilla › Devoluciones con el folio <b>{{ bloqueo.folioEntrega }}</b>; después se libera aquí.</small>
                         </div>
                       } @else {

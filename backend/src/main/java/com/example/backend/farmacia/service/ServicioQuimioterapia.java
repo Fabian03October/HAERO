@@ -1217,10 +1217,22 @@ public class ServicioQuimioterapia {
         // Lo surtido incompleto en otra sesión sí se puede completar.
         Set<String> parciales = new HashSet<>(haero.queryForList("SELECT DISTINCT r.clave_surtida FROM quimio_preparacion p "
                 + "JOIN quimio_renglon r ON r.preparacion_id = p.id WHERE p.folio_solicitud = ? AND r.motivo_parcial IS NOT NULL", String.class, folio));
+        // Tratamiento de varios días o por ciclo ("DIA 1, DIA 2 Y 3", "POR 5 DIAS"): el paciente regresa otro día por la
+        // misma solicitud. Con "otro día del tratamiento" se vuelve a dar lo entregado en un día anterior; el mismo día no.
+        LocalDate diaDelSurtido = request.fecha() != null ? request.fecha() : LocalDate.now();
+        Map<String, LocalDate> ultimoDia = ultimoDiaEntregado(folio);
         for (String clave : surtidas) {
             if (sinDevolver.getOrDefault(clave, 0) > 0 && !parciales.contains(clave)) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "La clave " + clave + " ya se entregó en otra sesión de la solicitud "
-                        + folio + " y no se ha devuelto. Si hay que cambiarla, registra primero la devolución");
+                LocalDate ultimo = ultimoDia.get(clave);
+                boolean diaAnterior = ultimo != null && ultimo.isBefore(diaDelSurtido);
+                if (request.otroDiaDelTratamiento() && diaAnterior) {
+                    continue;
+                }
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "La clave " + clave + " ya se entregó "
+                        + (diaAnterior ? "el " + ultimo.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) : "este mismo día")
+                        + " en otra sesión de la solicitud " + folio + " y no se ha devuelto. "
+                        + (diaAnterior ? "Si la indicación es de varios días o por ciclo y hoy toca otra dosis, marca «Es otro día del tratamiento»"
+                                : "Si hay que cambiarla, registra primero la devolución"));
             }
         }
         for (String clave : noSurtidas.keySet()) {
@@ -1340,6 +1352,29 @@ public class ServicioQuimioterapia {
         Integer piezas = haero.queryForObject("SELECT COALESCE(SUM(piezas), 0) FROM farmacia_lote WHERE medicamento_clave = ? AND caducidad > ?",
                 Integer.class, clave, java.sql.Date.valueOf(LocalDate.now()));
         return piezas == null ? 0 : piezas;
+    }
+
+    /**
+     * Por clave, el último día en que se entregó (y no se ha devuelto todo) en la solicitud. Es el día de la entrega
+     * de Farmacia (el que se eligió como "fecha del surtido"), no el momento en que se capturó.
+     */
+    private Map<String, LocalDate> ultimoDiaEntregado(String folio) {
+        Map<String, LocalDate> dias = new HashMap<>();
+        haero.query("""
+                SELECT l.medicamento_clave, MAX(CAST(e.fecha AS date))
+                FROM quimio_preparacion q
+                JOIN farmacia_entrega e ON e.id = q.entrega_id
+                JOIN farmacia_entrega_partida p ON p.entrega_id = e.id
+                JOIN farmacia_lote l ON l.id = p.farmacia_lote_id
+                WHERE q.folio_solicitud = ? AND p.piezas - p.piezas_devueltas > 0
+                GROUP BY l.medicamento_clave
+                """, rs -> {
+            java.sql.Date dia = rs.getDate(2);
+            if (dia != null) {
+                dias.put(rs.getString(1), dia.toLocalDate());
+            }
+        }, folio);
+        return dias;
     }
 
     /** Partidas entregadas en una sesión de quimio, con las piezas que el paciente ya devolvió. */

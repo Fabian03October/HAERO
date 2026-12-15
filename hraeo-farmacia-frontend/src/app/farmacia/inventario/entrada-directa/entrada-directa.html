@@ -129,20 +129,50 @@
 
         <section class="card">
           <h2>Entradas directas recientes</h2>
-          @if (recientes().length) {
+
+          <div class="descarga">
+            <label>
+              <span>De quién</span>
+              <select [ngModel]="quienDescarga()" (ngModelChange)="quienDescarga.set($event)" name="quienDescarga">
+                <option value="">Todas las personas</option>
+                @if (yo()) { <option [value]="yo()">Solo las mías</option> }
+                @for (p of personas(); track p) { <option [value]="p">{{ p }}</option> }
+              </select>
+            </label>
+            <label>
+              <span>Desde</span>
+              <input type="date" [(ngModel)]="descargaDesde" name="descargaDesde" />
+            </label>
+            <label>
+              <span>Hasta</span>
+              <input type="date" [(ngModel)]="descargaHasta" name="descargaHasta" />
+            </label>
+            <div class="descarga-botones">
+              <button type="button" class="btn" [disabled]="descargando()" (click)="descargar('pdf')">
+                {{ descargando() === 'pdf' ? 'Generando…' : '⬇ PDF' }}
+              </button>
+              <button type="button" class="btn secondary" [disabled]="descargando()" (click)="descargar('excel')">
+                {{ descargando() === 'excel' ? 'Generando…' : '⬇ Excel' }}
+              </button>
+            </div>
+            <small class="descarga-nota">Sin fechas se descargan <strong>todas</strong> las entradas. Las piezas también salen en cajas.</small>
+            @if (avisoDescarga()) { <p class="descarga-aviso">{{ avisoDescarga() }}</p> }
+          </div>
+
+          @if (recientesVisibles().length) {
             <div class="table-wrap">
             <table class="tabla-entrada">
               <colgroup><col class="c-entrada" /><col class="c-fecha-hora" /><col class="c-quien" /><col /><col class="c-lote" /><col class="c-piezas" /><col class="c-motivo" /></colgroup>
               <thead><tr><th>Entrada</th><th>Fecha</th><th>Quién</th><th>Medicamento</th><th>Lote</th><th class="num">Piezas</th><th>Motivo</th></tr></thead>
               <tbody>
-                @for (r of recientes(); track $index) {
+                @for (r of recientesVisibles(); track $index) {
                   <tr>
                     <td>E-{{ r.entrada }}</td>
                     <td>{{ fecha(r.fecha.slice(0, 10)) }} {{ r.fecha.slice(11, 16) }}</td>
                     <td>{{ r.usuario }}</td>
                     <td><strong>{{ r.clave }}</strong><small>{{ r.nombre }}</small></td>
                     <td>{{ r.lote }}<small>Cad. {{ fecha(r.caducidad) }}</small></td>
-                    <td class="num">{{ r.piezas }}</td>
+                    <td class="num">{{ r.piezas }}@if (cajasTexto(r.piezas, r.piezasPorCaja); as c) {<small>{{ c }}</small>}</td>
                     <td>{{ r.motivo ?? '—' }}</td>
                   </tr>
                 }
@@ -150,7 +180,7 @@
             </table>
             </div>
           } @else {
-            <p class="nota">Todavía no hay entradas directas.</p>
+            <p class="nota">{{ recientes().length ? 'Esta persona no tiene entradas directas recientes.' : 'Todavía no hay entradas directas.' }}</p>
           }
         </section>
       </div>
