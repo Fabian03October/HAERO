@@ -34,6 +34,8 @@ public class MedicamentoResponse {
     // dadas de alta entran al inventario y se pueden despachar.
     private boolean dadoDeAlta;
     private int codigosBarras;
+    // Tiene piezas en Farmacia (aunque no tenga código): Ventanilla debe poder encontrarla. Solo lo llena listar().
+    private boolean conExistenciaFarmacia;
 
     // Seguridad del paciente. altoRiesgo es lo que se muestra: la marca de Almacén si la hay
     // (altoRiesgoMarcado) o, si no, lo que dice Intelisis (riesgo = ALTO).

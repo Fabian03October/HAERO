@@ -68,6 +68,21 @@ class ClaveEquivalenteTest {
     }
 
     @Test
+    void paraTodosSoloEnHospitalizacionYSoloHoy() {
+        String origen = "PRUEBA-PARA-TODOS";
+        cambios.cambiar(new CambioClaveRequest("VENTANILLA", "F-1", origen, null, "040.000.2106.00", true, "x"), usuario());
+        assertThat(ServicioCambioClave.equivalencias(haero, "HOSPITALIZACION", "1")).doesNotContainKey(origen);
+        assertThat(ServicioCambioClave.equivalencias(haero, "VENTANILLA", "F-2")).doesNotContainKey(origen);
+
+        cambios.cambiar(new CambioClaveRequest("HOSPITALIZACION", "1", origen, null, "040.000.2106.00", true, "x"), usuario());
+        assertThat(ServicioCambioClave.equivalencias(haero, "HOSPITALIZACION", "2")).containsEntry(origen, "040.000.2106.00");
+        assertThat(ServicioCambioClave.equivalencias(haero, "VENTANILLA", "F-2")).doesNotContainKey(origen);
+
+        haero.update("UPDATE farmacia_cambio_clave SET fecha = DATEADD(DAY, -1, fecha) WHERE clave_original = ?", origen);
+        assertThat(ServicioCambioClave.equivalencias(haero, "HOSPITALIZACION", "2")).doesNotContainKey(origen);
+    }
+
+    @Test
     void hermanasYValidaciones() {
         assertThat(ServicioCambioClave.base("010.000.5720.00")).isEqualTo("010.000.5720");
         assertThat(ServicioCambioClave.base("FCB-18")).isNull();

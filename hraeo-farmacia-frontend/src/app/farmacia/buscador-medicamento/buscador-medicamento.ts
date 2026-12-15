@@ -11,7 +11,7 @@ import { coincideClave } from '../../shared/buscar';
 const normalizar = (texto: string) => texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 // Buscador de claves del catálogo para Farmacia. Por omisión solo muestra las claves dadas de alta
-// en SICOMED (las que tienen código de caja; las demás no tienen inventario aquí). En el alta inicial
+// en SICOMED (con código de caja) o con piezas en Farmacia aunque no tengan código. En el alta inicial
 // se muestra todo el catálogo de Intelisis, porque ahí es donde se dan de alta.
 @Component({
   selector: 'app-buscador-medicamento',
@@ -28,16 +28,22 @@ export class BuscadorMedicamento {
   readonly elegido = output<Medicamento>();
 
   private readonly todas = signal<Medicamento[]>([]);
-  readonly catalogo = computed(() => (this.soloDadasDeAlta() ? this.todas().filter((item) => item.dadoDeAlta) : this.todas()));
+  readonly catalogo = computed(() => (this.soloDadasDeAlta() ? this.todas().filter((item) => item.dadoDeAlta || item.conExistenciaFarmacia) : this.todas()));
   readonly error = signal(false);
   readonly busqueda = signal('');
 
   readonly resultados = computed(() => {
     const texto = normalizar(this.busqueda().trim());
     if (!texto) return [];
+    // Cada palabra en cualquier orden: "tableta paracetamol" encuentra "PARACETAMOL 500 MG TABLETA".
+    const palabras = texto.split(/\s+/);
     const fuera = new Set(this.excluir());
     return this.catalogo()
-      .filter((item) => !fuera.has(item.clave) && (normalizar(`${item.clave} ${item.nombreGenerico}`).includes(texto) || coincideClave(item.clave, texto)))
+      .filter((item) => {
+        if (fuera.has(item.clave)) return false;
+        const nombre = normalizar(`${item.clave} ${item.nombreGenerico}`);
+        return coincideClave(item.clave, texto) || palabras.every((p) => nombre.includes(p));
+      })
       .slice(0, RESULTADOS);
   });
 

@@ -411,7 +411,7 @@
               <tbody>
                 @for (item of resumen(); track item.clave) {
                   @let poco = !item.porPeriodos && !item.noDispensada && item.entregada > 0 && item.entregada < item.indicada;
-                  @let detalle = item.noDispensada || item.estado === 'PARCIAL' || item.excede || poco || item.masDeDosMeses;
+                  @let detalle = item.noDispensada || item.estado === 'PARCIAL' || item.excede || poco || item.masDeDosMeses || item.indicadaReceta != null;
                   <tr [class.excede]="item.excede" [class.con-detalle]="detalle" [class.completa]="item.pendiente === 0 && !item.noDispensada && !item.excede">
                     <td class="medicamento">
                       <strong>{{ item.clave }}</strong> <app-marca-seguridad [clave]="item.clave" />
@@ -469,6 +469,25 @@
                             }
                             @if (item.excede) {
                               <small class="error-text">⚠ Das {{ item.entregada }} y la receta pide {{ item.indicada }}: {{ item.entregada - item.indicada }} de más, se descuadra contra Intelisis</small>
+                              @if (!recetaExistente()) {
+                                <div class="detalle-fila">
+                                  <small>¿El sistema leyó mal la receta (cajas como piezas)?</small>
+                                  <button type="button" class="btn secondary chico" (click)="corregirIndicada(item.clave, item.entregada)">La receta pide {{ item.entregada }} pz</button>
+                                </div>
+                              }
+                            }
+                            @if (item.indicadaReceta != null) {
+                              <div class="detalle-fila">
+                                <small class="ya-recibio">La receta decía {{ item.indicadaReceta }} pz; se corrigió a {{ item.indicada }} pz. Queda registrado. Motivo (opcional):</small>
+                                <div class="motivos">
+                                  @for (mot of motivosCorreccion; track mot) {
+                                    <button type="button" class="btn secondary chico" [class.activo]="item.motivoCorreccion === mot" (click)="cambiarMotivoCorreccion(item.clave, mot)">{{ mot }}</button>
+                                  }
+                                  <button type="button" class="link" (click)="corregirIndicada(item.clave, null)">Deshacer</button>
+                                </div>
+                                <input class="celda motivo" [ngModel]="item.motivoCorreccion" (ngModelChange)="cambiarMotivoCorreccion(item.clave, $event)"
+                                       maxlength="150" placeholder="Otro motivo" aria-label="Motivo de la corrección de piezas indicadas" />
+                              </div>
                             }
                             @if (item.noDispensada) {
                               <div class="detalle-fila">

@@ -92,26 +92,30 @@ public class ServicioCambioClave {
         if (origen.equals(nueva)) throw malo("Es la misma clave que indicó el médico");
 
         long usuario = inventario.usuario(nombreUsuario).getId();
+        // "Para todos" solo existe en Hospitalización (y vale solo ese día); Ventanilla y Quimio cambian solo esa receta.
+        boolean paraTodos = r.paraTodos() && HOSPITALIZACION.equals(r.area());
         haero.update("""
                 INSERT INTO farmacia_cambio_clave (area, referencia, clave_original, clave_nueva, para_todos, motivo, usuario_id, fecha)
                 VALUES (?, ?, ?, ?, ?, ?, ?, SYSDATETIME())""",
-                r.area(), referencia, origen, nueva, r.paraTodos(), motivo.length() > 300 ? motivo.substring(0, 300) : motivo, usuario);
-        if (r.paraTodos()) {
-            int cambiados = haero.update("UPDATE hosp_clave_equivalente SET clave_catalogo = ?, usuario_id = ?, fecha = SYSDATETIME() WHERE origen = ?",
-                    nueva, usuario, origen);
-            if (cambiados == 0) {
-                haero.update("INSERT INTO hosp_clave_equivalente (origen, clave_catalogo, usuario_id, fecha) VALUES (?, ?, ?, SYSDATETIME())",
-                        origen, nueva, usuario);
-            }
-        }
+                r.area(), referencia, origen, nueva, paraTodos, motivo.length() > 300 ? motivo.substring(0, 300) : motivo, usuario);
     }
 
-    /** Clave escrita (o nombre, si no trae) → clave que se surte: la de todos y, encima, la de ese paciente o receta (la última). */
+    private static final String HOSPITALIZACION = "HOSPITALIZACION";
+
+    /**
+     * Clave escrita (o nombre, si no trae) → clave que se surte. En Hospitalización, primero los "para todos" de hoy (al día
+     * siguiente ya no aplican); encima, la de ese paciente o receta (la última). hosp_clave_equivalente (V65) ya no se usa.
+     */
     static Map<String, String> equivalencias(JdbcTemplate haero, String area, String referencia) {
         Map<String, String> equivalentes = new HashMap<>();
-        haero.query("SELECT origen, clave_catalogo FROM hosp_clave_equivalente", rs -> {
-            equivalentes.put(rs.getString(1), rs.getString(2));
-        });
+        if (HOSPITALIZACION.equals(area)) {
+            haero.query("""
+                    SELECT clave_original, clave_nueva FROM farmacia_cambio_clave
+                    WHERE area = ? AND para_todos = 1 AND CAST(fecha AS DATE) = CAST(SYSDATETIME() AS DATE) ORDER BY id""",
+                    rs -> {
+                        equivalentes.put(rs.getString(1), rs.getString(2));
+                    }, area);
+        }
         haero.query("SELECT clave_original, clave_nueva FROM farmacia_cambio_clave WHERE area = ? AND referencia = ? AND para_todos = 0 ORDER BY id",
                 rs -> {
                     equivalentes.put(rs.getString(1), rs.getString(2));

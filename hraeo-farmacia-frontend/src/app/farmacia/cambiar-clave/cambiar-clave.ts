@@ -13,8 +13,8 @@ export interface ClaveCambiada {
 
 /**
  * "Cambiar clave": el médico escribió una clave que no es (paracetamol .00 en vez de .01, o una que no está en el catálogo).
- * Primero las hermanas (misma clave con otra terminación) con sus piezas; si no, cualquiera del catálogo. Se pregunta
- * cada vez si es solo para este paciente/receta o para todos, y por qué (queda quién y cuándo).
+ * Primero las hermanas (misma clave con otra terminación) con sus piezas; si no, cualquiera del catálogo. Solo en
+ * Hospitalización se pregunta si es para este paciente o para todos (solo ese día); queda quién, cuándo y por qué.
  */
 @Component({
   selector: 'app-cambiar-clave',
@@ -56,7 +56,8 @@ export class CambiarClave {
 
   guardar(): void {
     const elegida = this.elegida();
-    const paraTodos = this.paraTodos();
+    // Solo Hospitalización pregunta "para todos"; Ventanilla y Quimio cambian solo esa receta.
+    const paraTodos = this.area() === 'HOSPITALIZACION' ? this.paraTodos() : false;
     const motivo = this.motivo().trim();
     if (!elegida) return this.error.set('Elige la clave correcta.');
     if (paraTodos === null) return this.error.set(`Indica si es solo para ${this.soloPara()} o para todos.`);

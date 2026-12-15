@@ -23,6 +23,7 @@ class DosisIndicacionTest {
         assertThat(DosisIndicacion.piezasPorDia("TOMAR 1 TAB Y MEDIA CDA 24 HORAS SIN SUSPENDER")).isEqualTo(1.5);
         assertThat(DosisIndicacion.piezasPorDia("1 por dia  vía oral")).isEqualTo(1.0);
         assertThat(DosisIndicacion.piezasPorDia("TOMAR  1  TABLETA  CADA   DOMINGO.")).isEqualTo(1.0 / 7);
+        assertThat(DosisIndicacion.piezasPorDia("1 tableta despues de la cena")).isEqualTo(1.0);
         assertThat(DosisIndicacion.piezasPorDia("aplicar en zona afectada")).isNull();
         assertThat(DosisIndicacion.piezasPorDia("USO HOSPITALARIO")).isNull();
         assertThat(DosisIndicacion.piezasPorDia("Tomar 1 tableta 2 veces al dia despues de alimentos")).isEqualTo(2.0);
@@ -36,5 +37,7 @@ class DosisIndicacionTest {
         // Tratamiento corto: 1 cada 8 horas por 5 días = 15 piezas.
         assertThat(DosisIndicacion.piezasDosMeses("1  CADA  8 HORAS  X  5   DIAS", null)).isEqualTo(15);
         assertThat(DosisIndicacion.piezasDosMeses("sin indicación clara", 28)).isNull();
+        // Folio 401191 (Rubi): apalutamida 010.000.6350.00, caja de 120: 4 al día × 60 = 240 → 2 cajas.
+        assertThat(DosisIndicacion.piezasDosMeses("tomar 4 tab juntas 1 hora después del desayuno", 120)).isEqualTo(240);
     }
 }

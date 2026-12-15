@@ -92,7 +92,7 @@ public final class DosisIndicacion {
         if (t.contains("por semana")) return 1.0 / 7;
         if (t.matches(".*(cada|una vez a la|1 vez a la) semana.*|.*semanal.*")) return 1.0 / 7;
         if (t.contains("cada tercer dia")) return 0.5;
-        if (t.matches(".*(cada|por la|en la|en las|por las|al) (noche|noches|manana|mananas|desayuno|comida|cena|dia).*")
+        if (t.matches(".*(cada|por la|en la|en las|por las|al|del|de la|de las) (noche|noches|manana|mananas|desayuno|comida|cena|dia).*")
                 || t.matches(".*(diari[ao]|al dia|por dia|cada dia|una vez al dia|1 vez al dia).*")) return 1.0;
         return null;
     }

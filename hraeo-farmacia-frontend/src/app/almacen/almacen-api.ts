@@ -33,6 +33,8 @@ export interface Medicamento {
   // Dada de alta en SICOMED = ya tiene código de barras; solo esas entran al inventario.
   dadoDeAlta: boolean;
   codigosBarras: number;
+  // Tiene piezas en Farmacia aunque no tenga código (solo en la lista completa).
+  conExistenciaFarmacia?: boolean;
   // Seguridad del paciente. altoRiesgo es lo que se muestra: la marca de Almacén si la hay
   // (altoRiesgoMarcado) o, si no, lo que dice Intelisis (riesgo = ALTO).
   altoRiesgo: boolean;
