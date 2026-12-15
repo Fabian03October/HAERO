@@ -131,7 +131,12 @@
             <div class="barra-imprimir">
               <span class="sub">Imprime la solicitud para surtir (como las indicaciones de Hospitalización: datos, diagnóstico y notas del médico).</span>
               <button class="btn" type="button" [disabled]="!deHoy().length" (click)="imprimirSolicitudes(deHoy())">🖨 Imprimir las de hoy ({{ deHoy().length }})</button>
-              <button class="btn secondary" type="button" [disabled]="!elegidasImprimir().size" (click)="imprimirSolicitudes(elegidasImprimir())">🖨 Imprimir elegidas ({{ elegidasImprimir().size }})</button>
+              @if (elegidasImprimir().size) {
+                <button class="btn secondary" type="button" (click)="imprimirSolicitudes(elegidasImprimir())">🖨 Imprimir elegidas ({{ elegidasImprimir().size }})</button>
+              } @else {
+                <!-- Sin elegir ninguna: todas las de la lista (con los filtros puestos), como en Hospitalización. -->
+                <button class="btn secondary" type="button" [disabled]="!solicitudes().length" (click)="imprimirSolicitudes(solicitudes())">🖨 Imprimir todas ({{ solicitudes().length }})</button>
+              }
             </div>
 
             <div class="tarjetas-solicitud">
