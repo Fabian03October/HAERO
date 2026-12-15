@@ -42,7 +42,8 @@ public class ServicioActasCaducos {
     }
 
     public record Acta(long id, String folio, LocalDateTime fecha, String entrego, String observaciones, String estatus,
-                       String recibio, LocalDateTime fechaRecepcion, List<Partida> partidas) {
+                       String recibio, LocalDateTime fechaRecepcion, List<Partida> partidas,
+                       String deshizo, LocalDateTime fechaDeshecha, String motivoDeshacer) {
     }
 
     public record CrearActaRequest(List<Long> bajaIds, String observaciones) {
@@ -52,6 +53,9 @@ public class ServicioActasCaducos {
     }
 
     public record RecibirActaRequest(List<RecibirPartida> partidas) {
+    }
+
+    public record DeshacerActaRequest(String motivo) {
     }
 
     public static String folio(long id) {
@@ -66,7 +70,7 @@ public class ServicioActasCaducos {
     /** Lo dado de baja por caducidad o daño que todavía no va en ninguna acta. */
     public List<Pendiente> pendientes() {
         return haero.query(DATOS_BAJA + " WHERE b.motivo IN ('CADUCIDAD', 'DANO') "
-                + "AND NOT EXISTS (SELECT 1 FROM farmacia_acta_caducos_partida p WHERE p.baja_id = b.id) ORDER BY b.fecha, f.medicamento_clave",
+                + "AND NOT EXISTS (SELECT 1 FROM farmacia_acta_caducos_partida p WHERE p.baja_id = b.id AND p.deshecha = 0) ORDER BY b.fecha, f.medicamento_clave",
                 (rs, n) -> new Pendiente(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getDate(5).toLocalDate(),
                         rs.getString(6), rs.getInt(7), rs.getString(8), rs.getString(9), rs.getTimestamp(10).toLocalDateTime()));
     }
@@ -114,12 +118,16 @@ public class ServicioActasCaducos {
 
     public Acta acta(long id) {
         List<Acta> encontradas = haero.query("""
-                SELECT a.id, a.fecha, ue.nombre_completo, a.observaciones, a.estatus, ur.nombre_completo, a.fecha_recepcion
+                SELECT a.id, a.fecha, ue.nombre_completo, a.observaciones, a.estatus, ur.nombre_completo, a.fecha_recepcion,
+                       ud.nombre_completo, a.fecha_deshecha, a.motivo_deshacer
                 FROM farmacia_acta_caducos a JOIN usuario ue ON ue.id = a.entrego_id LEFT JOIN usuario ur ON ur.id = a.recibio_id
+                LEFT JOIN usuario ud ON ud.id = a.deshizo_id
                 WHERE a.id = ?""", (rs, n) -> {
             Timestamp recepcion = rs.getTimestamp(7);
+            Timestamp deshecha = rs.getTimestamp(9);
             return new Acta(rs.getLong(1), folio(rs.getLong(1)), rs.getTimestamp(2).toLocalDateTime(), rs.getString(3), rs.getString(4),
-                    rs.getString(5), rs.getString(6), recepcion == null ? null : recepcion.toLocalDateTime(), partidas(rs.getLong(1)));
+                    rs.getString(5), rs.getString(6), recepcion == null ? null : recepcion.toLocalDateTime(), partidas(rs.getLong(1)),
+                    rs.getString(8), deshecha == null ? null : deshecha.toLocalDateTime(), rs.getString(10));
         }, id);
         if (encontradas.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No existe el acta " + folio(id));
@@ -143,6 +151,9 @@ public class ServicioActasCaducos {
     @Transactional
     public Acta recibir(long id, RecibirActaRequest request, String nombreUsuario) {
         Acta acta = acta(id);
+        if ("DESHECHA".equals(acta.estatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "El acta " + acta.folio() + " se deshizo (" + acta.deshizo() + "): ya no se recibe");
+        }
         if (!"ENVIADA".equals(acta.estatus())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "El acta " + acta.folio() + " ya se recibió (" + acta.recibio() + ")");
         }
@@ -177,6 +188,36 @@ public class ServicioActasCaducos {
         if (cambiadas == 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Alguien más acaba de recibir el acta " + acta.folio());
         }
+        return acta(id);
+    }
+
+    /**
+     * Deshace un acta que se armó mal, solo si Almacén no la ha recibido. El acta y sus partidas se quedan (historial,
+     * con quién, cuándo y por qué) y sus bajas vuelven a "pendientes de acta" para mandarlas en otra.
+     */
+    @Transactional
+    public Acta deshacer(long id, DeshacerActaRequest request, String nombreUsuario) {
+        Acta acta = acta(id);
+        if (!"ENVIADA".equals(acta.estatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "RECIBIDA".equals(acta.estatus())
+                    ? "El acta " + acta.folio() + " ya la recibió Almacén (" + acta.recibio() + "): ya no se puede deshacer"
+                    : "El acta " + acta.folio() + " ya se deshizo");
+        }
+        String motivo = request == null ? null : ServicioInventarioFarmacia.texto(request.motivo());
+        if (motivo == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Escribe por qué se deshace el acta");
+        }
+        if (motivo.length() > 300) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El motivo no puede pasar de 300 caracteres");
+        }
+        Usuario usuario = inventario.usuario(nombreUsuario);
+        // El WHERE estatus = 'ENVIADA' evita que Almacén la reciba mientras se deshace.
+        int cambiadas = haero.update("UPDATE farmacia_acta_caducos SET estatus = 'DESHECHA', deshizo_id = ?, fecha_deshecha = ?, motivo_deshacer = ? "
+                + "WHERE id = ? AND estatus = 'ENVIADA'", usuario.getId(), Timestamp.valueOf(LocalDateTime.now()), motivo, id);
+        if (cambiadas == 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Alguien más acaba de recibir o deshacer el acta " + acta.folio());
+        }
+        haero.update("UPDATE farmacia_acta_caducos_partida SET deshecha = 1 WHERE acta_id = ?", id);
         return acta(id);
     }
 }

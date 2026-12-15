@@ -152,6 +152,8 @@
             <td>
               @if (a.estatus === 'RECIBIDA') {
                 <span class="status recibido">Recibida</span><small>{{ a.recibio }} · {{ a.fechaRecepcion | date: 'dd/MM/yyyy HH:mm' }}</small>
+              } @else if (a.estatus === 'DESHECHA') {
+                <span class="status cancelado">Deshecha</span><small>{{ a.deshizo }} · {{ a.fechaDeshecha | date: 'dd/MM/yyyy HH:mm' }} · {{ a.motivoDeshacer }}</small>
               } @else {
                 <span class="status" [class.pendiente]="diasSinRecibir(a) < 2" [class.cancelado]="diasSinRecibir(a) >= 2">Por recibir</span><small>{{ diasSinRecibir(a) ? 'hace ' + diasSinRecibir(a) + (diasSinRecibir(a) === 1 ? ' día' : ' días') : 'llegó hoy' }}</small>
               }
