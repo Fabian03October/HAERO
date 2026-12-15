@@ -357,7 +357,7 @@ public class ServicioSincronizacionIntelisis {
         String sql = """
                 SELECT x.Articulo,
                        COALESCE(NULLIF(LTRIM(m.NombreGenerico), ''), x.Descripcion1, b.Descripcion1) AS nombre,
-                       COALESCE(NULLIF(LTRIM(m.Presentacion), ''), NULLIF(LTRIM(b.Presentacion), ''), NULLIF(LTRIM(x.Presentacion), '')) AS presentacion,
+                       NULLIF(LTRIM(m.Presentacion), '') AS presentacion,
                        m.FormaFarmaceutica, m.Concentracion,
                        COALESCE(NULLIF(LTRIM(m.GrupoTerapeutico), ''), NULLIF(LTRIM(x.Grupo), ''), b.Grupo) AS grupo,
                        m.Cuadrobasico, x.Estatus,
@@ -365,8 +365,11 @@ public class ServicioSincronizacionIntelisis {
                        COALESCE(NULLIF(LTRIM(b.UnidadCompra), ''), x.UnidadCompra) AS unidad_compra,
                        COALESCE(NULLIF(LTRIM(m.UnidadMedida), ''), x.UnidadMinimaConsumo) AS unidad_minima,
                        m.Riesgo, m.PrincipalIndicacion, m.Contraindicaciones,
-                       COALESCE(x.Descripcion1, b.Descripcion1) AS descripcion_completa,
-                       m.UnidadesEnvase
+                       -- Descripcion3 es el texto completo (la 1 llega cortada a 255); primero la de cajas.
+                       COALESCE(NULLIF(LTRIM(CAST(b.Descripcion3 AS VARCHAR(MAX))), ''), NULLIF(LTRIM(CAST(x.Descripcion3 AS VARCHAR(MAX))), ''),
+                                x.Descripcion1, b.Descripcion1) AS descripcion_completa,
+                       m.UnidadesEnvase,
+                       COALESCE(NULLIF(LTRIM(b.Presentacion), ''), NULLIF(LTRIM(x.Presentacion), '')) AS presentacion_art
                 FROM Art x WITH (NOLOCK)
                 CROSS APPLY (SELECT RTRIM(REPLACE(x.Articulo, CHAR(9), '')) AS art) a
                 CROSS APPLY (SELECT CASE WHEN a.art LIKE '%-[0-9]' THEN LEFT(a.art, LEN(a.art) - 2) ELSE a.art END AS clave) k
@@ -397,11 +400,20 @@ public class ServicioSincronizacionIntelisis {
             Boolean cuadroBasicoONull = rs.wasNull() ? null : cuadroBasico;
             String estatus = texto(rs, 8, 15);
             String presentacion = texto(rs, 3, 1000);
-            filas.put(clave, new Object[]{
-                    clave, articulo, nombre, presentacion == null ? "" : presentacion,
+            Object[] fila = {
+                    clave, articulo, nombre, presentacion,
                     texto(rs, 4, 200), texto(rs, 5, 2000), texto(rs, 6, 100), cuadroBasicoONull,
                     estatus == null ? null : estatus.toUpperCase(), texto(rs, 9, 20), texto(rs, 10, 50), texto(rs, 11, 50),
-                    texto(rs, 12, 30), texto(rs, 13, 1000), texto(rs, 14, 1000), texto(rs, 15, 255), texto(rs, 16, 20)});
+                    texto(rs, 12, 30), texto(rs, 13, 1000), texto(rs, 14, 1000), texto(rs, 15, 10000), texto(rs, 16, 20)};
+            // Sin ficha: el "Envase con ..." de la descripcion dice mas que el "FRASCO" del articulo.
+            if (presentacion == null) {
+                presentacion = presentacionDeLaDescripcion((String) fila[15]);
+            }
+            if (presentacion == null) {
+                presentacion = texto(rs, 17, 1000);
+            }
+            fila[3] = presentacion == null ? "" : presentacion;
+            filas.put(clave, fila);
         });
         return filas.values();
     }
@@ -1022,6 +1034,28 @@ public class ServicioSincronizacionIntelisis {
         }
         java.util.regex.Matcher m = ENVASE_CON_PIEZAS.matcher(descripcion);
         return m.find() ? numeroPositivo(m.group(1)) : null;
+    }
+
+    private static final java.util.regex.Pattern ENVASE_CON = java.util.regex.Pattern.compile(
+            "envase con", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    /** "Nivolumab ... 100 mg Envase con un frasco ámpula con 10 ml." -> "Envase con un frasco ámpula con 10 ml". */
+    static String presentacionDeLaDescripcion(String descripcion) {
+        if (descripcion == null) {
+            return null;
+        }
+        java.util.regex.Matcher m = ENVASE_CON.matcher(descripcion);
+        if (!m.find()) {
+            return null;
+        }
+        String resto = descripcion.substring(m.start()).replaceAll("\\s+", " ").strip();
+        if (resto.endsWith(".")) {
+            resto = resto.substring(0, resto.length() - 1);
+        }
+        if (resto.equals(resto.toUpperCase())) { // todo en mayusculas: se deja como las fichas ("Envase con ...")
+            resto = "Envase con" + resto.substring("envase con".length()).toLowerCase();
+        }
+        return recortar(resto, 1000);
     }
 
     private static String marcadores(int cantidad) {

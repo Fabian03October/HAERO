@@ -64,7 +64,7 @@ public class Medicamento {
     @Column(length = 1000)
     private String contraindicaciones;
 
-    @Column(name = "descripcion_completa", length = 255)
+    @Column(name = "descripcion_completa", columnDefinition = "VARCHAR(MAX)")
     private String descripcionCompleta;
 
     // SICOMED = capturada aquí; INTELISIS = la trae la sincronización.

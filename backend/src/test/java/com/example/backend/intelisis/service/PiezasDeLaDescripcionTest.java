@@ -28,4 +28,15 @@ class PiezasDeLaDescripcionTest {
         assertThat(piezas("Envase con un frasco ámpula.")).isNull();
         assertThat(piezas(null)).isNull();
     }
+
+    @Test
+    void laPresentacionSaleDelEnvase() {
+        assertThat(ServicioSincronizacionIntelisis.presentacionDeLaDescripcion(
+                "Nivolumab. Solución Inyectable. Cada frasco ámpula contiene: Nivolumab 100 mg Envase con un frasco ámpula con 10 ml de solución (10 mg/ ml).\n"))
+                .isEqualTo("Envase con un frasco ámpula con 10 ml de solución (10 mg/ ml)");
+        assertThat(ServicioSincronizacionIntelisis.presentacionDeLaDescripcion(
+                "ADALIMUMAB 40 MG.ENVASE CON UNA JERINGA PRELLENADA EN AUTOINYECTOR."))
+                .isEqualTo("Envase con una jeringa prellenada en autoinyector");
+        assertThat(ServicioSincronizacionIntelisis.presentacionDeLaDescripcion("Sevoflurano Liquido 250 ml")).isNull();
+    }
 }
