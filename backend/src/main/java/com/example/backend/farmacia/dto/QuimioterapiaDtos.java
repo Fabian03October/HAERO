@@ -46,7 +46,10 @@ public final class QuimioterapiaDtos {
                                          String notaMedico, List<RenglonQuimioRequest> renglones,
                                          String justificacionSinIntelisis,
                                          // Día en que de verdad se surtió (vacío = hoy).
-                                         java.time.LocalDate fecha) {
+                                         java.time.LocalDate fecha,
+                                         // Tratamiento de varios días o por ciclo: lo ya entregado en un día ANTERIOR de la
+                                         // misma solicitud se vuelve a dar (el mismo día sigue bloqueado).
+                                         boolean otroDiaDelTratamiento) {
     }
 
     /** nombreIndicada y nombreAlternativa sirven para repetir lo de un ciclo anterior. */

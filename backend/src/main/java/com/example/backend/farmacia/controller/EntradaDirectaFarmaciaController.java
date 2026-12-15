@@ -37,4 +37,14 @@ public class EntradaDirectaFarmaciaController {
     public List<Map<String, Object>> recientes() {
         return servicio.recientes();
     }
+
+    /** Todas las entradas directas de un periodo, para descargarlas en PDF o Excel. Sin fechas: todas. */
+    @GetMapping("/periodo")
+    public List<Map<String, Object>> periodo(@RequestParam(required = false) java.time.LocalDate desde,
+                                             @RequestParam(required = false) java.time.LocalDate hasta) {
+        if (desde == null && hasta == null) {
+            desde = java.time.LocalDate.of(2000, 1, 1);
+        }
+        return servicio.entradas(desde, hasta);
+    }
 }

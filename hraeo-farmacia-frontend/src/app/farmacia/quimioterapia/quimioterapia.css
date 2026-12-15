@@ -63,6 +63,14 @@ tr.fila-solicitud:hover td { background: var(--color-guinda-suave); }
 /* Tabla de 1 clic: un renglón por medicamento de la nota */
 .titulo-tabla { margin: 14px 0 6px; }
 /* Sesión 2 en adelante de la misma solicitud */
+/* Tratamiento de varios días o por ciclo. */
+.otro-dia {
+  display: flex; align-items: flex-start; gap: 10px; margin: 0 0 10px; padding: 10px 12px; cursor: pointer;
+  border: 1px solid #b9d3ec; border-radius: 10px; background: #f3f8fd; color: #1f3d5c; font-size: 13px;
+}
+.otro-dia input { margin-top: 3px; width: 16px; height: 16px; }
+.otro-dia small { display: block; margin-top: 2px; color: #4a5f75; font-size: 12px; }
+.otro-dia.activo { border-color: #1f5a8f; background: #e6f0fa; }
 .resumen-sesiones { display: grid; gap: 4px; margin-bottom: 8px; padding: 10px 12px; border-radius: 8px; background: #eef4fb; color: #2b3a4d; font-size: 13px; }
 .tabla-nota .historial { display: block; margin-top: 3px; font-size: 11px; font-weight: 600; }
 .tabla-nota .historial.ok { color: var(--color-success-text); }

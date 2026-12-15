@@ -25,3 +25,23 @@ details.card summary { cursor: pointer; }
 .c-fecha-hora { width: 130px; }
 .c-quien { width: 160px; }
 .c-motivo { width: 200px; }
+
+/* Descargar entradas directas (PDF / Excel) */
+.descarga {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 14px;
+  padding: 12px 14px;
+  margin: 4px 0 14px;
+  border: 1px solid #e4ddd3;
+  border-radius: 10px;
+  background: #faf8f5;
+}
+.descarga label { display: flex; flex-direction: column; gap: 4px; font-size: 0.82rem; color: #6f7271; }
+.descarga select, .descarga input[type='date'] { height: 36px; padding: 0 8px; border: 1px solid #d8cfc3; border-radius: 8px; background: #fff; }
+.descarga select { min-width: 220px; }
+.descarga-botones { display: flex; gap: 8px; margin-left: auto; }
+.descarga-botones .btn { height: 36px; padding: 0 16px; }
+.descarga-nota { flex-basis: 100%; color: #6f7271; }
+.descarga-aviso { flex-basis: 100%; margin: 0; color: #9b2c2c; font-weight: 600; }

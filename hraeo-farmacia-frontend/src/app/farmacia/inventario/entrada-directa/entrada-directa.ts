@@ -13,6 +13,7 @@ import { CantidadPiezas } from '../../../shared/cantidad-piezas/cantidad-piezas'
 import { EscanerCamara } from '../../../shared/escaner-camara/escaner-camara';
 import { leerGs1 } from '../../../shared/gs1';
 import { Notificaciones } from '../../../shared/notificaciones/notificaciones';
+import { cajasTexto } from './cajas';
 
 type Renglon = PartidaEntradaDirecta & { nombre: string };
 
@@ -156,6 +157,67 @@ export class EntradaDirecta {
 
   cargarRecientes(): void {
     this.api.entradasDirectas().subscribe({ next: (r) => this.recientes.set(r), error: () => this.recientes.set([]) });
+  }
+
+  // Descarga: de quién ('' = todas las personas) y de qué periodo (sin fechas = todas las entradas).
+  protected readonly cajasTexto = cajasTexto;
+  readonly quienDescarga = signal('');
+  descargaDesde = '';
+  descargaHasta = '';
+  readonly descargando = signal<'pdf' | 'excel' | null>(null);
+  readonly avisoDescarga = signal('');
+  readonly personas = computed(() => {
+    const yo = this.session.usuarioActual()?.nombreCompleto ?? '';
+    return [...new Set(this.recientes().map((r) => r.usuario))].filter((n) => n && n !== yo).sort((a, b) => a.localeCompare(b));
+  });
+  readonly yo = computed(() => this.session.usuarioActual()?.nombreCompleto ?? '');
+  // La tabla de recientes muestra lo de la persona elegida para descargar.
+  readonly recientesVisibles = computed(() => {
+    const quien = this.quienDescarga();
+    return quien ? this.recientes().filter((r) => r.usuario === quien) : this.recientes();
+  });
+
+  descargar(formato: 'pdf' | 'excel'): void {
+    if (this.descargando()) return;
+    if (this.descargaDesde && this.descargaHasta && this.descargaDesde > this.descargaHasta) {
+      this.avisoDescarga.set('La fecha "Desde" no puede ser después de "Hasta".');
+      return;
+    }
+    this.avisoDescarga.set('');
+    this.descargando.set(formato);
+    this.api.entradasDirectasPeriodo(this.descargaDesde, this.descargaHasta).subscribe({
+      next: async (todas) => {
+        try {
+          const quien = this.quienDescarga();
+          const renglones = quien ? todas.filter((r) => r.usuario === quien) : todas;
+          if (!renglones.length) {
+            this.avisoDescarga.set('No hay entradas directas con esos datos.');
+            return;
+          }
+          const d = this.descargaDesde, h = this.descargaHasta;
+          const periodo = !d && !h ? 'Todas las fechas' : d === h ? this.fecha(d) : !d ? `Hasta el ${this.fecha(h)}` : !h ? `Desde el ${this.fecha(d)}` : `${this.fecha(d)} al ${this.fecha(h)}`;
+          const { armarReporteEntradasDirectas } = await import('./reporte-entradas-directas');
+          const { cargarLogo } = await import('../../../almacen/despacho/salidas-registradas/comprobante-salidas');
+          const doc = armarReporteEntradasDirectas(renglones, quien || 'Todas las personas', periodo, this.yo(), await cargarLogo());
+          const persona = quien ? '-' + quien.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') : '';
+          const archivo = `entradas-directas${persona}-${d || 'inicio'}-a-${h || new Date().toLocaleDateString('en-CA')}`;
+          if (formato === 'pdf') {
+            doc.save(`${archivo}.pdf`);
+          } else {
+            const { descargarExcel } = await import('../../../shared/reporte-excel');
+            await descargarExcel(doc, archivo);
+          }
+        } catch {
+          this.avisoDescarga.set('No se pudo generar el archivo. Intenta de nuevo.');
+        } finally {
+          this.descargando.set(null);
+        }
+      },
+      error: (e: HttpErrorResponse) => {
+        this.avisoDescarga.set(mensajeDeError(e, 'No se pudieron traer las entradas directas.'));
+        this.descargando.set(null);
+      },
+    });
   }
 
   escanear(): void {
