@@ -91,6 +91,9 @@ const MINIMO_NOMBRE = 3;
 // La clave de cada caja la elige el despachador entre las de la receta, porque el rol
 // Farmacia no puede consultar los códigos de barras de Almacén.
 import { abrirHojaBaja, pestanaParaImprimir } from '../../hojas-baja/abrir-hoja-baja';
+
+const PERIODO_COMUN = 'TX 2 meses';
+
 @Component({
   selector: 'app-nueva-entrega',
   imports: [CantidadPiezas, MarcaSeguridad, FormsModule, DatePipe, Topbar, Sidebar, EscanerCamara, BuscadorMedicamento, CambiarClave],
@@ -176,10 +179,25 @@ export class NuevaEntrega {
     this.cambiarMotivo(clave, motivo);
   }
 
-  /** "Por periodos" con lo que anotan para ubicarse (ej. "TX 2 meses"); se guarda en el motivo. */
+  /** "Por periodos": casi siempre es tratamiento de 2 meses, así que se guarda solo; lo especial se escribe aparte. */
+  readonly periodoEspecial = signal<ReadonlySet<string>>(new Set());
+
   elegirPorPeriodos(clave: string, motivoActual: string): void {
     this.otroMotivo.update((s) => { const n = new Set(s); n.delete(clave); return n; });
-    if (!esPorPeriodos(motivoActual)) this.cambiarMotivo(clave, POR_PERIODOS);
+    if (!esPorPeriodos(motivoActual)) this.cambiarMotivo(clave, motivoPeriodos(PERIODO_COMUN));
+  }
+
+  /** Periodos de un clic; el primero es el de siempre y se pone solo. */
+  readonly periodosRapidos = [PERIODO_COMUN, 'TX 1 mes', 'TX 3 meses'];
+
+  elegirPeriodo(clave: string, periodo: string): void {
+    this.periodoEspecial.update((s) => { const n = new Set(s); n.delete(clave); return n; });
+    this.cambiarMotivo(clave, motivoPeriodos(periodo));
+  }
+
+  escribirPeriodoEspecial(clave: string): void {
+    this.periodoEspecial.update((s) => new Set(s).add(clave));
+    this.cambiarMotivo(clave, POR_PERIODOS);
   }
 
   cambiarDetallePeriodos(clave: string, detalle: string): void {

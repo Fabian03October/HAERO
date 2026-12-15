@@ -519,8 +519,18 @@
                                   <button type="button" class="btn secondary chico" [class.activo]="escribeOtro(item.clave, item.motivo, motivosParcial)" (click)="elegirOtro(item.clave)">Otro</button>
                                 </div>
                                 @if (item.porPeriodos) {
-                                  <input class="celda motivo" [ngModel]="detallePeriodos(item.motivo)" (ngModelChange)="cambiarDetallePeriodos(item.clave, $event)" maxlength="250"
-                                         placeholder="Anota para ubicarte, ej. TX 2 meses, 2 cajas cada 2 meses" aria-label="Detalle de la entrega por periodos" />
+                                  @let detalle = detallePeriodos(item.motivo);
+                                  @let otroPeriodo = periodoEspecial().has(item.clave) || (!!detalle && !periodosRapidos.includes(detalle));
+                                  <div class="motivos">
+                                    @for (p of periodosRapidos; track p) {
+                                      <button type="button" class="btn secondary chico" [class.activo]="!otroPeriodo && detalle === p" (click)="elegirPeriodo(item.clave, p)">{{ p }}</button>
+                                    }
+                                    <button type="button" class="btn secondary chico" [class.activo]="otroPeriodo" (click)="escribirPeriodoEspecial(item.clave)">Otro</button>
+                                  </div>
+                                  @if (otroPeriodo) {
+                                    <input class="celda motivo" [ngModel]="detalle" (ngModelChange)="cambiarDetallePeriodos(item.clave, $event)" maxlength="250"
+                                           placeholder="Situación especial, ej. paciente foráneo, TX 6 meses" aria-label="Detalle de la entrega por periodos" />
+                                  }
                                 } @else if (escribeOtro(item.clave, item.motivo, motivosParcial)) {
                                   <input class="celda motivo" [id]="'motivo-' + item.clave" [ngModel]="item.motivo" (ngModelChange)="cambiarMotivo(item.clave, $event)" maxlength="300" placeholder="Escribe el motivo, ej. TEMPORAL" aria-label="Motivo de la entrega incompleta" />
                                 }
