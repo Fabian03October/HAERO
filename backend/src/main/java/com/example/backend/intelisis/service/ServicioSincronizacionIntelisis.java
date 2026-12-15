@@ -409,8 +409,8 @@ public class ServicioSincronizacionIntelisis {
     /**
      * Piezas por caja de cada clave. Sale de los movimientos "Conversion" (cajas de la
      * clave base -> piezas de la clave -1): se toma el factor que mas se repite. Si la
-     * clave no tiene conversiones, se usa UnidadesEnvase de la ficha; si tampoco, 1
-     * (SIN_DATO, queda por revisar).
+     * clave no tiene conversiones, se usa UnidadesEnvase de la ficha; si no, el "ENVASE
+     * CON N tabletas..." de la descripcion; si tampoco, 1 (SIN_DATO, queda por revisar).
      */
     private Collection<Object[]> leerFactores(JdbcTemplate intelisis, Collection<Object[]> catalogo) {
         String sql = """
@@ -453,8 +453,9 @@ public class ServicioSincronizacionIntelisis {
             String clave = (String) medicamento[0];
             if (!porClave.containsKey(clave)) {
                 BigDecimal deFicha = numeroPositivo((String) medicamento[16]);
-                porClave.put(clave, deFicha != null
-                        ? new Object[]{clave, deFicha, "FICHA", 0, 0}
+                BigDecimal deDescripcion = deFicha == null ? piezasDeLaDescripcion((String) medicamento[15]) : null;
+                porClave.put(clave, deFicha != null ? new Object[]{clave, deFicha, "FICHA", 0, 0}
+                        : deDescripcion != null ? new Object[]{clave, deDescripcion, "DESCRIPCION", 0, 0}
                         : new Object[]{clave, BigDecimal.ONE, "SIN_DATO", 0, 0});
             }
         }
@@ -724,7 +725,7 @@ public class ServicioSincronizacionIntelisis {
                 UPDATE m SET piezas_por_caja = CAST(f.piezas_por_caja AS INT)
                 FROM medicamento m
                 JOIN intelisis_factor f ON f.clave = m.clave
-                WHERE f.origen IN ('CONVERSION', 'FICHA')
+                WHERE f.origen IN ('CONVERSION', 'FICHA', 'DESCRIPCION')
                   AND f.piezas_por_caja >= 1 AND f.piezas_por_caja = FLOOR(f.piezas_por_caja)
                   AND ISNULL(m.piezas_por_caja, -1) <> CAST(f.piezas_por_caja AS INT)
                 """);
@@ -1007,6 +1008,20 @@ public class ServicioSincronizacionIntelisis {
         }
         BigDecimal numero = new BigDecimal(valor.strip());
         return numero.signum() > 0 ? numero : null;
+    }
+
+    private static final java.util.regex.Pattern ENVASE_CON_PIEZAS = java.util.regex.Pattern.compile(
+            "ENVASE CON (\\d{1,4}) ?(TABLETA|COMPRIMIDO|C[AÁ]PSULA|GRAGEA|AMPOLLETA|FRASCO|SOBRE|PARCHE|JERINGA|"
+                    + "CARTUCHO|PLUMA|[OÓ]VULO|SUPOSITORIO|VIAL|BOLSA|PIEZA)",
+            java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
+
+    /** "ENVASE CON 70 TABLETAS" -> 70; null si no dice piezas (ml, g, "un frasco"...). */
+    static BigDecimal piezasDeLaDescripcion(String descripcion) {
+        if (descripcion == null) {
+            return null;
+        }
+        java.util.regex.Matcher m = ENVASE_CON_PIEZAS.matcher(descripcion);
+        return m.find() ? numeroPositivo(m.group(1)) : null;
     }
 
     private static String marcadores(int cantidad) {
