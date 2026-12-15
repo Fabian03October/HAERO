@@ -118,6 +118,7 @@
                         <td colspan="6">
                           <div class="acciones">
                             <span>Deshacer {{ a.folio }}: sus lotes vuelven a "pendientes de entregar" (las bajas no se tocan).</span>
+                            <div class="banner warn">⚠ Este cambio queda registrado a tu nombre, con la fecha, la hora y el motivo. Si continúas, tú eres responsable de él.</div>
                             <input class="observaciones" [ngModel]="motivoDeshacer()" (ngModelChange)="motivoDeshacer.set($event)" maxlength="300"
                                    placeholder="¿Por qué se deshace? (obligatorio)" aria-label="Motivo para deshacer el acta" />
                             <button class="btn" type="button" [disabled]="!motivoDeshacer().trim() || guardandoDeshacer()" (click)="deshacerActa(a)">

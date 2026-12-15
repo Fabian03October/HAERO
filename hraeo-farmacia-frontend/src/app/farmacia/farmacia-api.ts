@@ -1090,7 +1090,7 @@ export class FarmaciaApi {
     return this.http.post<ActaCaducos>(`${this.base}/actas-caducos`, { bajaIds, observaciones }, this.cabeceras());
   }
 
-  /** Deshace un acta mal armada que Almacén no ha recibido; sus bajas vuelven a pendientes (solo responsables). */
+  /** Deshace un acta mal armada que Almacén no ha recibido; sus bajas vuelven a pendientes (queda a nombre de quien lo hace). */
   deshacerActa(id: number, motivo: string): Observable<ActaCaducos> {
     return this.http.post<ActaCaducos>(`${this.base}/actas-caducos/${id}/deshacer`, { motivo }, this.cabeceras());
   }

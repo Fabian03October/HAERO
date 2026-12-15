@@ -73,7 +73,7 @@ export class BajasFarmacia {
   readonly actasAtrasadas = computed(() => this.actas().filter((a) => a.estatus === 'ENVIADA' && diasSinRecibir(a) >= 2));
   readonly puedeEntregar = computed(() => this.session.usuarioActual()?.rol === 'FARMACIA');
 
-  // Deshacer un acta mal armada (solo responsables): queda quién, cuándo y por qué.
+  // Deshacer un acta mal armada (todo Farmacia): queda a su nombre, cuándo y por qué.
   readonly puedeDeshacer = signal(false);
   readonly deshaciendo = signal<number | null>(null);
   readonly motivoDeshacer = signal('');

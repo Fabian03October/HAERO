@@ -200,6 +200,7 @@
                             <div class="field detalle"><label [for]="'corr-motivo-' + lote.id">¿Por qué se corrige?</label>
                               <input [id]="'corr-motivo-' + lote.id" maxlength="300" [(ngModel)]="corrMotivo" placeholder="Ej. el lote se capturó mal en el conteo" /></div>
                           </div>
+                          <div class="banner warn">⚠ Este cambio queda registrado a tu nombre, con la fecha, la hora y el motivo. Si continúas, tú eres responsable de él.</div>
                           <div class="baja-pie">
                             <button class="link" type="button" (click)="corrigiendo.set(null)">Cancelar</button>
                             <button class="btn" type="button" (click)="guardarCorreccion(lote)">Guardar corrección</button>
