@@ -26,6 +26,7 @@ import com.example.backend.farmacia.dto.QuimioterapiaDtos.OtraEntregaQuimio;
 import com.example.backend.farmacia.dto.QuimioterapiaDtos.RenglonPorRevisar;
 import com.example.backend.farmacia.dto.QuimioterapiaDtos.EstadoQuimio;
 import com.example.backend.farmacia.dto.QuimioterapiaDtos.LoteEscaneado;
+import com.example.backend.farmacia.dto.QuimioterapiaDtos.LoteVigente;
 import com.example.backend.farmacia.dto.QuimioterapiaDtos.ReprogramarQuimioRequest;
 import com.example.backend.farmacia.dto.QuimioterapiaDtos.MedicamentoEnNota;
 import com.example.backend.farmacia.dto.QuimioterapiaDtos.MedicamentoLista;
@@ -906,6 +907,7 @@ public class ServicioQuimioterapia {
                     existencias.put(rs.getString(1), rs.getInt(2));
                 }, java.sql.Date.valueOf(LocalDate.now()));
         Map<String, List<String>> proveedores = proveedoresPorClave();
+        Map<String, List<LoteVigente>> lotes = lotesVigentes(null);
         List<LectorNotaQuimio.Farmaco> farmacos = catalogo.entrySet().stream()
                 .map(e -> new LectorNotaQuimio.Farmaco(e.getKey(), LectorNotaQuimio.palabrasFarmaco((String) e.getValue()[0])))
                 .toList();
@@ -930,7 +932,8 @@ public class ServicioQuimioterapia {
                     .filter(clave -> !inyectado || catalogo.get(clave) == null || !esNoInyectable(
                             (String) catalogo.get(clave)[0], (String) catalogo.get(clave)[1], (String) catalogo.get(clave)[4]))
                     .map(clave -> claveSugerida(clave, catalogo.get(clave), h.solucion(),
-                    existencias.getOrDefault(clave, 0), usadasAntes.contains(clave), proveedores.getOrDefault(clave, List.of()))
+                    existencias.getOrDefault(clave, 0), usadasAntes.contains(clave), proveedores.getOrDefault(clave, List.of()),
+                    lotes.getOrDefault(clave, List.of()))
             ).sorted(Comparator.comparing((ClaveSugerida c) -> !c.usadaAntes())
                     .thenComparing(c -> c.existencia() <= 0)
                     .thenComparing(c -> c.concentracion() == null)
@@ -948,7 +951,7 @@ public class ServicioQuimioterapia {
      * presentación o en la descripción), no los mg de la sal ni el "Cada 100 ml contienen" de la fórmula.
      */
     private static ClaveSugerida claveSugerida(String clave, Object[] m, boolean solucion, int existencia, boolean usadaAntes,
-                                               List<String> proveedores) {
+                                               List<String> proveedores, List<LoteVigente> lotes) {
         BigDecimal[] contenido = new BigDecimal[1];
         String unidad = null;
         if (solucion) {
@@ -967,7 +970,7 @@ public class ServicioQuimioterapia {
             unidad = LectorNotaQuimio.contenidoDeDescripcion((String) m[0], contenido);
         }
         return new ClaveSugerida(clave, (String) m[0], (String) m[1], (String) m[2], unidad == null ? null : contenido[0], unidad,
-                existencia, usadaAntes, proveedores);
+                existencia, usadaAntes, proveedores, lotes);
     }
 
     /**
@@ -986,7 +989,30 @@ public class ServicioQuimioterapia {
                 "SELECT COALESCE(SUM(piezas), 0) FROM farmacia_lote WHERE medicamento_clave = ? AND piezas > 0 AND caducidad > ?",
                 Integer.class, buscada, java.sql.Date.valueOf(LocalDate.now()));
         return claveSugerida(buscada, filas.get(0), solucion, existencia == null ? 0 : existencia, false,
-                proveedoresPorClave().getOrDefault(buscada, List.of()));
+                proveedoresPorClave().getOrDefault(buscada, List.of()), lotesVigentes(buscada).getOrDefault(buscada, List.of()));
+    }
+
+    /**
+     * Lotes vigentes en Farmacia (con piezas y sin caducar) de cada clave, del que caduca primero al último: el
+     * primero es el que sale (FEFO). clave = null trae los de todas las claves.
+     */
+    private Map<String, List<LoteVigente>> lotesVigentes(String clave) {
+        Map<String, List<LoteVigente>> lotes = new HashMap<>();
+        List<Object> parametros = new ArrayList<>();
+        parametros.add(java.sql.Date.valueOf(LocalDate.now()));
+        String filtro = "";
+        if (clave != null) {
+            filtro = " AND medicamento_clave = ?";
+            parametros.add(clave);
+        }
+        haero.query("SELECT medicamento_clave, numero_lote, caducidad, piezas FROM farmacia_lote WHERE piezas > 0 AND caducidad > ?"
+                        + filtro + " ORDER BY medicamento_clave, caducidad, numero_lote",
+                rs -> {
+                    java.sql.Date caducidad = rs.getDate(3);
+                    lotes.computeIfAbsent(rs.getString(1), k -> new ArrayList<>()).add(
+                            new LoteVigente(rs.getString(2), caducidad == null ? null : caducidad.toLocalDate(), rs.getInt(4)));
+                }, parametros.toArray());
+        return lotes;
     }
 
     /** Laboratorio (proveedor) de cada clave, según los códigos de barras dados de alta. */

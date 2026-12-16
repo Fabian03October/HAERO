@@ -377,6 +377,17 @@ export interface Devolucion {
   // Paciente de la entrega que se devolvió.
   paciente: string;
   expediente: string | null;
+  // Detalle: a qué devolución pertenece, por qué, quién la registró y de qué entrega venía.
+  devolucionId?: number;
+  motivo?: string | null;
+  registro?: string | null;
+  receta?: string | null;
+  medicamento?: string | null;
+  caducidad?: string | null;
+  verificacion?: 'ESCANEO' | 'MANUAL' | 'CARRITO' | null;
+  fechaEntrega?: string | null;
+  entrego?: string | null;
+  estadoReceta?: string | null;
 }
 
 // HU35
@@ -681,6 +692,8 @@ export interface ClaveSugerida {
   usadaAntes: boolean;
   // Laboratorios (proveedores) de la clave según sus códigos de barras; varias claves de un medicamento solo si comparten uno.
   proveedores?: string[];
+  // Lotes vigentes en Farmacia, del que caduca primero (el que sale primero) al último.
+  lotes?: { lote: string; caducidad: string | null; piezas: number }[];
 }
 
 export interface MedicamentoEnNota {
@@ -1060,6 +1073,11 @@ export class FarmaciaApi {
   devolucionesDelDia(dia?: string): Observable<Devolucion[]> {
     const params: Record<string, string> = dia ? { dia } : {};
     return this.http.get<Devolucion[]>(`${this.base}/devoluciones`, { ...this.cabeceras(), params });
+  }
+
+  // Devoluciones de un periodo (yyyy-MM-dd, los dos días incluidos).
+  devolucionesPeriodo(desde: string, hasta: string): Observable<Devolucion[]> {
+    return this.http.get<Devolucion[]>(`${this.base}/devoluciones`, { ...this.cabeceras(), params: { desde, hasta } });
   }
 
   // ---------- Bajas (HU35) ----------

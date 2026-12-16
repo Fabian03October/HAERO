@@ -9,7 +9,7 @@ import { leerGs1 } from '../../../shared/gs1';
 import { mensajeDeError } from '../../../almacen/almacen-api';
 import { FARMACIA_MENU } from '../../farmacia-nav';
 import { forkJoin } from 'rxjs';
-import { Devolucion, EntregaEncontrada as EntregaApi, FarmaciaApi, PartidaEntregada as PartidaApi } from '../../farmacia-api';
+import { EntregaEncontrada as EntregaApi, FarmaciaApi, PartidaEntregada as PartidaApi } from '../../farmacia-api';
 import { MarcaSeguridad } from '../../../shared/marca-seguridad/marca-seguridad';
 
 // Partida de una entrega que se puede devolver (HU34).
@@ -45,16 +45,10 @@ interface EntregaEncontrada {
   partidas: PartidaEntregada[];
 }
 
-// Devolución ya registrada en el día.
-interface DevolucionRegistrada {
-  folioEntrega: string;
-  clave: string;
-  lote: string;
-  piezas: number;
-  danado: boolean;
-  hora: string;
-  paciente: string;
-  expediente: string | null;
+import { DevolucionAgrupada, agruparDevoluciones, comoSeComprobo, fechaHora } from './agrupar-devoluciones';
+
+function hoyIso(): string {
+  return new Date().toLocaleDateString('en-CA');
 }
 
 // Farmacia · Devoluciones (HU34). La entrega se busca por su folio, el de la receta, el
@@ -87,6 +81,30 @@ export function juntarPorReceta(lista: EntregaApi[]): EntregaApi[] {
     '.btn.chico { padding: 6px 12px; font-size: 13px; }',
     '.motivos .activo { border-color: var(--color-guinda); background: var(--color-guinda-suave); color: var(--color-guinda); }',
     '.etiqueta-campo { font-weight: 600; font-size: 14px; } .etiqueta-campo small { font-weight: 400; color: #777; }',
+    '.filtro-dev { display: grid; gap: 6px; margin-bottom: 10px; }',
+    '.selector-dia { display: flex; align-items: stretch; gap: 6px; height: 38px; }',
+    '.selector-dia .flecha { width: 38px; border: 1px solid var(--color-border); border-radius: 8px; background: #fff; color: var(--color-guinda); font-size: 20px; line-height: 1; cursor: pointer; }',
+    '.selector-dia .flecha:disabled, .selector-dia .ir-hoy:disabled { opacity: .35; cursor: default; }',
+    '.dia-actual { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 12px; border: 1px solid var(--color-guinda); border-radius: 8px; background: var(--color-guinda-suave); color: var(--color-guinda); font-weight: 700; font-size: 14px; cursor: pointer; }',
+    '.dia-texto::first-letter { text-transform: uppercase; }',
+    '.dia-actual input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }',
+    '.dia-actual input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }',
+    '.selector-dia .ir-hoy { padding: 0 12px; border: 1px solid var(--color-border); border-radius: 8px; background: #fff; color: var(--color-guinda); font-weight: 600; cursor: pointer; }',
+    '.selector-periodo { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }',
+    '.selector-periodo label { display: grid; gap: 2px; font-size: 11px; font-weight: 700; color: var(--color-text-muted); text-transform: uppercase; }',
+    '.selector-periodo input { height: 36px; padding: 0 8px; border: 1px solid var(--color-border); border-radius: 8px; font: inherit; font-size: 13px; }',
+    '.selector-periodo .atajos { grid-column: 1 / -1; display: flex; gap: 14px; }',
+    '.dev-datos { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin-top: 8px; font-size: 13px; }',
+    '.dev-datos span { color: var(--color-text-muted); } .dev-datos b { font-weight: 600; overflow-wrap: anywhere; }',
+    '.descarga-dev { gap: 6px; align-items: center; } .descarga-dev small { margin-right: auto; color: #666; }',
+    '.dev-item { padding: 0; min-width: 0; } .dev-item.abierta { outline: 2px solid var(--color-guinda-suave); }',
+    '.dev-tabla { table-layout: fixed; } .dev-tabla th, .dev-tabla td { white-space: normal; overflow-wrap: anywhere; padding: 6px 4px; vertical-align: top; }',
+    '.dev-tabla th:nth-child(1) { width: 40%; } .dev-tabla th:nth-child(2) { width: 30%; } .dev-tabla th:nth-child(3) { width: 10%; } .dev-tabla th:nth-child(4) { width: 20%; }',
+    '.dev-cabeza { all: unset; box-sizing: border-box; display: grid; gap: 2px; width: 100%; padding: 12px 16px; cursor: pointer; }',
+    '.dev-cabeza:hover { background: rgba(97, 18, 50, 0.04); } .dev-cabeza:focus-visible { outline: 2px solid var(--color-guinda); }',
+    '.dev-detalle { display: grid; gap: 8px; padding: 4px 16px 14px; border-top: 1px dashed #ddd; }',
+    '.dev-tabla { width: 100%; font-size: 12px; } .dev-tabla th { font-size: 11px; }',
+    '.dev-detalle .btn { justify-self: start; }',
   ],
 })
 export class Devoluciones {
@@ -97,7 +115,28 @@ export class Devoluciones {
   readonly busqueda = signal('');
   readonly aviso = signal('');
   readonly entrega = signal<EntregaEncontrada | null>(null);
-  readonly devolucionesHoy = signal<DevolucionRegistrada[]>([]);
+  // Lista de la derecha: las devoluciones de un día (hoy al entrar) o de un periodo.
+  readonly modoLista = signal<'dia' | 'periodo'>('dia');
+  readonly diaLista = signal(hoyIso());
+  readonly desdeLista = signal(hoyIso());
+  readonly hastaLista = signal(hoyIso());
+  readonly devolucionesLista = signal<DevolucionAgrupada[]>([]);
+  readonly cargandoLista = signal(false);
+  readonly avisoLista = signal('');
+  // La devolución abierta (con su detalle a la vista).
+  readonly abierta = signal<string | null>(null);
+  readonly descargando = signal<'pdf' | 'excel' | null>(null);
+  readonly hoy = hoyIso();
+  protected readonly fechaHora = fechaHora;
+  protected readonly comoSeComprobo = comoSeComprobo;
+  readonly tituloLista = computed(() => {
+    if (this.modoLista() === 'periodo') {
+      const d = this.desdeLista(), h = this.hastaLista();
+      return d === h ? `Devoluciones del ${fechaHora(d)}` : `Devoluciones del ${fechaHora(d)} al ${fechaHora(h)}`;
+    }
+    return this.diaLista() === this.hoy ? 'Devoluciones de hoy' : `Devoluciones del ${fechaHora(this.diaLista())}`;
+  });
+  readonly totalPiezasLista = computed(() => this.devolucionesLista().reduce((t, g) => t + g.piezas, 0));
   readonly motivo = signal('');
   // Motivos más comunes; ninguno es obligatorio.
   readonly motivosRapidos = [
@@ -135,10 +174,120 @@ export class Devoluciones {
   }
 
   private cargarDelDia(): void {
-    this.api.devolucionesDelDia().subscribe({
-      next: (lista) => this.devolucionesHoy.set(lista.map((d) => this.aRegistrada(d))),
-      error: (error) => this.error.set(mensajeDeError(error, 'No se pudieron cargar las devoluciones de hoy.')),
+    if (this.modoLista() === 'periodo' && this.desdeLista() > this.hastaLista()) {
+      this.avisoLista.set('La fecha "Desde" no puede ser después de "Hasta".');
+      return;
+    }
+    this.avisoLista.set('');
+    this.cargandoLista.set(true);
+    const pedido = this.modoLista() === 'periodo'
+      ? this.api.devolucionesPeriodo(this.desdeLista(), this.hastaLista())
+      : this.api.devolucionesDelDia(this.diaLista());
+    pedido.subscribe({
+      next: (lista) => {
+        this.cargandoLista.set(false);
+        this.devolucionesLista.set(agruparDevoluciones(lista));
+      },
+      error: (error) => {
+        this.cargandoLista.set(false);
+        this.avisoLista.set(mensajeDeError(error, 'No se pudieron cargar las devoluciones.'));
+      },
     });
+  }
+
+  // ---- Lista de devoluciones (derecha) ----
+  cambiarModoLista(modo: 'dia' | 'periodo'): void {
+    this.modoLista.set(modo);
+    this.abierta.set(null);
+    this.cargarDelDia();
+  }
+
+  cambiarDia(valor: string): void {
+    if (!valor) return;
+    this.diaLista.set(valor);
+    this.abierta.set(null);
+    this.cargarDelDia();
+  }
+
+  // Un día antes o después del que se ve (sin pasar de hoy).
+  moverDia(dias: number): void {
+    const [a, m, d] = this.diaLista().split('-').map(Number);
+    const nuevo = new Date(a, m - 1, d + dias).toLocaleDateString('en-CA');
+    if (nuevo > this.hoy) return;
+    this.cambiarDia(nuevo);
+  }
+
+  // "lunes 15 dic 2026"
+  nombreDia(iso: string): string {
+    const [a, m, d] = iso.split('-').map(Number);
+    return new Date(a, m - 1, d).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' }).replace(/\./g, '');
+  }
+
+  // dias > 0: los últimos N días (con hoy); 0: del día 1 del mes a hoy.
+  atajoPeriodo(dias: number): void {
+    const ahora = new Date();
+    const desde = dias > 0
+      ? new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() - (dias - 1))
+      : new Date(ahora.getFullYear(), ahora.getMonth(), 1);
+    this.cambiarPeriodo(desde.toLocaleDateString('en-CA'), this.hoy);
+  }
+
+  cambiarPeriodo(desde: string, hasta: string): void {
+    if (!desde || !hasta) return;
+    this.desdeLista.set(desde);
+    this.hastaLista.set(hasta);
+    this.abierta.set(null);
+    this.cargarDelDia();
+  }
+
+  abrirOCerrar(g: DevolucionAgrupada): void {
+    this.abierta.set(this.abierta() === g.llave ? null : g.llave);
+  }
+
+  private yo(): string {
+    return this.session.usuarioActual()?.nombreCompleto ?? '';
+  }
+
+  // Comprobante en PDF de una sola devolución.
+  async pdfDevolucion(g: DevolucionAgrupada): Promise<void> {
+    try {
+      const { armarComprobanteDevolucion } = await import('./reporte-devoluciones');
+      const { cargarLogo } = await import('../../../almacen/despacho/salidas-registradas/comprobante-salidas');
+      const doc = armarComprobanteDevolucion(g, this.yo(), await cargarLogo());
+      doc.save(`devolucion-${g.folioEntrega.replace(/[^A-Za-z0-9-]+/g, '-')}-${g.fecha.slice(0, 10)}.pdf`);
+    } catch {
+      this.avisoLista.set('No se pudo generar el PDF. Intenta de nuevo.');
+    }
+  }
+
+  // Todo lo que se ve en la lista, en PDF o Excel.
+  async descargarLista(formato: 'pdf' | 'excel'): Promise<void> {
+    if (this.descargando()) return;
+    const grupos = this.devolucionesLista();
+    if (!grupos.length) {
+      this.avisoLista.set('No hay devoluciones que descargar en estas fechas.');
+      return;
+    }
+    this.descargando.set(formato);
+    try {
+      const periodo = this.tituloLista().replace(/^Devoluciones (de |del )?/, '').replace(/^hoy$/, fechaHora(this.hoy));
+      const { armarReporteDevoluciones } = await import('./reporte-devoluciones');
+      const { cargarLogo } = await import('../../../almacen/despacho/salidas-registradas/comprobante-salidas');
+      const doc = armarReporteDevoluciones(grupos, periodo, this.yo(), await cargarLogo());
+      const archivo = this.modoLista() === 'periodo'
+        ? `devoluciones-${this.desdeLista()}-a-${this.hastaLista()}`
+        : `devoluciones-${this.diaLista()}`;
+      if (formato === 'pdf') {
+        doc.save(`${archivo}.pdf`);
+      } else {
+        const { descargarExcel } = await import('../../../shared/reporte-excel');
+        await descargarExcel(doc, archivo);
+      }
+    } catch {
+      this.avisoLista.set('No se pudo generar el archivo. Intenta de nuevo.');
+    } finally {
+      this.descargando.set(null);
+    }
   }
 
   readonly partidas = computed(() =>
@@ -326,19 +475,6 @@ export class Devoluciones {
         this.error.set(mensajeDeError(error, 'No se pudo registrar la devolución.'));
       },
     });
-  }
-
-  private aRegistrada(devolucion: Devolucion): DevolucionRegistrada {
-    return {
-      folioEntrega: devolucion.folioEntrega,
-      clave: devolucion.clave,
-      lote: devolucion.lote,
-      piezas: devolucion.piezas,
-      danado: devolucion.danado,
-      hora: new Date(devolucion.fecha).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', hour12: false }),
-      paciente: devolucion.paciente,
-      expediente: devolucion.expediente,
-    };
   }
 
   cambiarPartida(indice: number, cambios: Partial<PartidaEntregada>): void {

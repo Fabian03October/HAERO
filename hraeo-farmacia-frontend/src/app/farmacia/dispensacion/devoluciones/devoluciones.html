@@ -144,25 +144,100 @@
           <section class="card">
             <div class="card-heading">
               <div>
-                <p class="eyebrow">Resumen del día</p>
-                <h2>Devoluciones de hoy</h2>
+                <p class="eyebrow">Historial</p>
+                <h2>{{ tituloLista() }}</h2>
               </div>
             </div>
-            @if (devolucionesHoy().length) {
+
+            <!-- Qué devoluciones se ven: un día (con flechas) o un periodo. -->
+            <div class="filtro-dev">
+              <div class="motivos">
+                <button type="button" class="btn secondary chico" [class.activo]="modoLista() === 'dia'" (click)="cambiarModoLista('dia')">Por día</button>
+                <button type="button" class="btn secondary chico" [class.activo]="modoLista() === 'periodo'" (click)="cambiarModoLista('periodo')">Por periodo</button>
+              </div>
+              @if (modoLista() === 'dia') {
+                <div class="selector-dia">
+                  <button type="button" class="flecha" title="Día anterior" aria-label="Día anterior" (click)="moverDia(-1)">‹</button>
+                  <label class="dia-actual" title="Elegir otro día">
+                    <span class="dia-texto">{{ diaLista() === hoy ? 'Hoy · ' : '' }}{{ nombreDia(diaLista()) }}</span>
+                    <span aria-hidden="true">📅</span>
+                    <input type="date" [max]="hoy" [ngModel]="diaLista()" (ngModelChange)="cambiarDia($event)" aria-label="Elegir día" />
+                  </label>
+                  <button type="button" class="flecha" title="Día siguiente" aria-label="Día siguiente" [disabled]="diaLista() >= hoy" (click)="moverDia(1)">›</button>
+                  <button type="button" class="ir-hoy" [disabled]="diaLista() === hoy" (click)="cambiarDia(hoy)">Hoy</button>
+                </div>
+              } @else {
+                <div class="selector-periodo">
+                  <label><span>Desde</span><input type="date" [max]="hoy" [ngModel]="desdeLista()" (ngModelChange)="cambiarPeriodo($event, hastaLista())" /></label>
+                  <label><span>Hasta</span><input type="date" [max]="hoy" [ngModel]="hastaLista()" (ngModelChange)="cambiarPeriodo(desdeLista(), $event)" /></label>
+                  <div class="atajos">
+                    <button type="button" class="link" (click)="atajoPeriodo(7)">Últimos 7 días</button>
+                    <button type="button" class="link" (click)="atajoPeriodo(0)">Este mes</button>
+                  </div>
+                </div>
+              }
+              <div class="en-linea descarga-dev">
+                <small>{{ devolucionesLista().length }} {{ devolucionesLista().length === 1 ? 'devolución' : 'devoluciones' }} · {{ totalPiezasLista() }} pz</small>
+                <button type="button" class="btn secondary chico" [disabled]="!!descargando() || !devolucionesLista().length" (click)="descargarLista('pdf')">{{ descargando() === 'pdf' ? 'Generando…' : '⬇ PDF' }}</button>
+                <button type="button" class="btn secondary chico" [disabled]="!!descargando() || !devolucionesLista().length" (click)="descargarLista('excel')">{{ descargando() === 'excel' ? 'Generando…' : '⬇ Excel' }}</button>
+              </div>
+              @if (avisoLista()) {
+                <p class="hint pendiente">{{ avisoLista() }}</p>
+              }
+            </div>
+
+            @if (cargandoLista()) {
+              <p class="empty-box">Cargando…</p>
+            } @else if (devolucionesLista().length) {
               <ul class="order-list">
-                @for (devolucion of devolucionesHoy(); track devolucion.folioEntrega + devolucion.lote + devolucion.hora) {
-                  <li>
-                    <div class="order-top"><strong>{{ devolucion.clave }}</strong><span>{{ devolucion.piezas }} piezas</span></div>
-                    <small><b>{{ devolucion.paciente }}</b>{{ devolucion.expediente ? ' · exp. ' + devolucion.expediente : '' }}</small>
-                    <small>Lote {{ devolucion.lote }} · entrega {{ devolucion.folioEntrega }} · {{ devolucion.hora }}</small>
-                    @if (devolucion.danado) {
-                      <small class="pendiente">Dañado: se registró como merma</small>
+                @for (g of devolucionesLista(); track g.llave) {
+                  <li class="dev-item" [class.abierta]="abierta() === g.llave">
+                    <button type="button" class="dev-cabeza" [attr.aria-expanded]="abierta() === g.llave" (click)="abrirOCerrar(g)">
+                      <div class="order-top">
+                        <strong>{{ g.paciente }}</strong>
+                        <span>{{ g.piezas }} pz {{ abierta() === g.llave ? '▴' : '▾' }}</span>
+                      </div>
+                      <small>{{ g.expediente ? 'exp. ' + g.expediente + ' · ' : '' }}entrega {{ g.folioEntrega }} · {{ fechaHora(g.fecha) }}</small>
+                      <small>
+                        {{ g.partidas.length === 1 ? g.partidas[0].clave + ' · lote ' + g.partidas[0].lote : g.partidas.length + ' lotes' }}
+                        @if (g.registro) { · registró <b>{{ g.registro }}</b> }
+                      </small>
+                      @if (g.danadas) {
+                        <small class="pendiente">{{ g.danadas }} pz dañadas: merma</small>
+                      }
+                    </button>
+
+                    @if (abierta() === g.llave) {
+                      <div class="dev-detalle">
+                        <div class="dev-datos">
+                          <span>Registró</span><b>{{ g.registro ?? '—' }} · {{ fechaHora(g.fecha) }}</b>
+                          <span>Motivo</span><b>{{ g.motivo ?? 'Sin motivo' }}</b>
+                          <span>Receta</span><b>{{ g.receta ?? '—' }} · {{ g.estadoReceta === 'CANCELADA' ? 'cerrada, ya no se surte' : 'se puede volver a surtir' }}</b>
+                          <span>Entrega</span><b>{{ g.folioEntrega }} · {{ fechaHora(g.fechaEntrega) }}</b>
+                          <span>Entregó</span><b>{{ g.entrego ?? '—' }}</b>
+                          <span>Intelisis</span><b>{{ g.enResumen === 'DEVOLUCION' ? '"Devolucion Farmacia" el ' + fechaHora(g.diaResumen) : 'Se restó en el resumen del ' + fechaHora(g.diaResumen) }}</b>
+                        </div>
+                        <table class="dev-tabla">
+                          <thead><tr><th>Clave / medicamento</th><th>Lote</th><th class="number">Pz</th><th>Estado</th></tr></thead>
+                          <tbody>
+                            @for (p of g.partidas; track p.id) {
+                              <tr>
+                                <td><strong>{{ p.clave }}</strong><small class="sub">{{ p.medicamento ?? '' }}</small></td>
+                                <td>{{ p.lote }}<small class="sub">{{ p.caducidad ? 'cad. ' + fechaHora(p.caducidad) : '' }} · {{ comoSeComprobo(p.verificacion) }}</small></td>
+                                <td class="number">{{ p.piezas }}</td>
+                                <td>{{ p.danado ? 'Dañado: merma' : 'Regresó al lote' }}</td>
+                              </tr>
+                            }
+                          </tbody>
+                        </table>
+                        <button type="button" class="btn secondary chico" (click)="pdfDevolucion(g)">🖨 PDF de esta devolución</button>
+                      </div>
                     }
                   </li>
                 }
               </ul>
             } @else {
-              <p class="empty-box">Aún no hay devoluciones hoy.</p>
+              <p class="empty-box">{{ modoLista() === 'dia' && diaLista() === hoy ? 'Aún no hay devoluciones hoy.' : 'No hay devoluciones en estas fechas.' }}</p>
             }
             <p class="nota">Se restan en el resumen del día para la baja en Intelisis. Si la entrega ya se había dado de baja, el resumen la muestra como "Devolucion Farmacia" para capturarla así.</p>
           </section>
