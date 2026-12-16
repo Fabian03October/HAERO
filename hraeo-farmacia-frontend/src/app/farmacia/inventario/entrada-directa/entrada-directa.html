@@ -60,7 +60,7 @@
               </p>
             }
             @if (parecido(clave()!, lote); as p) {
-              <div class="banner warn">⚠ Ya existe el lote <b>{{ p.lote }}</b> (caduca {{ fecha(p.caducidad) }}, {{ p.piezas }} piezas). Si es el de la caja, usa ese para no duplicarlo.
+              <div class="banner warn">⚠ Ya existe el lote <b>{{ p.lote }}</b> (caduca {{ fecha(p.caducidad) }}, {{ p.piezas }} piezas). Si es el de la caja y del mismo fondo, usa ese para no duplicarlo.
                 <button type="button" class="link" (click)="usarLote(p)">Usar {{ p.lote }}</button>
               </div>
             }

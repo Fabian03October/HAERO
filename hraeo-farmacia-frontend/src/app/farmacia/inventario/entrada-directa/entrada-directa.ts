@@ -107,7 +107,7 @@ export class EntradaDirecta {
     return this.existencias().filter((l) => l.clave === clave);
   }
 
-  /** Un lote de la clave escrito distinto pero con el mismo número ("W26M502" y "W26M502 SAEAC"): seguro es el mismo. */
+  /** Un lote de la clave escrito distinto pero con el mismo número ("W26M502" y "W26M502 SAEAC"): puede ser el mismo, o el mismo lote de otro fondo. */
   parecido(clave: string, lote: string): LoteFarmacia | undefined {
     const escrito = lote.trim().toUpperCase();
     const base = loteBase(escrito);
@@ -299,7 +299,7 @@ export class EntradaDirecta {
     }
     const p = this.parecido(clave, this.lote);
     if (p && !confirm(`Ya hay en Farmacia el lote ${p.lote} (caduca ${this.fecha(p.caducidad)}, ${p.piezas} piezas).\n\n`
-        + `¿${this.lote.trim().toUpperCase()} es OTRO lote distinto?\n\nSi es el mismo, cancela y toca "Usar ${p.lote}".`)) {
+        + `¿${this.lote.trim().toUpperCase()} es OTRO lote, o el mismo pero de otro fondo?\n\nSi es el mismo y del mismo fondo, cancela y toca "Usar ${p.lote}".`)) {
       return;
     }
     this.lista.update((l) => [...l, { clave, nombre: this.nombre(), lote: this.lote.trim().toUpperCase(), caducidad: this.caducidad,
