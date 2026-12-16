@@ -47,6 +47,9 @@ interface ClaveReceta {
   indicacion?: string | null;
   piezasDosMeses?: number | null;
   justificacionDosMeses?: string;
+  // Lo que pedía la receta antes de que el despachador lo corrigiera (Intelisis no dice si son cajas o piezas).
+  indicadaReceta?: number;
+  motivoCorreccion?: string;
 }
 
 // Caja escaneada para la entrega (HU28, HU30).
@@ -58,6 +61,8 @@ interface CajaEscaneada {
   caducidad: string;
   clave: string;
   piezas: number;
+  // Clave a la que SICOMED tiene ligado el código escaneado (null = código desconocido o sin escanear).
+  claveDelCodigo?: string | null;
 }
 
 type EstadoClave = 'COMPLETA' | 'PARCIAL' | 'NO_DISPENSADA' | 'SIN_ENTREGAR';
@@ -86,6 +91,9 @@ const MINIMO_NOMBRE = 3;
 // La clave de cada caja la elige el despachador entre las de la receta, porque el rol
 // Farmacia no puede consultar los códigos de barras de Almacén.
 import { abrirHojaBaja, pestanaParaImprimir } from '../../hojas-baja/abrir-hoja-baja';
+
+const PERIODO_COMUN = 'TX 2 meses';
+
 @Component({
   selector: 'app-nueva-entrega',
   imports: [CantidadPiezas, MarcaSeguridad, FormsModule, DatePipe, Topbar, Sidebar, EscanerCamara, BuscadorMedicamento, CambiarClave],
@@ -171,10 +179,25 @@ export class NuevaEntrega {
     this.cambiarMotivo(clave, motivo);
   }
 
-  /** "Por periodos" con lo que anotan para ubicarse (ej. "TX 2 meses"); se guarda en el motivo. */
+  /** "Por periodos": casi siempre es tratamiento de 2 meses, así que se guarda solo; lo especial se escribe aparte. */
+  readonly periodoEspecial = signal<ReadonlySet<string>>(new Set());
+
   elegirPorPeriodos(clave: string, motivoActual: string): void {
     this.otroMotivo.update((s) => { const n = new Set(s); n.delete(clave); return n; });
-    if (!esPorPeriodos(motivoActual)) this.cambiarMotivo(clave, POR_PERIODOS);
+    if (!esPorPeriodos(motivoActual)) this.cambiarMotivo(clave, motivoPeriodos(PERIODO_COMUN));
+  }
+
+  /** Periodos de un clic; el primero es el de siempre y se pone solo. */
+  readonly periodosRapidos = [PERIODO_COMUN, 'TX 1 mes', 'TX 3 meses'];
+
+  elegirPeriodo(clave: string, periodo: string): void {
+    this.periodoEspecial.update((s) => { const n = new Set(s); n.delete(clave); return n; });
+    this.cambiarMotivo(clave, motivoPeriodos(periodo));
+  }
+
+  escribirPeriodoEspecial(clave: string): void {
+    this.periodoEspecial.update((s) => new Set(s).add(clave));
+    this.cambiarMotivo(clave, POR_PERIODOS);
   }
 
   cambiarDetallePeriodos(clave: string, detalle: string): void {
@@ -625,7 +648,31 @@ export class NuevaEntrega {
     });
     this.cargarFefo(nueva.clave);
     this.buscarSugerenciasClave();
+    this.recalcularDeIntelisis(nueva.clave);
     this.mostrarMensaje(`Se cambió ${cambio.claveIndicada ?? cambio.medicamento} por ${nueva.clave} (${nueva.nombre})${nueva.paraTodos ? ' para todos' : ' en esta receta'}.`, 'info');
+  }
+
+  /**
+   * Intelisis manda cajas: las piezas salen de las piezas por caja de la clave, que lo que llegó sin clave no tenía
+   * (apalutamida: "4" en vez de 4 cajas en piezas). Ya guardado el cambio, el servidor la vuelve a leer con la clave
+   * nueva y trae piezas, indicación y tope de 2 meses bien calculados. Si no viene de Intelisis, se queda como está.
+   */
+  private recalcularDeIntelisis(clave: string): void {
+    const folio = this.folioReceta().trim();
+    if (!folio || this.recetaExistente()) return;
+    this.api.recetaDeIntelisis(folio).subscribe({
+      next: (receta) => {
+        const partidas = receta.partidas.filter((p) => p.enCatalogo && p.clave === clave);
+        if (!partidas.length) return;
+        const dosMeses = partidas.every((p) => p.piezasDosMeses != null) ? partidas.reduce((s, p) => s + p.piezasDosMeses!, 0) : null;
+        this.claves.update((lista) => lista.map((c) => c.clave !== clave ? c : {
+          ...c, piezasPorCaja: partidas[0].piezasPorCaja, indicada: partidas.reduce((s, p) => s + p.cantidad, 0),
+          indicacion: partidas.map((p) => p.indicacion).filter(Boolean).join(' / ') || null, piezasDosMeses: dosMeses,
+          indicadaReceta: undefined, motivoCorreccion: undefined,
+        }));
+      },
+      error: () => this.mostrarMensaje(`No se pudo releer la receta de Intelisis: revisa a mano las piezas indicadas de ${clave}.`, 'warn'),
+    });
   }
 
   // ---------- Claves de la receta ----------
@@ -706,6 +753,23 @@ export class NuevaEntrega {
     if (otro) setTimeout(() => document.getElementById('dos-meses-' + clave)?.focus());
   }
 
+  // La receta de Intelisis trae un número sin unidad: si se leyó mal (4 cajas tomadas como 4 piezas), se corrige aquí.
+  readonly motivosCorreccion = ['La receta era en cajas', 'Recetado por pieza'];
+
+  corregirIndicada(clave: string, piezas: number | null): void {
+    this.claves.update((lista) => lista.map((item) => {
+      if (item.clave !== clave) return item;
+      const original = item.indicadaReceta ?? item.indicada;
+      return piezas == null || piezas === original
+        ? { ...item, indicada: original, indicadaReceta: undefined, motivoCorreccion: undefined }
+        : { ...item, indicada: piezas, indicadaReceta: original, motivoCorreccion: item.motivoCorreccion ?? '' };
+    }));
+  }
+
+  cambiarMotivoCorreccion(clave: string, motivo: string): void {
+    this.claves.update((lista) => lista.map((item) => (item.clave === clave ? { ...item, motivoCorreccion: motivo } : item)));
+  }
+
   cambiarMotivo(clave: string, motivo: string): void {
     this.claves.update((lista) => lista.map((item) => (item.clave === clave ? { ...item, motivo } : item)));
   }
@@ -728,24 +792,43 @@ export class NuevaEntrega {
     } else {
       this.mensaje.set('');
     }
+    this.limpiarCodigo();
 
-    // Con una sola clave pendiente, la caja se le asigna sola y cuenta lo que falta, hasta una caja completa.
+    // Se busca de qué medicamento es la caja, para no asignarla (ni descontarla) a otra clave.
+    const gtin = gs1?.gtin ?? codigo;
+    this.api.codigoMedicamento(gtin).subscribe({
+      next: (c) => {
+        if (!this.claves().some((item) => item.clave === c.clave)) {
+          return this.mostrarMensaje(`Esta caja es de ${c.clave} (${c.nombre}) y no está en la receta. Revisa que sea el medicamento correcto`
+            + ' o, si el médico escribió otra terminación, usa "Cambiar clave".', 'error');
+        }
+        this.agregarCajaEscaneada(codigo, gtin, gs1, c.clave);
+      },
+      error: (e: HttpErrorResponse) => {
+        if (e.status !== 404) return this.mostrarMensaje('No se pudo consultar el código. Vuelve a escanear la caja.', 'error');
+        this.agregarCajaEscaneada(codigo, gtin, gs1, null);
+      },
+    });
+  }
+
+  private agregarCajaEscaneada(codigo: string, gtin: string, gs1: ReturnType<typeof leerGs1>, claveDelCodigo: string | null): void {
+    // Código conocido: va a su clave. Desconocido y una sola clave pendiente: se le asigna a esa. Cuenta lo que falta, hasta una caja.
     const pendientes = this.resumen().filter((item) => item.estado !== 'COMPLETA' && item.estado !== 'NO_DISPENSADA');
-    const sola = pendientes.length === 1 ? pendientes[0] : null;
-    if (sola && this.bloqueadaPorRepetida(sola.clave)) return this.limpiarCodigo();
+    const clave = claveDelCodigo ?? (pendientes.length === 1 ? pendientes[0].clave : '');
+    if (clave && this.bloqueadaPorRepetida(clave)) return;
     this.cajas.update((lista) => [
       ...lista,
       {
         id: this.siguienteId++,
         codigo,
-        gtin: gs1?.gtin ?? codigo,
+        gtin,
         lote: gs1?.lote ?? '',
         caducidad: gs1?.caducidad ?? '',
-        clave: sola ? sola.clave : '',
-        piezas: sola ? this.piezasDeCaja(sola.clave) : 0,
+        clave,
+        piezas: clave ? this.piezasDeCaja(clave) : 0,
+        claveDelCodigo,
       },
     ]);
-    this.limpiarCodigo();
   }
 
   // Como en Hospitalización: si la caja no trae código de barras, se agrega la clave a mano y el lote sale por FEFO.
@@ -778,6 +861,9 @@ export class NuevaEntrega {
     // Al elegir de qué clave es la caja, se ponen sus piezas (si todavía no tenía).
     const caja = this.cajas().find((c) => c.id === id);
     if (cambios.clave && this.bloqueadaPorRepetida(cambios.clave)) return;
+    if (cambios.clave && caja?.claveDelCodigo && cambios.clave !== caja.claveDelCodigo) {
+      return this.mostrarMensaje(`Esa caja es de ${caja.claveDelCodigo}: no se puede poner en ${cambios.clave}.`, 'error');
+    }
     if (cambios.clave && caja && !caja.piezas && cambios.piezas === undefined) cambios = { ...cambios, piezas: this.piezasDeCaja(cambios.clave) };
     this.cajas.update((lista) => lista.map((c) => (c.id === id ? { ...c, ...cambios } : c)));
   }
@@ -866,10 +952,12 @@ export class NuevaEntrega {
             noDispensada: item.noDispensada,
             motivo: item.motivo.trim() || undefined,
           })),
-        cajas: this.cajas().map((caja) => ({ clave: caja.clave, lote: caja.lote.trim() || undefined, piezas: caja.piezas })),
+        cajas: this.cajas().map((caja) => ({ clave: caja.clave, lote: caja.lote.trim() || undefined, piezas: caja.piezas, codigo: caja.codigo ? caja.gtin : undefined })),
         justificacionRepetida: this.previasDeLaEntrega().length ? this.justificacionRepetida().trim() : undefined,
         justificacionDosMeses: this.resumen().filter((item) => item.masDeDosMeses)
           .map((item) => `${item.clave} (${item.entregada} pz, 2 meses = ${item.piezasDosMeses}): ${item.justificacionDosMeses?.trim() || 'sin motivo'}`).join('; ') || undefined,
+        correccionIndicada: completando ? undefined : this.claves().filter((item) => item.indicadaReceta != null)
+          .map((item) => `${item.clave}: receta ${item.indicadaReceta} pz, se corrigió a ${item.indicada} pz: ${item.motivoCorreccion?.trim() || 'sin motivo'}`).join('; ') || undefined,
         fecha: this.fechaSurtido(),
       });
   }

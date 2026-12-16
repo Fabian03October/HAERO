@@ -25,10 +25,14 @@ export interface ActaCaducos {
   fecha: string;
   entrego: string;
   observaciones: string | null;
-  estatus: 'ENVIADA' | 'RECIBIDA';
+  estatus: 'ENVIADA' | 'RECIBIDA' | 'DESHECHA';
   recibio: string | null;
   fechaRecepcion: string | null;
   partidas: PartidaActa[];
+  // Si se deshizo (se armó mal): quién, cuándo y por qué. Sus bajas volvieron a pendientes.
+  deshizo: string | null;
+  fechaDeshecha: string | null;
+  motivoDeshacer: string | null;
 }
 
 export interface PendienteActa {
@@ -73,7 +77,8 @@ export function armarActa(acta: ActaCaducos, generadoPor: string, logo?: string)
     ['Entregó (Farmacia)', acta.entrego],
     ['Fecha y hora de entrega', fechaHora(acta.fecha)],
     ['Lotes · piezas entregadas', `${acta.partidas.length} · ${enviadas}`],
-    ['Recepción en Almacén', recibida ? `${acta.recibio} · ${fechaHora(acta.fechaRecepcion!)} · ${recibidas} piezas recibidas` : 'Pendiente de recibir'],
+    ['Recepción en Almacén', recibida ? `${acta.recibio} · ${fechaHora(acta.fechaRecepcion!)} · ${recibidas} piezas recibidas`
+      : acta.estatus === 'DESHECHA' ? `DESHECHA por ${acta.deshizo} · ${fechaHora(acta.fechaDeshecha!)} · ${acta.motivoDeshacer}` : 'Pendiente de recibir'],
     ...(acta.observaciones ? [['Observaciones', acta.observaciones] as [string, string]] : []),
   ]);
   subtitulo(doc, 'Medicamento entregado', y);

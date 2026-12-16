@@ -25,11 +25,13 @@
     <p class="eleccion">Se surtirá con <strong>{{ e.clave }}</strong> · {{ e.nombre }}</p>
   }
 
-  <fieldset class="alcance">
-    <legend>¿A quién aplica?</legend>
-    <label><input type="radio" name="alcance" [checked]="paraTodos() === false" (change)="paraTodos.set(false)" /> Solo para {{ soloPara() }}</label>
-    <label><input type="radio" name="alcance" [checked]="paraTodos() === true" (change)="paraTodos.set(true)" /> Para todos (se recuerda la próxima vez que llegue {{ claveOriginal() ?? 'este medicamento' }})</label>
-  </fieldset>
+  @if (area() === 'HOSPITALIZACION') {
+    <fieldset class="alcance">
+      <legend>¿A quién aplica?</legend>
+      <label><input type="radio" name="alcance" [checked]="paraTodos() === false" (change)="paraTodos.set(false)" /> Solo para {{ soloPara() }}</label>
+      <label><input type="radio" name="alcance" [checked]="paraTodos() === true" (change)="paraTodos.set(true)" /> Para todos los pacientes de Hospitalización, solo hoy (mañana se vuelve a preguntar)</label>
+    </fieldset>
+  }
 
   <div class="motivos-rapidos" role="group" aria-label="Motivos frecuentes">
     @for (m of motivosRapidos; track m) {

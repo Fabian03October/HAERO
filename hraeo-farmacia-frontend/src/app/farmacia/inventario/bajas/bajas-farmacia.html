@@ -100,12 +100,35 @@
                       <td>
                         @if (a.estatus === 'RECIBIDA') {
                           <span class="pill success">Recibida</span><small class="sub">{{ a.recibio }} · {{ fecha(a.fechaRecepcion!) }}</small>
+                        } @else if (a.estatus === 'DESHECHA') {
+                          <span class="pill">Deshecha</span><small class="sub">{{ a.deshizo }} · {{ fecha(a.fechaDeshecha!) }} · {{ a.motivoDeshacer }}</small>
                         } @else {
                           <span class="pill" [class.warning]="diasSinRecibir(a) < 2" [class.danger]="diasSinRecibir(a) >= 2">Sin recibir{{ diasSinRecibir(a) ? ' · ' + diasSinRecibir(a) + (diasSinRecibir(a) === 1 ? ' día' : ' días') : '' }}</span>
                         }
                       </td>
-                      <td><button class="link" type="button" (click)="imprimirActa(a)">🖨 Acta</button></td>
+                      <td>
+                        <button class="link" type="button" (click)="imprimirActa(a)">🖨 Acta</button>
+                        @if (a.estatus === 'ENVIADA' && puedeDeshacer() && deshaciendo() !== a.id) {
+                          <button class="link" type="button" (click)="deshaciendo.set(a.id); motivoDeshacer.set('')">↩ Deshacer</button>
+                        }
+                      </td>
                     </tr>
+                    @if (deshaciendo() === a.id) {
+                      <tr>
+                        <td colspan="6">
+                          <div class="acciones">
+                            <span>Deshacer {{ a.folio }}: sus lotes vuelven a "pendientes de entregar" (las bajas no se tocan).</span>
+                            <div class="banner warn">⚠ Este cambio queda registrado a tu nombre, con la fecha, la hora y el motivo. Si continúas, tú eres responsable de él.</div>
+                            <input class="observaciones" [ngModel]="motivoDeshacer()" (ngModelChange)="motivoDeshacer.set($event)" maxlength="300"
+                                   placeholder="¿Por qué se deshace? (obligatorio)" aria-label="Motivo para deshacer el acta" />
+                            <button class="btn" type="button" [disabled]="!motivoDeshacer().trim() || guardandoDeshacer()" (click)="deshacerActa(a)">
+                              {{ guardandoDeshacer() ? 'Deshaciendo…' : 'Deshacer acta' }}
+                            </button>
+                            <button class="link" type="button" (click)="deshaciendo.set(null)">Cancelar</button>
+                          </div>
+                        </td>
+                      </tr>
+                    }
                   }
                 </tbody>
               </table>

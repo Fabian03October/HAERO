@@ -199,6 +199,8 @@ public class ServicioEntregas {
             entrega.setJustificacionRepetida(previas.isEmpty() ? null : justificacion);
             String dosMeses = ServicioInventarioFarmacia.texto(request.getJustificacionDosMeses());
             entrega.setJustificacionDosMeses(dosMeses == null || dosMeses.length() <= 500 ? dosMeses : dosMeses.substring(0, 500));
+            String correccion = ServicioInventarioFarmacia.texto(request.getCorreccionIndicada());
+            entrega.setCorreccionIndicada(correccion == null || correccion.length() <= 500 ? correccion : correccion.substring(0, 500));
         }
 
         for (CajaEntregaRequest caja : cajas) {
@@ -212,6 +214,14 @@ public class ServicioEntregas {
             }
             if (caja.getPiezas() == null || caja.getPiezas() <= 0) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indica las piezas de cada caja de la clave " + clave);
+            }
+            String codigo = ServicioInventarioFarmacia.texto(caja.getCodigo());
+            if (codigo != null) {
+                // La caja escaneada es de otro medicamento: no se descuenta de esta clave lo que físicamente es otra cosa.
+                inventario.buscarCodigo(codigo).map(c -> c.getMedicamento()).filter(m -> !m.getClave().equals(clave)).ifPresent(m -> {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La caja " + codigo + " es de " + m.getClave() + " ("
+                            + m.getNombreGenerico() + "), no de la clave " + clave + " de la receta");
+                });
             }
             List<LoteFarmacia> lotes = lotesPorClave.computeIfAbsent(clave, loteFarmaciaRepository::findByMedicamentoClave);
             lotes.forEach(l -> restante.putIfAbsent(l.getId(), l.getPiezas()));

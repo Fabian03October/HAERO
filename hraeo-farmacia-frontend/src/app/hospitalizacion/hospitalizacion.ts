@@ -554,7 +554,7 @@ export class Hospitalizacion {
       this.egresadoElegidos.set(new Map());
       this.cargarHistorial(idIngreso);
     }
-    this.avisarCarrito(`${linea.medicamento}: se surte con ${c.clave} (${c.nombre}) ${c.paraTodos ? 'para todos los pacientes' : 'solo para este paciente'}.`, 'info');
+    this.avisarCarrito(`${linea.medicamento}: se surte con ${c.clave} (${c.nombre}) ${c.paraTodos ? 'para todos los pacientes, solo hoy' : 'solo para este paciente'}.`, 'info');
     this.cargarCarrito();
   }
 

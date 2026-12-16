@@ -64,20 +64,17 @@ public class InventarioFarmaciaController {
         return ResponseEntity.ok(servicio.cambiarUbicacion(id, request.ubicacion(), authentication.getName()));
     }
 
-    /** Si el usuario puede corregir lotes (los mismos responsables del inventario inicial). */
+    /** Si el usuario puede corregir lotes y deshacer actas: todo Farmacia (Supervision solo consulta). Queda a su nombre. */
     @GetMapping("/existencias/puedo-corregir")
     public ResponseEntity<Boolean> puedoCorregir(Authentication authentication) {
-        return ResponseEntity.ok(conteoInicial.puedeEditar(authentication.getName()));
+        return ResponseEntity.ok(authentication.getAuthorities().stream().anyMatch(a -> "ROLE_FARMACIA".equals(a.getAuthority())));
     }
 
-    // Corregir número de lote, caducidad y piezas de un lote (solo responsables; con motivo y bitácora).
+    // Corregir número de lote, caducidad y piezas de un lote (todo Farmacia, por SecurityConfig; con motivo y bitácora).
     @PutMapping("/existencias/{id}/correccion")
     public ResponseEntity<LoteFarmaciaResponse> corregirLote(@PathVariable Long id,
                                                              @RequestBody com.example.backend.farmacia.service.ServicioCorreccionLotes.Correccion correccion,
                                                              Authentication authentication) {
-        if (!conteoInicial.puedeEditar(authentication.getName())) {
-            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.FORBIDDEN, "Solo los responsables pueden corregir lotes");
-        }
         return ResponseEntity.ok(correcciones.corregir(id, correccion, authentication.getName()));
     }
 

@@ -125,7 +125,7 @@ export class ExistenciasFarmacia {
     });
   }
 
-  // ---------- Corregir lote (solo responsables): número, caducidad y piezas, con motivo ----------
+  // ---------- Corregir lote (todo Farmacia, queda a su nombre): número, caducidad y piezas, con motivo ----------
   readonly puedeCorregir = signal(false);
   readonly corrigiendo = signal<number | null>(null);
   corrLote = '';

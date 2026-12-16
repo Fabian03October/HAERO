@@ -60,6 +60,11 @@ public class Entrega {
     @Column(name = "justificacion_dos_meses", length = 500)
     private String justificacionDosMeses;
 
+    // Ventanilla: lo que pedía la receta y a cuánto lo corrigió el despachador, con su motivo (V77).
+    @org.hibernate.annotations.Nationalized
+    @Column(name = "correccion_indicada", length = 500)
+    private String correccionIndicada;
+
     @OneToMany(mappedBy = "entrega", cascade = CascadeType.ALL)
     @OrderBy("id")
     private List<PartidaEntrega> partidas = new ArrayList<>();

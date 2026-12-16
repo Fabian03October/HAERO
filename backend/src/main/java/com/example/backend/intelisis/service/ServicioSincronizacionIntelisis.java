@@ -358,7 +358,7 @@ public class ServicioSincronizacionIntelisis {
         String sql = """
                 SELECT x.Articulo,
                        COALESCE(NULLIF(LTRIM(m.NombreGenerico), ''), x.Descripcion1, b.Descripcion1) AS nombre,
-                       COALESCE(NULLIF(LTRIM(m.Presentacion), ''), NULLIF(LTRIM(b.Presentacion), ''), NULLIF(LTRIM(x.Presentacion), '')) AS presentacion,
+                       NULLIF(LTRIM(m.Presentacion), '') AS presentacion,
                        m.FormaFarmaceutica, m.Concentracion,
                        COALESCE(NULLIF(LTRIM(m.GrupoTerapeutico), ''), NULLIF(LTRIM(x.Grupo), ''), b.Grupo) AS grupo,
                        m.Cuadrobasico, x.Estatus,
@@ -366,8 +366,11 @@ public class ServicioSincronizacionIntelisis {
                        COALESCE(NULLIF(LTRIM(b.UnidadCompra), ''), x.UnidadCompra) AS unidad_compra,
                        COALESCE(NULLIF(LTRIM(m.UnidadMedida), ''), x.UnidadMinimaConsumo) AS unidad_minima,
                        m.Riesgo, m.PrincipalIndicacion, m.Contraindicaciones,
-                       COALESCE(x.Descripcion1, b.Descripcion1) AS descripcion_completa,
+                       -- Descripcion3 es el texto completo (la 1 llega cortada a 255); primero la de cajas.
+                       COALESCE(NULLIF(LTRIM(CAST(b.Descripcion3 AS VARCHAR(MAX))), ''), NULLIF(LTRIM(CAST(x.Descripcion3 AS VARCHAR(MAX))), ''),
+                                x.Descripcion1, b.Descripcion1) AS descripcion_completa,
                        m.UnidadesEnvase,
+                       COALESCE(NULLIF(LTRIM(b.Presentacion), ''), NULLIF(LTRIM(x.Presentacion), '')) AS presentacion_art,
                        NULLIF(LTRIM(m.NombreGenerico), '') AS nombre_ficha
                 FROM Art x WITH (NOLOCK)
                 CROSS APPLY (SELECT RTRIM(REPLACE(x.Articulo, CHAR(9), '')) AS art) a
@@ -393,7 +396,7 @@ public class ServicioSincronizacionIntelisis {
             }
             // Con ficha, Intelisis solo da el genérico ("METOTREXATO SODICO"): se completa con su forma, concentración
             // y presentación, como se ven las claves sin ficha ("… Tableta 2.5 mg · Envase con 50 tabletas").
-            if (texto(rs, 17, 1000) != null) {
+            if (texto(rs, 18, 1000) != null) {
                 nombre = nombreCompleto(nombre, texto(rs, 4, 200), texto(rs, 5, 2000), texto(rs, 3, 1000));
             }
             String clave = recortar(claveBase(articulo), 30);
@@ -404,11 +407,20 @@ public class ServicioSincronizacionIntelisis {
             Boolean cuadroBasicoONull = rs.wasNull() ? null : cuadroBasico;
             String estatus = texto(rs, 8, 15);
             String presentacion = texto(rs, 3, 1000);
-            filas.put(clave, new Object[]{
-                    clave, articulo, nombre, presentacion == null ? "" : presentacion,
+            Object[] fila = {
+                    clave, articulo, nombre, presentacion,
                     texto(rs, 4, 200), texto(rs, 5, 2000), texto(rs, 6, 100), cuadroBasicoONull,
                     estatus == null ? null : estatus.toUpperCase(), texto(rs, 9, 20), texto(rs, 10, 50), texto(rs, 11, 50),
-                    texto(rs, 12, 30), texto(rs, 13, 1000), texto(rs, 14, 1000), texto(rs, 15, 255), texto(rs, 16, 20)});
+                    texto(rs, 12, 30), texto(rs, 13, 1000), texto(rs, 14, 1000), texto(rs, 15, 10000), texto(rs, 16, 20)};
+            // Sin ficha: el "Envase con ..." de la descripcion dice mas que el "FRASCO" del articulo.
+            if (presentacion == null) {
+                presentacion = presentacionDeLaDescripcion((String) fila[15]);
+            }
+            if (presentacion == null) {
+                presentacion = texto(rs, 17, 1000);
+            }
+            fila[3] = presentacion == null ? "" : presentacion;
+            filas.put(clave, fila);
         });
         return filas.values();
     }
@@ -438,8 +450,8 @@ public class ServicioSincronizacionIntelisis {
     /**
      * Piezas por caja de cada clave. Sale de los movimientos "Conversion" (cajas de la
      * clave base -> piezas de la clave -1): se toma el factor que mas se repite. Si la
-     * clave no tiene conversiones, se usa UnidadesEnvase de la ficha; si tampoco, 1
-     * (SIN_DATO, queda por revisar).
+     * clave no tiene conversiones, se usa UnidadesEnvase de la ficha; si no, el "ENVASE
+     * CON N tabletas..." de la descripcion; si tampoco, 1 (SIN_DATO, queda por revisar).
      */
     private Collection<Object[]> leerFactores(JdbcTemplate intelisis, Collection<Object[]> catalogo) {
         String sql = """
@@ -482,8 +494,9 @@ public class ServicioSincronizacionIntelisis {
             String clave = (String) medicamento[0];
             if (!porClave.containsKey(clave)) {
                 BigDecimal deFicha = numeroPositivo((String) medicamento[16]);
-                porClave.put(clave, deFicha != null
-                        ? new Object[]{clave, deFicha, "FICHA", 0, 0}
+                BigDecimal deDescripcion = deFicha == null ? piezasDeLaDescripcion((String) medicamento[15]) : null;
+                porClave.put(clave, deFicha != null ? new Object[]{clave, deFicha, "FICHA", 0, 0}
+                        : deDescripcion != null ? new Object[]{clave, deDescripcion, "DESCRIPCION", 0, 0}
                         : new Object[]{clave, BigDecimal.ONE, "SIN_DATO", 0, 0});
             }
         }
@@ -753,7 +766,7 @@ public class ServicioSincronizacionIntelisis {
                 UPDATE m SET piezas_por_caja = CAST(f.piezas_por_caja AS INT)
                 FROM medicamento m
                 JOIN intelisis_factor f ON f.clave = m.clave
-                WHERE f.origen IN ('CONVERSION', 'FICHA')
+                WHERE f.origen IN ('CONVERSION', 'FICHA', 'DESCRIPCION')
                   AND f.piezas_por_caja >= 1 AND f.piezas_por_caja = FLOOR(f.piezas_por_caja)
                   AND ISNULL(m.piezas_por_caja, -1) <> CAST(f.piezas_por_caja AS INT)
                 """);
@@ -1036,6 +1049,42 @@ public class ServicioSincronizacionIntelisis {
         }
         BigDecimal numero = new BigDecimal(valor.strip());
         return numero.signum() > 0 ? numero : null;
+    }
+
+    private static final java.util.regex.Pattern ENVASE_CON_PIEZAS = java.util.regex.Pattern.compile(
+            "ENVASE CON (\\d{1,4}) ?(TABLETA|COMPRIMIDO|C[AÁ]PSULA|GRAGEA|AMPOLLETA|FRASCO|SOBRE|PARCHE|JERINGA|"
+                    + "CARTUCHO|PLUMA|[OÓ]VULO|SUPOSITORIO|VIAL|BOLSA|PIEZA)",
+            java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
+
+    /** "ENVASE CON 70 TABLETAS" -> 70; null si no dice piezas (ml, g, "un frasco"...). */
+    static BigDecimal piezasDeLaDescripcion(String descripcion) {
+        if (descripcion == null) {
+            return null;
+        }
+        java.util.regex.Matcher m = ENVASE_CON_PIEZAS.matcher(descripcion);
+        return m.find() ? numeroPositivo(m.group(1)) : null;
+    }
+
+    private static final java.util.regex.Pattern ENVASE_CON = java.util.regex.Pattern.compile(
+            "envase con", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    /** "Nivolumab ... 100 mg Envase con un frasco ámpula con 10 ml." -> "Envase con un frasco ámpula con 10 ml". */
+    static String presentacionDeLaDescripcion(String descripcion) {
+        if (descripcion == null) {
+            return null;
+        }
+        java.util.regex.Matcher m = ENVASE_CON.matcher(descripcion);
+        if (!m.find()) {
+            return null;
+        }
+        String resto = descripcion.substring(m.start()).replaceAll("\\s+", " ").strip();
+        if (resto.endsWith(".")) {
+            resto = resto.substring(0, resto.length() - 1);
+        }
+        if (resto.equals(resto.toUpperCase())) { // todo en mayusculas: se deja como las fichas ("Envase con ...")
+            resto = "Envase con" + resto.substring("envase con".length()).toLowerCase();
+        }
+        return recortar(resto, 1000);
     }
 
     private static String marcadores(int cantidad) {

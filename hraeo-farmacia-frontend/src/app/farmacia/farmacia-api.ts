@@ -178,11 +178,12 @@ export interface EntregaRequest {
   paciente?: Paciente;
   claves: { clave: string; piezasIndicadas?: number; noDispensada: boolean; motivo?: string }[];
   // Sin lote (el código no es GS1) el backend toma el lote que sale primero (HU30).
-  cajas: { clave: string; lote?: string; piezas: number }[];
+  cajas: { clave: string; lote?: string; piezas: number; codigo?: string }[];
   // Si al paciente ya se le entregó alguna de estas claves en los últimos 7 días.
   justificacionRepetida?: string;
   // Ventanilla: por qué se entrega más de lo que alcanza para 2 meses ("clave: motivo; …").
   justificacionDosMeses?: string;
+  correccionIndicada?: string;
   // Día real del surtido (AAAA-MM-DD); vacío = hoy.
   fecha?: string;
   // Receta cancelada en Devoluciones por error: se reabre y se surte.
@@ -1105,6 +1106,11 @@ export class FarmaciaApi {
 
   crearActa(bajaIds: number[], observaciones: string): Observable<ActaCaducos> {
     return this.http.post<ActaCaducos>(`${this.base}/actas-caducos`, { bajaIds, observaciones }, this.cabeceras());
+  }
+
+  /** Deshace un acta mal armada que Almacén no ha recibido; sus bajas vuelven a pendientes (queda a nombre de quien lo hace). */
+  deshacerActa(id: number, motivo: string): Observable<ActaCaducos> {
+    return this.http.post<ActaCaducos>(`${this.base}/actas-caducos/${id}/deshacer`, { motivo }, this.cabeceras());
   }
 
   /** Baja de varios lotes a la vez (todo o nada), con el mismo motivo, el porqué y la fecha. */

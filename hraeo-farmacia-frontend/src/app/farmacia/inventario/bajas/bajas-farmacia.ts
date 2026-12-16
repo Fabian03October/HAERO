@@ -73,6 +73,32 @@ export class BajasFarmacia {
   readonly actasAtrasadas = computed(() => this.actas().filter((a) => a.estatus === 'ENVIADA' && diasSinRecibir(a) >= 2));
   readonly puedeEntregar = computed(() => this.session.usuarioActual()?.rol === 'FARMACIA');
 
+  // Deshacer un acta mal armada (todo Farmacia): queda a su nombre, cuándo y por qué.
+  readonly puedeDeshacer = signal(false);
+  readonly deshaciendo = signal<number | null>(null);
+  readonly motivoDeshacer = signal('');
+  readonly guardandoDeshacer = signal(false);
+
+  deshacerActa(acta: ActaCaducos): void {
+    const motivo = this.motivoDeshacer().trim();
+    if (!motivo || this.guardandoDeshacer()) return;
+    this.guardandoDeshacer.set(true);
+    this.api.deshacerActa(acta.id, motivo).subscribe({
+      next: () => {
+        this.guardandoDeshacer.set(false);
+        this.deshaciendo.set(null);
+        this.motivoDeshacer.set('');
+        this.avisoActa.set(`Acta ${acta.folio} deshecha. Sus lotes volvieron a "pendientes de entregar": arma el acta correcta.`);
+        this.cargarActas();
+      },
+      error: (error) => {
+        this.guardandoDeshacer.set(false);
+        this.error.set(mensajeDeError(error, 'No se pudo deshacer el acta.'));
+        this.cargarActas();
+      },
+    });
+  }
+
   alternarPendiente(id: number): void {
     const s = new Set(this.elegidas());
     if (!s.delete(id)) s.add(id);
@@ -127,6 +153,7 @@ export class BajasFarmacia {
       error: () => this.caducadasEnCajas.set([]),
     });
     this.cargarActas();
+    this.api.puedoCorregirLotes().subscribe({ next: (si) => this.puedeDeshacer.set(si), error: () => this.puedeDeshacer.set(false) });
     // Al pedir la lista, el servidor da de baja lo que haya caducado y no se haya dado de baja todavía.
     this.api.bajas().subscribe({
       next: (bajas) => {

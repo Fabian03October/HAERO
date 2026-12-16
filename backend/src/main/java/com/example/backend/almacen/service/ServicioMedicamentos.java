@@ -45,15 +45,16 @@ public class ServicioMedicamentos {
     public MedicamentoResponse obtener(String clave) {
         Medicamento medicamento = medicamentoRepository.findById(clave)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Medicamento no encontrado"));
-        return aRespuesta(medicamento, codigosPorClave(), seguridadRepository.findById(clave).orElse(null));
+        return aRespuesta(medicamento, codigosPorClave(), seguridadRepository.findById(clave).orElse(null), java.util.Set.of());
     }
 
     public List<MedicamentoResponse> listar() {
         Map<String, Integer> codigos = codigosPorClave();
         Map<String, MedicamentoSeguridad> seguridad = seguridadRepository.findAll().stream()
                 .collect(Collectors.toMap(MedicamentoSeguridad::getClave, Function.identity()));
+        java.util.Set<String> conExistencia = new java.util.HashSet<>(medicamentoRepository.clavesConExistenciaFarmacia());
         return medicamentoRepository.findAll().stream()
-                .map(m -> aRespuesta(m, codigos, seguridad.get(m.getClave())))
+                .map(m -> aRespuesta(m, codigos, seguridad.get(m.getClave()), conExistencia))
                 .toList();
     }
 
@@ -77,7 +78,7 @@ public class ServicioMedicamentos {
         seguridad.setUsuario(usuario);
         seguridad.setActualizadoEn(LocalDateTime.now());
         seguridadRepository.save(seguridad);
-        return aRespuesta(medicamento, codigosPorClave(), seguridad);
+        return aRespuesta(medicamento, codigosPorClave(), seguridad, java.util.Set.of());
     }
 
     /** Al recibir, Almacén confirma si la clave va en red fría; el alto riesgo se queda como estaba. */
@@ -97,7 +98,7 @@ public class ServicioMedicamentos {
         return codigos;
     }
 
-    private MedicamentoResponse aRespuesta(Medicamento m, Map<String, Integer> codigos, MedicamentoSeguridad seguridad) {
+    private MedicamentoResponse aRespuesta(Medicamento m, Map<String, Integer> codigos, MedicamentoSeguridad seguridad, java.util.Set<String> conExistencia) {
         int codigosBarras = codigos.getOrDefault(m.getClave(), 0);
         boolean altoRiesgoIntelisis = "ALTO".equalsIgnoreCase(m.getRiesgo());
         Boolean altoRiesgoMarcado = seguridad == null ? null : seguridad.getAltoRiesgo();
@@ -123,6 +124,7 @@ public class ServicioMedicamentos {
                 .sincronizadoEn(m.getSincronizadoEn())
                 .dadoDeAlta(codigosBarras > 0)
                 .codigosBarras(codigosBarras)
+                .conExistenciaFarmacia(conExistencia.contains(m.getClave()))
                 .altoRiesgo(altoRiesgoMarcado != null ? altoRiesgoMarcado : altoRiesgoIntelisis)
                 .altoRiesgoIntelisis(altoRiesgoIntelisis)
                 .altoRiesgoMarcado(altoRiesgoMarcado)

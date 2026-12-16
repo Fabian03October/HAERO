@@ -166,7 +166,7 @@ SECCIONES = [
       "<b>Escanea</b> las cajas en cualquier orden.",
       "Si sobra parte del último frasco, elige: <b>se desecha</b> (merma) o <b>se guarda</b> (estabilidad).",
       "Si falta un poco para la dosis porque sale de un frasco ya guardado (ej. 400 mg nuevos + 20 mg guardados = 420 mg), "
-      "marca <b>El resto sale de un remanente guardado</b>.",
+      "marca <b>El resto sale de un remanente guardado</b>. También si dos pacientes comparten un frasco (video 20).",
       "Da clic en <b>Registrar entrega</b>, revisa y da <b>Sí, registrar</b>."],
      ["<b>Reprogramar</b> cambia la fecha si el paciente viene otro día. <b>Su hoja</b> imprime la solicitud.",
       "Tu hoja de baja sale abajo, en Quimioterapias surtidas."], "05"),
@@ -307,6 +307,10 @@ PREGUNTAS = [
     ("Quimio: la dosis es 420 mg, entrego 2 frascos de 200 y los 20 mg salen de uno guardado. No me deja avanzar.",
      "Deja las piezas en 2 y marca <b>El resto sale de un remanente guardado</b>. Ya te deja registrar, "
      "y queda anotado que esos 20 mg salieron del remanente."),
+    ("Quimio: dos pacientes con el mismo medicamento comparten un frasco. ¿Cómo lo registro?",
+     "Al que le <b>sobra</b> (ej. 480 mg con 5 frascos de 100: sobran 20 mg), marca <b>Se guarda</b>. "
+     "Al que se <b>completa</b> con ese sobrante (ej. 120 mg con 1 frasco), pon sus piezas y marca "
+     "<b>El resto sale de un remanente guardado</b>. Así salen solo los frascos que se usaron (6 en lugar de 7). Video 20."),
 ]
 
 NO_HACE = [
@@ -331,7 +335,8 @@ PALABRAS = [
 VIDEOS = ["Entrega con receta", "Recetas parciales", "Devoluciones (Ventanilla)", "Hospitalización: mapa y carrito", "Quimioterapia",
           "Quirófano: cajas y catálogo", "Solicitudes a Almacén", "Recepción de despachos", "Devolución de stock (alta)", "Existencias",
           "Caducados y mermas", "Hojas de baja", "Baja en Intelisis", "Trazabilidad", "¿Cómo devuelvo o cancelo? Cada caso",
-          "Tiempo real y a destiempo", "Entrada directa", "Preguntas frecuentes", "Reportes"]
+          "Tiempo real y a destiempo", "Entrada directa", "Preguntas frecuentes", "Reportes",
+          "Quimio: compartir frascos entre dos pacientes"]
 
 
 def foto(pg, captura):

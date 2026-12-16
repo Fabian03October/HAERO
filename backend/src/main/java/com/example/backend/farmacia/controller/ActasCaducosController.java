@@ -45,4 +45,11 @@ public class ActasCaducosController {
                                         Authentication authentication) {
         return ResponseEntity.ok(servicio.recibir(id, request, authentication.getName()));
     }
+
+    // Deshacer un acta mal armada (todo Farmacia, por SecurityConfig; queda quién, cuándo y por qué).
+    @PostMapping("/api/farmacia/actas-caducos/{id}/deshacer")
+    public ResponseEntity<Acta> deshacer(@PathVariable long id, @RequestBody ServicioActasCaducos.DeshacerActaRequest request,
+                                         Authentication authentication) {
+        return ResponseEntity.ok(servicio.deshacer(id, request, authentication.getName()));
+    }
 }

@@ -10,4 +10,6 @@ public class CajaEntregaRequest {
     private String clave;
     private String lote;
     private Integer piezas;
+    // Lo que se escaneó (GTIN o código de la caja): si SICOMED lo conoce, debe ser de esta clave.
+    private String codigo;
 }
