@@ -145,7 +145,7 @@ export class BajaIntelisis {
         enlace.href = url;
         enlace.download = `farmacia-intelisis-${this.dia()}${this.esPeriodo() ? '_' + this.hasta() : ''}.csv`;
         enlace.click();
-        URL.revokeObjectURL(url);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
       },
       error: (error) => this.error.set(mensajeDeError(error, 'No se pudo descargar el resumen.')),
     });

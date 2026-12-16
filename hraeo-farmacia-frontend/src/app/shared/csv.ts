@@ -12,5 +12,6 @@ export function descargarCsv(nombre: string, titulo: string, encabezados: string
   enlace.href = url;
   enlace.download = nombre;
   enlace.click();
-  URL.revokeObjectURL(url);
+  // Si se libera en el mismo instante, el navegador puede cancelar la descarga sin avisar.
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
