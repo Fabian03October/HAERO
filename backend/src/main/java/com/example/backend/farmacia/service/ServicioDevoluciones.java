@@ -229,17 +229,32 @@ public class ServicioDevoluciones {
 
     /** Devoluciones registradas en el día (resumen de la pantalla). */
     public List<DevolucionResponse> delDia(LocalDate dia) {
-        return devolucionRepository.findByFechaBetweenOrderByFechaAsc(dia.atStartOfDay(), dia.plusDays(1).atStartOfDay()).stream()
+        return entre(dia, dia);
+    }
+
+    /** Devoluciones registradas de un día a otro (los dos incluidos). */
+    public List<DevolucionResponse> entre(LocalDate desde, LocalDate hasta) {
+        if (hasta.isBefore(desde)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La fecha final es antes de la inicial");
+        }
+        return devolucionRepository.findByFechaBetweenOrderByFechaAsc(desde.atStartOfDay(), hasta.plusDays(1).atStartOfDay()).stream()
                 .flatMap(d -> d.getPartidas().stream().map(p -> aRespuesta(d, p)))
                 .toList();
     }
 
     private static DevolucionResponse aRespuesta(Devolucion devolucion, PartidaDevolucion partida) {
         var lote = partida.getPartidaEntrega().getLote();
-        return new DevolucionResponse(partida.getId(), devolucion.getEntrega().folio(), lote.getMedicamento().getClave(),
+        var entrega = devolucion.getEntrega();
+        var receta = entrega.getReceta();
+        return new DevolucionResponse(partida.getId(), entrega.folio(), lote.getMedicamento().getClave(),
                 lote.getNumeroLote(), partida.getPiezas(), partida.isDanado(), devolucion.getFecha(),
                 devolucion.getEnResumen(), devolucion.getDiaResumen(),
-                devolucion.getEntrega().getReceta().getPacienteNombre(), devolucion.getEntrega().getReceta().getPacienteExpediente());
+                receta.getPacienteNombre(), receta.getPacienteExpediente(),
+                devolucion.getId(), devolucion.getMotivo(),
+                devolucion.getUsuario() == null ? null : devolucion.getUsuario().getNombreCompleto(),
+                receta.getFolio(), lote.getMedicamento().getNombreGenerico(), lote.getCaducidad(),
+                partida.getVerificacionLote(), entrega.getFecha(),
+                entrega.getUsuario() == null ? null : entrega.getUsuario().getNombreCompleto(), receta.getEstado());
     }
 
     static EntregaEncontradaResponse aRespuesta(Entrega entrega) {

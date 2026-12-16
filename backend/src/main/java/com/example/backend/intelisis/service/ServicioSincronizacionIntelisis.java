@@ -24,6 +24,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -369,7 +370,8 @@ public class ServicioSincronizacionIntelisis {
                        COALESCE(NULLIF(LTRIM(CAST(b.Descripcion3 AS VARCHAR(MAX))), ''), NULLIF(LTRIM(CAST(x.Descripcion3 AS VARCHAR(MAX))), ''),
                                 x.Descripcion1, b.Descripcion1) AS descripcion_completa,
                        m.UnidadesEnvase,
-                       COALESCE(NULLIF(LTRIM(b.Presentacion), ''), NULLIF(LTRIM(x.Presentacion), '')) AS presentacion_art
+                       COALESCE(NULLIF(LTRIM(b.Presentacion), ''), NULLIF(LTRIM(x.Presentacion), '')) AS presentacion_art,
+                       NULLIF(LTRIM(m.NombreGenerico), '') AS nombre_ficha
                 FROM Art x WITH (NOLOCK)
                 CROSS APPLY (SELECT RTRIM(REPLACE(x.Articulo, CHAR(9), '')) AS art) a
                 CROSS APPLY (SELECT CASE WHEN a.art LIKE '%-[0-9]' THEN LEFT(a.art, LEN(a.art) - 2) ELSE a.art END AS clave) k
@@ -391,6 +393,11 @@ public class ServicioSincronizacionIntelisis {
             String nombre = texto(rs, 2, 1000);
             if (articulo == null || nombre == null) {
                 return;
+            }
+            // Con ficha, Intelisis solo da el genérico ("METOTREXATO SODICO"): se completa con su forma, concentración
+            // y presentación, como se ven las claves sin ficha ("… Tableta 2.5 mg · Envase con 50 tabletas").
+            if (texto(rs, 18, 1000) != null) {
+                nombre = nombreCompleto(nombre, texto(rs, 4, 200), texto(rs, 5, 2000), texto(rs, 3, 1000));
             }
             String clave = recortar(claveBase(articulo), 30);
             if (filas.containsKey(clave)) {
@@ -416,6 +423,28 @@ public class ServicioSincronizacionIntelisis {
             filas.put(clave, fila);
         });
         return filas.values();
+    }
+
+    /**
+     * Nombre que se ve en las pantallas para una clave con ficha: el genérico y, después, lo que dice cuántas piezas
+     * trae y de qué ("METOTREXATO SODICO · Tableta 2.5 mg · Envase con 50 tabletas."). Lo que ya viene en el nombre
+     * no se repite. Las primeras palabras siguen siendo el fármaco (con eso Quimioterapia lee las notas).
+     */
+    static String nombreCompleto(String generico, String forma, String concentracion, String presentacion) {
+        String base = generico == null ? "" : generico.trim().replaceAll("\\s+", " ");
+        StringBuilder nombre = new StringBuilder(base);
+        String detalle = String.join(" ", java.util.stream.Stream.of(forma, concentracion)
+                .map(t -> t == null ? "" : t.trim().replaceAll("\\s+", " "))
+                .filter(t -> !t.isEmpty()).toList());
+        if (detalle.length() > 150) {
+            detalle = detalle.substring(0, 150).trim() + "...";
+        }
+        for (String parte : new String[]{detalle, presentacion == null ? "" : presentacion.trim().replaceAll("\\s+", " ")}) {
+            if (!parte.isEmpty() && !nombre.toString().toLowerCase(Locale.ROOT).contains(parte.toLowerCase(Locale.ROOT))) {
+                nombre.append(" · ").append(parte);
+            }
+        }
+        return nombre.length() > 1000 ? nombre.substring(0, 1000) : nombre.toString();
     }
 
     /**

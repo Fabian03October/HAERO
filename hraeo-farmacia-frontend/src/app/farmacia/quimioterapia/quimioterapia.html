@@ -617,7 +617,7 @@
                             @let esperando = pidePiezas && pendientePiezas()?.clave === c.clave;
                             @let sinExistencia = c.existencia <= 0 && !enLista && !esperando;
                             @if (enLista) {
-                              <div class="clave-elegida-tira" [title]="c.nombre + (c.forma ? ' · ' + c.forma : '') + (c.concentracion ? ' · ' + c.concentracion : '')">
+                              <div class="clave-elegida-tira" [title]="ayudaClave(c)">
                                 <span class="tira-check">✓</span>
                                 <span class="tira-texto">
                                   <strong>{{ c.clave }}</strong> {{ c.nombre }}
@@ -634,7 +634,7 @@
                             } @else {
                               <button type="button" class="clave-sugerida" [class.seleccionada]="esperando" [class.sin-piezas]="c.existencia <= 0"
                                       [disabled]="sinExistencia"
-                                      [title]="(sinExistencia ? 'Sin existencia en Farmacia, no se puede elegir: ' : esperando ? 'Clic para quitar esta clave: ' : agregados.length ? 'Sumar esta clave a la dosis (cubre lo que falta): ' : 'Usar esta clave: ') + c.nombre + (c.forma ? ' · ' + c.forma : '') + (c.concentracion ? ' · ' + c.concentracion : '')"
+                                      [title]="ayudaClave(c, sinExistencia ? 'Sin existencia en Farmacia, no se puede elegir: ' : esperando ? 'Clic para quitar esta clave: ' : agregados.length ? 'Sumar esta clave a la dosis (cubre lo que falta): ' : 'Usar esta clave: ')"
                                       (click)="elegirClave(m, c)">
                                 <span class="ficha-linea"><strong>{{ c.clave }}</strong>@if (esperando) { <small class="quitar-clave">✕ quitar</small> }
                                   <small>{{ c.existencia > 0 ? c.existencia + ' pz en Farmacia' : 'sin existencia' }}{{ c.usadaAntes ? ' · usada en el ciclo anterior' : '' }}</small></span>

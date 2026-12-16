@@ -28,8 +28,15 @@ public class DevolucionesController {
         return ResponseEntity.status(HttpStatus.CREATED).body(servicio.registrar(request, authentication.getName()));
     }
 
+    /** Las de un día (hoy si no se dice) o, con desde/hasta, las de un periodo. */
     @GetMapping
-    public ResponseEntity<List<DevolucionResponse>> delDia(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dia) {
+    public ResponseEntity<List<DevolucionResponse>> delDia(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dia,
+                                                           @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+                                                           @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta) {
+        if (desde != null || hasta != null) {
+            LocalDate inicio = desde == null ? hasta : desde;
+            return ResponseEntity.ok(servicio.entre(inicio, hasta == null ? inicio : hasta));
+        }
         return ResponseEntity.ok(servicio.delDia(dia == null ? LocalDate.now() : dia));
     }
 }

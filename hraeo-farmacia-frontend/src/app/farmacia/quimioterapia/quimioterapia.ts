@@ -1225,6 +1225,20 @@ export class Quimioterapia {
     return !cob || !cob.faltan;
   }
 
+  /**
+   * Lo que se ve al pasar el mouse sobre una clave: su descripción y sus lotes en Farmacia, del que caduca
+   * primero (el que sale primero) al último.
+   */
+  ayudaClave(c: ClaveSugerida, prefijo = ''): string {
+    const descripcion = prefijo + c.nombre + (c.forma ? ' · ' + c.forma : '') + (c.concentracion ? ' · ' + c.concentracion : '');
+    const lotes = c.lotes ?? [];
+    if (!lotes.length) return descripcion + '\n\nSin lotes vigentes en Farmacia.';
+    const fecha = (f: string | null) => (f ? f.slice(0, 10).split('-').reverse().join('/') : 'sin caducidad');
+    const renglones = lotes.map((l, i) =>
+      `${i === 0 ? '➜ ' : '   '}Lote ${l.lote} · caduca ${fecha(l.caducidad)} · ${l.piezas} pz${i === 0 ? '  (sale primero)' : ''}`);
+    return `${descripcion}\n\nLotes en Farmacia (sale primero el que caduca antes):\n${renglones.join('\n')}`;
+  }
+
   /** Las claves que se ven: todas, o solo las elegidas si la dosis ya está completa. */
   clavesVisibles(m: MedicamentoEnNota): ClaveSugerida[] {
     if (!this.dosisResuelta(m) || this.clavesAbiertas().has(this.claveNota(m))) return m.claves;

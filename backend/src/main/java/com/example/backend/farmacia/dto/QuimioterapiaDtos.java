@@ -126,9 +126,15 @@ public final class QuimioterapiaDtos {
     /**
      * Clave del catálogo que puede ser la que escribió el médico. contenidoPorPieza y unidadContenido salen
      * de la concentración del catálogo (ej. 300 mg); existencia son las piezas vigentes en Farmacia.
+     * lotes: los lotes vigentes en Farmacia, del que caduca primero (el que sale primero) al último.
      */
     public record ClaveSugerida(String clave, String nombre, String forma, String concentracion, BigDecimal contenidoPorPieza,
-                                String unidadContenido, int existencia, boolean usadaAntes, List<String> proveedores) {
+                                String unidadContenido, int existencia, boolean usadaAntes, List<String> proveedores,
+                                List<LoteVigente> lotes) {
+    }
+
+    /** Un lote vigente de Farmacia: número, caducidad y piezas. */
+    public record LoteVigente(String lote, LocalDate caducidad, int piezas) {
     }
 
     /** Un medicamento que SICOMED encontró en la nota, con la dosis escrita junto a él y sus claves posibles. */
