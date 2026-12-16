@@ -115,10 +115,32 @@ export class EntradaDirecta {
     return this.lotesDeClave(clave).find((l) => l.lote.toUpperCase() !== escrito && loteBase(l.lote) === base);
   }
 
+  // El lote de la caja: uno que ya está en Farmacia (solo se pone la cantidad) o uno nuevo que se escribe.
+  readonly loteElegido = signal<LoteFarmacia | null>(null);
+  readonly otroLote = signal(false);
+
   usarLote(l: LoteFarmacia): void {
+    this.loteElegido.set(l);
     this.lote = l.lote;
     this.caducidad = l.caducidad;
     if (!this.estante.trim() && l.ubicacion && !l.ubicacion.includes(ESTANTE_PENDIENTE)) this.estante = l.ubicacion;
+  }
+
+  cambiarLote(): void {
+    this.loteElegido.set(null);
+    this.otroLote.set(false);
+    this.lote = '';
+    this.caducidad = '';
+  }
+
+  /** Al saber la clave: si la caja trajo su lote (GS1) y ya existe, se elige solo; si es otro, se deja escrito. */
+  private elegirLoteDeLaCaja(clave: string): void {
+    this.loteElegido.set(null);
+    this.otroLote.set(false);
+    if (!this.lote) return;
+    const igual = this.lotesDeClave(clave).find((l) => l.lote.toUpperCase() === this.lote.trim().toUpperCase());
+    if (igual) this.usarLote(igual);
+    else this.otroLote.set(true);
   }
 
   cargarExistencias(): void {
@@ -264,6 +286,7 @@ export class EntradaDirecta {
         this.codigoNuevo.set(false);
         this.clave.set(m.clave);
         this.nombre.set(m.nombre);
+        this.elegirLoteDeLaCaja(m.clave);
       },
       error: (e) => {
         this.clave.set(null);
@@ -283,6 +306,7 @@ export class EntradaDirecta {
   elegirClave(m: Medicamento): void {
     this.clave.set(m.clave);
     this.nombre.set(m.descripcionCompleta || m.nombreGenerico);
+    this.elegirLoteDeLaCaja(m.clave);
   }
 
   agregar(): void {
@@ -310,6 +334,8 @@ export class EntradaDirecta {
     this.clave.set(null);
     this.nombre.set('');
     this.codigoNuevo.set(false);
+    this.loteElegido.set(null);
+    this.otroLote.set(false);
     this.lote = '';
     this.caducidad = '';
     this.piezas.set(null);
