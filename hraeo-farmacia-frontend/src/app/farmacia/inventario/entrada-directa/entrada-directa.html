@@ -51,6 +51,19 @@
               <label class="field">Estante <input [(ngModel)]="estante" maxlength="40" placeholder="A1" /></label>
               <button type="button" class="btn" (click)="agregar()">Agregar a la lista</button>
             </div>
+            @let lotes = lotesDeClave(clave()!);
+            @if (lotes.length) {
+              <p class="nota">Lotes de esta clave que ya hay en Farmacia; si la caja es de uno, tócalo para no escribirlo otra vez:
+                @for (l of lotes; track l.id) {
+                  <button type="button" class="link" (click)="usarLote(l)">{{ l.lote }} · cad. {{ fecha(l.caducidad) }} · {{ l.piezas }} pz</button>
+                }
+              </p>
+            }
+            @if (parecido(clave()!, lote); as p) {
+              <div class="banner warn">⚠ Ya existe el lote <b>{{ p.lote }}</b> (caduca {{ fecha(p.caducidad) }}, {{ p.piezas }} piezas). Si es el de la caja, usa ese para no duplicarlo.
+                <button type="button" class="link" (click)="usarLote(p)">Usar {{ p.lote }}</button>
+              </div>
+            }
           }
         </section>
 
