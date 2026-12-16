@@ -30,6 +30,10 @@ public class ServicioReporteInventario {
 
     private static final Logger log = LoggerFactory.getLogger(ServicioReporteInventario.class);
     static final String SIN_FUENTE = "Sin fuente identificada";
+    static final java.time.Duration LIMITE_CONSULTAS = java.time.Duration.ofSeconds(90);
+    // La fuente de un lote no cambia: se recuerda entre reportes.
+    // shortcut: se olvida al reiniciar el backend (cada actualización); si se necesita ver un cambio en Intelisis antes, reiniciar.
+    private static final Map<String, String> FUENTES = new java.util.concurrent.ConcurrentHashMap<>();
 
     public record Renglon(String estante, String clave, String descripcion, String lote, LocalDate caducidad, int cantidad,
                           String contadoPor, String fuente, BigDecimal precio, BigDecimal importe) {
@@ -59,10 +63,23 @@ public class ServicioReporteInventario {
                 .filter(r -> r.getCantidad() != null && r.getCantidad() > 0).toList();
         // Una consulta de fuente por lote (aunque esté en varios estantes). Si Intelisis no responde, no se vuelve a
         // intentar con cada lote (serían ~30 s de espera por lote): los que faltan quedan "Sin fuente identificada".
+        // nginx corta a los 120 s: después de 90 s ya no se consulta y lo que falte sale sin fuente (el siguiente intento
+        // lo completa, porque la fuente de cada lote se recuerda).
+        long limite = System.nanoTime() + LIMITE_CONSULTAS.toNanos();
         Map<String, String> fuentes = new HashMap<>();
         boolean[] sinIntelisis = {false};
-        contados.forEach(r -> fuentes.computeIfAbsent(r.getMedicamento().getClave() + "|" + r.getLote(),
-                k -> sinIntelisis[0] ? SIN_FUENTE : fuente(r.getMedicamento().getClave(), r.getLote(), sinIntelisis)));
+        contados.forEach(r -> fuentes.computeIfAbsent(r.getMedicamento().getClave() + "|" + r.getLote(), k -> {
+            String recordada = FUENTES.get(k);
+            if (recordada != null) return recordada;
+            if (sinIntelisis[0] || System.nanoTime() > limite) return SIN_FUENTE;
+            String fuente = fuente(r.getMedicamento().getClave(), r.getLote(), sinIntelisis);
+            if (!SIN_FUENTE.equals(fuente)) FUENTES.put(k, fuente);
+            return fuente;
+        }));
+        long faltaron = fuentes.values().stream().filter(SIN_FUENTE::equals).count();
+        if (System.nanoTime() > limite) {
+            log.warn("Reporte de inventario: se llegó al límite de tiempo; {} lotes quedaron sin fuente (el siguiente intento los completa)", faltaron);
+        }
         // Farmacia cuenta piezas (precio del artículo "-1"); Almacén cajas (precio de la clave).
         boolean farmacia = ServicioConteoInicial.FARMACIA.equals(area);
         List<String> articulos = contados.stream().map(r -> articulo(r.getMedicamento().getClave(), farmacia)).distinct().toList();
@@ -93,7 +110,7 @@ public class ServicioReporteInventario {
     /** Igual, y marca sinIntelisis[0] si no se pudo conectar a Intelisis (para no intentarlo con los demás lotes). */
     private String fuente(String clave, String lote, boolean[] sinIntelisis) {
         try {
-            var entradas = financiamiento.delLote(lote, clave).entradas();
+            var entradas = financiamiento.entradasDelLote(lote, clave).entradas();
             var ultima = entradas.stream().filter(e -> e.fechaLlegada() != null).max(Comparator.comparing(ServicioFinanciamientoIntelisis.Entrada::fechaLlegada))
                     .or(() -> entradas.stream().findFirst());
             if (ultima.isPresent()) {
