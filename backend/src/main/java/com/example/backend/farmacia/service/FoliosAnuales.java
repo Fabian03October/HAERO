@@ -72,8 +72,7 @@ public class FoliosAnuales {
                 FROM farmacia_hoja_baja h JOIN farmacia_receta r ON r.id = h.receta_id
                 WHERE r.folio LIKE 'HOSP-%' AND h.folio_anio = ? AND h.folio_turno = ?
                   AND (SELECT SUM(p.piezas - p.piezas_devueltas) FROM farmacia_entrega e JOIN farmacia_entrega_partida p ON p.entrega_id = e.id
-                       WHERE e.receta_id = h.receta_id AND """ + ServicioHojasCarrito.ENTREGA_DE_HOJA + """) > 0
-                """ : """
+                       WHERE e.receta_id = h.receta_id AND """ + ServicioHojasCarrito.ENTREGA_DE_HOJA + ") > 0\n" : """
                 SELECT e.id, e.folio_anual, CAST(CAST(e.fecha AS DATE) AS DATETIME2) AS dia, e.fecha AS orden
                 FROM farmacia_entrega e JOIN farmacia_receta r ON r.id = e.receta_id
                 WHERE e.folio_anio = ? AND e.folio_turno = ? AND """ + ("QUIMIOTERAPIA".equals(area) ? " r.folio LIKE 'QUIM-%'"
