@@ -254,7 +254,7 @@ export class EntradaDirecta {
   /** Código nuevo (o sin código): se elige la clave del catálogo; al guardar el código queda aprendido. */
   elegirClave(m: Medicamento): void {
     this.clave.set(m.clave);
-    this.nombre.set(m.nombreGenerico);
+    this.nombre.set(m.descripcionCompleta || m.nombreGenerico);
   }
 
   agregar(): void {
