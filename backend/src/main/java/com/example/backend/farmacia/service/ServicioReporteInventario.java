@@ -5,6 +5,7 @@ import com.example.backend.intelisis.config.ConexionIntelisis;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -72,9 +73,7 @@ public class ServicioReporteInventario {
             String recordada = FUENTES.get(k);
             if (recordada != null) return recordada;
             if (sinIntelisis[0] || System.nanoTime() > limite) return SIN_FUENTE;
-            String fuente = fuente(r.getMedicamento().getClave(), r.getLote(), sinIntelisis);
-            if (!SIN_FUENTE.equals(fuente)) FUENTES.put(k, fuente);
-            return fuente;
+            return consultarYRecordar(r.getMedicamento().getClave(), r.getLote(), sinIntelisis);
         }));
         long faltaron = fuentes.values().stream().filter(SIN_FUENTE::equals).count();
         if (System.nanoTime() > limite) {
@@ -96,6 +95,36 @@ public class ServicioReporteInventario {
         }
         lista.sort(Comparator.comparing((Renglon x) -> x.estante() == null ? "" : x.estante()).thenComparing(Renglon::clave).thenComparing(Renglon::lote));
         return new Reporte(area, LocalDateTime.now(), conteo.estado(area).cerrado(), new ArrayList<>(contaron), lista);
+    }
+
+    private String consultarYRecordar(String clave, String lote, boolean[] sinIntelisis) {
+        String fuente = fuente(clave, lote, sinIntelisis);
+        if (!sinIntelisis[0]) FUENTES.put(clave + "|" + lote, fuente);
+        return fuente;
+    }
+
+    /**
+     * Deja listas las fuentes de los lotes contados (Farmacia y Almacén), en segundo plano, para que el reporte
+     * salga al momento: consultarlas al dar clic tarda minutos (~0.3 s por lote) y nginx corta a los 120 s.
+     * Se repite cada 6 h y vuelve a intentar las que salieron sin fuente.
+     */
+    @Scheduled(initialDelayString = "PT3M", fixedDelayString = "PT6H")
+    @Transactional(readOnly = true)
+    public void prepararFuentes() {
+        boolean[] sinIntelisis = {false};
+        int consultadas = 0;
+        for (String area : List.of(ServicioConteoInicial.FARMACIA, ServicioConteoInicial.ALMACEN)) {
+            for (var r : renglones.findByAreaOrderByUbicacionAscMedicamentoClaveAscLoteAsc(area)) {
+                if (sinIntelisis[0]) return;
+                if (r.getCantidad() == null || r.getCantidad() <= 0 || r.getLote() == null) continue;
+                String clave = r.getMedicamento().getClave();
+                String recordada = FUENTES.get(clave + "|" + r.getLote());
+                if (recordada != null && !SIN_FUENTE.equals(recordada)) continue;
+                consultarYRecordar(clave, r.getLote(), sinIntelisis);
+                consultadas++;
+            }
+        }
+        log.info("Reporte de inventario: {} fuentes de lote consultadas en Intelisis ({} recordadas)", consultadas, FUENTES.size());
     }
 
     private static String articulo(String clave, boolean farmacia) {
