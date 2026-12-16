@@ -212,9 +212,18 @@ public class ServicioDevoluciones {
             entrega.setFolioAnio(null);
             entrega.setFolioTurno(null);
         }
+        // La hoja de ESE despacho: se libera su folio si todo lo de ese despacho se devolvió (no lo de todo el día).
         Long receta = entrega.getReceta().getId();
-        hojasBaja.findByRecetaId(receta).filter(h -> h.getFolioAnual() != null).ifPresent(hoja -> {
-            if (neto(entregaRepository.findByRecetaIdOrderByFechaAsc(receta)) == 0) {
+        java.time.LocalDateTime cierre = entrega.getCierreCarrito();
+        var deDespacho = cierre == null ? java.util.Optional.<com.example.backend.farmacia.entity.FarmaciaHojaBaja>empty()
+                : hojasBaja.findByRecetaIdAndCierre(receta, cierre);
+        boolean porDespacho = deDespacho.isPresent();
+        deDespacho.or(() -> hojasBaja.findByRecetaIdAndCierreIsNull(receta)).filter(h -> h.getFolioAnual() != null).ifPresent(hoja -> {
+            List<Entrega> suyas = entregaRepository.findByRecetaIdOrderByFechaAsc(receta).stream()
+                    .filter(e -> porDespacho ? cierre.equals(e.getCierreCarrito())
+                            : e.getCierreCarrito() == null || !hojasBaja.existsByRecetaIdAndCierre(receta, e.getCierreCarrito()))
+                    .toList();
+            if (neto(suyas) == 0) {
                 folios.liberar("HOSPITALIZACION", hoja.getFolioTurno(), hoja.getFolioAnio(), hoja.getFolioAnual());
                 hoja.setFolioAnual(null);
                 hoja.setFolioAnio(null);

@@ -53,4 +53,9 @@ public class FarmaciaHojaBaja {
     // M, V o D: el folio es de la serie de ese turno.
     @Column(name = "folio_turno", columnDefinition = "char(1)")
     private String folioTurno;
+
+    // Hospitalización: el despacho (cierre de carrito) de esta hoja; solo lleva lo de ese despacho. Null: toda la receta
+    // (Quimio, Quirófano y las hojas de antes de que existiera el cierre).
+    @Column(name = "cierre")
+    private java.time.LocalDateTime cierre;
 }
