@@ -94,6 +94,15 @@ public class ServicioFinanciamientoIntelisis {
 
     /** Entradas, consumos y su reparto PEPS del lote (clave opcional: base, sin "-1"). */
     public Resultado delLote(String lote, String clave) {
+        return delLote(lote, clave, true);
+    }
+
+    /** Solo las entradas del lote, sin leer sus consumos (para el reporte de inventario, que consulta cientos de lotes). */
+    public Resultado entradasDelLote(String lote, String clave) {
+        return delLote(lote, clave, false);
+    }
+
+    private Resultado delLote(String lote, String clave, boolean conConsumos) {
         JdbcTemplate intelisis = conexion.plantilla().orElse(null);
         if (intelisis == null) {
             return Resultado.sinDatos("Sin conexión con Intelisis: no se muestra la fuente de financiamiento. " + conexion.motivoNoDisponible());
@@ -115,6 +124,10 @@ public class ServicioFinanciamientoIntelisis {
             List<Long> ids = movimientos.stream().map(Movimiento::idDon).distinct().toList();
             Map<Long, Map<String, String>> caracteristicas = caracteristicas(intelisis, ids);
             Map<Long, List<String[]>> anexos = anexos(intelisis, ids);
+            if (!conConsumos) {
+                List<Entrada> entradas = armarEntradas(movimientos, caracteristicas, anexos);
+                return new Resultado(entradas, repartirPeps(entradas, List.of()), null);
+            }
 
             List<Object> pc = new ArrayList<>(movimientosConsumo);
             String sqlConsumos = "SELECT se.Articulo, se.SerieLote, e.ID, se.RenglonID, e.Mov, e.MovID, ABS(se.Cantidad) "
