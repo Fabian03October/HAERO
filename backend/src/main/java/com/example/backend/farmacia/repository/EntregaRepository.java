@@ -13,11 +13,16 @@ public interface EntregaRepository extends JpaRepository<Entrega, Long> {
 
     List<Entrega> findByRecetaIdOrderByFechaAsc(Long recetaId);
 
-    /** Por el folio consecutivo del año: el de la entrega (Ventanilla, Quimio) o el de la hoja del paciente (Hospitalización). */
+    /**
+     * Por el folio consecutivo del año: el de la entrega (Ventanilla, Quimio) o el de la hoja de Hospitalización, solo con
+     * lo de ese despacho (como ServicioHojasCarrito.ENTREGA_DE_HOJA).
+     */
     @org.springframework.data.jpa.repository.Query("""
             SELECT e FROM Entrega e WHERE (e.folioAnio = :anio AND e.folioAnual = :folio AND (:turno IS NULL OR e.folioTurno = :turno))
-               OR e.receta.id IN (SELECT h.receta.id FROM FarmaciaHojaBaja h WHERE h.folioAnio = :anio AND h.folioAnual = :folio
-                                  AND (:turno IS NULL OR h.folioTurno = :turno))
+               OR EXISTS (SELECT 1 FROM FarmaciaHojaBaja h WHERE h.receta = e.receta AND h.folioAnio = :anio AND h.folioAnual = :folio
+                          AND (:turno IS NULL OR h.folioTurno = :turno)
+                          AND (h.cierre = e.cierreCarrito OR (h.cierre IS NULL AND NOT EXISTS
+                               (SELECT 1 FROM FarmaciaHojaBaja hd WHERE hd.receta = e.receta AND hd.cierre = e.cierreCarrito))))
             """)
     List<Entrega> conFolioAnual(int anio, int folio, String turno);
 
