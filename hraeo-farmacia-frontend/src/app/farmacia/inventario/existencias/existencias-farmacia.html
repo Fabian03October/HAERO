@@ -13,7 +13,10 @@
             <h1>Existencias de Farmacia</h1>
             <p class="hero-text">Lo que hay en Farmacia por clave, lote y caducidad. Es independiente del inventario de Almacén: lo despachado solo suma aquí cuando Farmacia lo recibe.</p>
           </div>
-          <button class="btn secondary" type="button" [disabled]="generandoReporte()" (click)="reporteInventario()">{{ generandoReporte() ? 'Generando reporte…' : 'Reporte de inventario (PDF)' }}</button>
+          <div class="botones-reporte">
+            <button class="btn secondary" type="button" [disabled]="generandoReporte()" (click)="reporteInventario('pdf')">{{ generandoReporte() ? 'Generando reporte…' : 'Reporte de inventario (PDF)' }}</button>
+            <button class="btn secondary" type="button" [disabled]="generandoReporte()" (click)="reporteInventario('excel')">Reporte de inventario (Excel)</button>
+          </div>
         </header>
 
         @if (error()) {

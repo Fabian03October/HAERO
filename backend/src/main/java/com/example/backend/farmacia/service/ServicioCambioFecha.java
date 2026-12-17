@@ -54,16 +54,19 @@ public class ServicioCambioFecha {
             haero.update("UPDATE farmacia_entrega SET fecha = ? WHERE id = ?", Timestamp.valueOf(nueva), id);
             haero.update("UPDATE farmacia_movimiento SET fecha = ? WHERE tipo = 'ENTREGA' AND referencia_id IN (SELECT id FROM farmacia_entrega_partida WHERE entrega_id = ?)",
                     Timestamp.valueOf(nueva), id);
-            LocalDate antesHoja = haero.queryForList("SELECT dia FROM farmacia_hoja_baja WHERE receta_id = (SELECT receta_id FROM farmacia_entrega WHERE id = ?)",
-                    java.sql.Date.class, id).stream().findFirst().map(java.sql.Date::toLocalDate).orElse(dia);
-            // Hospitalización: la hoja del paciente pasa al día real, para que salga en los surtidos y el censo de ese día.
-            haero.update("UPDATE farmacia_hoja_baja SET dia = ? WHERE receta_id = (SELECT receta_id FROM farmacia_entrega WHERE id = ?)",
-                    java.sql.Date.valueOf(dia), id);
+            LocalDate antesHoja = haero.queryForList("SELECT h.dia FROM " + HOJA_DE_ENTREGA, java.sql.Date.class, id)
+                    .stream().findFirst().map(java.sql.Date::toLocalDate).orElse(dia);
+            // Hospitalización: la hoja de ese despacho pasa al día real, para que salga en los surtidos y el censo de ese día.
+            haero.update("UPDATE h SET dia = ? FROM " + HOJA_DE_ENTREGA, java.sql.Date.valueOf(dia), id);
             reacomodarFolio(id, (String) e.get("folio"), antes.toLocalDate(), antesHoja, dia);
             cambiadas++;
         }
         return cambiadas;
     }
+
+    // La hoja (h) del despacho de la entrega e.id = ?.
+    private static final String HOJA_DE_ENTREGA = "farmacia_hoja_baja h JOIN farmacia_entrega e ON e.receta_id = h.receta_id AND "
+            + ServicioHojasCarrito.ENTREGA_DE_HOJA + " WHERE e.id = ?";
 
     // Turno del folio: el que ya tenía; si no, el del usuario que surtió; sin turno, por la hora (como FoliosAnuales.turnoDe).
     private static final String TURNO_SQL = "COALESCE(x.folio_turno, LEFT(u.turno, 1), CASE WHEN DATEPART(HOUR, x.fecha) < 14 THEN 'M' ELSE 'V' END)";
@@ -82,7 +85,7 @@ public class ServicioCambioFecha {
             folios.reacomodar(area, turno, dia.getYear(), antes.isBefore(dia) ? antes : dia);
         } else if ("HOSPITALIZACION".equals(area)) {
             haero.queryForList("SELECT x.folio, " + TURNO_SQL + " AS turno FROM farmacia_hoja_baja x JOIN usuario u ON u.id = x.usuario_id "
-                    + "WHERE x.receta_id = (SELECT receta_id FROM farmacia_entrega WHERE id = ?)", entregaId).forEach(h -> {
+                    + "WHERE x.folio IN (SELECT h.folio FROM " + HOJA_DE_ENTREGA + ")", entregaId).forEach(h -> {
                 String turno = (String) h.get("turno");
                 haero.update("UPDATE farmacia_hoja_baja SET folio_turno = ?, folio_anio = ? WHERE folio = ?", turno, dia.getYear(), h.get("folio"));
                 folios.reacomodar("HOSPITALIZACION", turno, dia.getYear(), antesHoja.isBefore(dia) ? antesHoja : dia);

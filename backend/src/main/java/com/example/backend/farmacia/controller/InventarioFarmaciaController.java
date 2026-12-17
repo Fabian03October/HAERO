@@ -98,7 +98,8 @@ public class InventarioFarmaciaController {
     @GetMapping("/codigos/{codigo}")
     public ResponseEntity<CodigoMedicamento> codigo(@PathVariable String codigo) {
         return servicio.buscarCodigo(codigo.trim())
-                .map(c -> ResponseEntity.ok(new CodigoMedicamento(c.getCodigo(), c.getMedicamento().getClave(), c.getMedicamento().getNombreGenerico())))
+                .map(c -> ResponseEntity.ok(new CodigoMedicamento(c.getCodigo(), c.getMedicamento().getClave(),
+                        c.getMedicamento().getDescripcionCompleta() != null ? c.getMedicamento().getDescripcionCompleta() : c.getMedicamento().getNombreGenerico())))
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 

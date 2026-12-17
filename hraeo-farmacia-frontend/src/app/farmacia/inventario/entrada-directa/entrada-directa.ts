@@ -20,6 +20,11 @@ type Renglon = PartidaEntradaDirecta & { nombre: string };
 // Estante de lo que entró sin acomodar; se cambia después en "Pendientes de estante y código".
 export const ESTANTE_PENDIENTE = 'PENDIENTE';
 
+/** El número del lote sin las siglas que Intelisis le agrega: "W26M502 SAEAC" y "W26M502/SAEAC/SCC" → "W26M502". */
+export function loteBase(lote: string): string {
+  return lote.trim().toUpperCase().split(/[\s/]+/)[0] ?? '';
+}
+
 /**
  * Lista pegada (de Excel o de un texto): un renglón por lote con clave, lote, caducidad, piezas y, opcional, estante,
  * separados por tabulador, "|" o ";". La caducidad puede ser MM/AA (último día del mes), AAAA-MM o AAAA-MM-DD.
@@ -97,6 +102,47 @@ export class EntradaDirecta {
   readonly existencias = signal<LoteFarmacia[]>([]);
   readonly pendientes = computed(() => this.existencias().filter((l) => l.piezas > 0 && l.ubicacion?.includes(ESTANTE_PENDIENTE)));
 
+  /** Los lotes de la clave que ya hay en Farmacia, para elegir el de la caja en vez de escribirlo otra vez. */
+  lotesDeClave(clave: string): LoteFarmacia[] {
+    return this.existencias().filter((l) => l.clave === clave);
+  }
+
+  /** Un lote de la clave escrito distinto pero con el mismo número ("W26M502" y "W26M502 SAEAC"): puede ser el mismo, o el mismo lote de otro fondo. */
+  parecido(clave: string, lote: string): LoteFarmacia | undefined {
+    const escrito = lote.trim().toUpperCase();
+    const base = loteBase(escrito);
+    if (!base) return undefined;
+    return this.lotesDeClave(clave).find((l) => l.lote.toUpperCase() !== escrito && loteBase(l.lote) === base);
+  }
+
+  // El lote de la caja: uno que ya está en Farmacia (solo se pone la cantidad) o uno nuevo que se escribe.
+  readonly loteElegido = signal<LoteFarmacia | null>(null);
+  readonly otroLote = signal(false);
+
+  usarLote(l: LoteFarmacia): void {
+    this.loteElegido.set(l);
+    this.lote = l.lote;
+    this.caducidad = l.caducidad;
+    if (!this.estante.trim() && l.ubicacion && !l.ubicacion.includes(ESTANTE_PENDIENTE)) this.estante = l.ubicacion;
+  }
+
+  cambiarLote(): void {
+    this.loteElegido.set(null);
+    this.otroLote.set(false);
+    this.lote = '';
+    this.caducidad = '';
+  }
+
+  /** Al saber la clave: si la caja trajo su lote (GS1) y ya existe, se elige solo; si es otro, se deja escrito. */
+  private elegirLoteDeLaCaja(clave: string): void {
+    this.loteElegido.set(null);
+    this.otroLote.set(false);
+    if (!this.lote) return;
+    const igual = this.lotesDeClave(clave).find((l) => l.lote.toUpperCase() === this.lote.trim().toUpperCase());
+    if (igual) this.usarLote(igual);
+    else this.otroLote.set(true);
+  }
+
   cargarExistencias(): void {
     this.api.existencias().subscribe({ next: (l) => this.existencias.set(l), error: () => this.existencias.set([]) });
   }
@@ -119,6 +165,10 @@ export class EntradaDirecta {
         ? { ...r, caducidad: ya.caducidad, ubicacion: ya.ubicacion && r.ubicacion === ESTANTE_PENDIENTE ? null : r.ubicacion, nombre: `${ya.medicamento} · lote ya en Farmacia` }
         : { ...r, nombre: otro?.medicamento ?? '' };
     });
+    for (const r of renglones) {
+      const p = existentes.some((l) => l.clave === r.clave && l.lote.toUpperCase() === r.lote) ? undefined : this.parecido(r.clave, r.lote);
+      if (p) errores.push(`${r.clave} lote ${r.lote}: ya hay en Farmacia el lote ${p.lote}. Si es el mismo, quítalo de la lista y pégalo como ${p.lote} para no duplicarlo.`);
+    }
     this.lista.update((l) => [...l, ...nuevos]);
     this.erroresLista.set(errores);
     if (nuevos.length) this.textoLista = '';
@@ -236,6 +286,7 @@ export class EntradaDirecta {
         this.codigoNuevo.set(false);
         this.clave.set(m.clave);
         this.nombre.set(m.nombre);
+        this.elegirLoteDeLaCaja(m.clave);
       },
       error: (e) => {
         this.clave.set(null);
@@ -254,7 +305,8 @@ export class EntradaDirecta {
   /** Código nuevo (o sin código): se elige la clave del catálogo; al guardar el código queda aprendido. */
   elegirClave(m: Medicamento): void {
     this.clave.set(m.clave);
-    this.nombre.set(m.nombreGenerico);
+    this.nombre.set(m.descripcionCompleta || m.nombreGenerico);
+    this.elegirLoteDeLaCaja(m.clave);
   }
 
   agregar(): void {
@@ -262,6 +314,16 @@ export class EntradaDirecta {
     const piezas = this.piezas();
     if (!clave || !this.lote.trim() || !this.caducidad || !piezas || piezas <= 0) {
       this.error.set('Falta la clave, el lote, la caducidad o las piezas.');
+      return;
+    }
+    const igual = this.lotesDeClave(clave).find((l) => l.lote.toUpperCase() === this.lote.trim().toUpperCase());
+    if (igual && igual.caducidad !== this.caducidad) {
+      this.error.set(`El lote ${igual.lote} ya está en Farmacia con caducidad ${this.fecha(igual.caducidad)}; revisa la caja.`);
+      return;
+    }
+    const p = this.parecido(clave, this.lote);
+    if (p && !confirm(`Ya hay en Farmacia el lote ${p.lote} (caduca ${this.fecha(p.caducidad)}, ${p.piezas} piezas).\n\n`
+        + `¿${this.lote.trim().toUpperCase()} es OTRO lote, o el mismo pero de otro fondo?\n\nSi es el mismo y del mismo fondo, cancela y toca "Usar ${p.lote}".`)) {
       return;
     }
     this.lista.update((l) => [...l, { clave, nombre: this.nombre(), lote: this.lote.trim().toUpperCase(), caducidad: this.caducidad,
@@ -272,6 +334,8 @@ export class EntradaDirecta {
     this.clave.set(null);
     this.nombre.set('');
     this.codigoNuevo.set(false);
+    this.loteElegido.set(null);
+    this.otroLote.set(false);
     this.lote = '';
     this.caducidad = '';
     this.piezas.set(null);

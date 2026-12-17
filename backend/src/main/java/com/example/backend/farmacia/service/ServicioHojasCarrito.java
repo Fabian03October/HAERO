@@ -318,6 +318,7 @@ public class ServicioHojasCarrito {
         // Las recetas de hoy de los pacientes de ESTE carrito: lo suyo entra a la baja aunque su hoja del día haya quedado
         // en otra área (paciente que cambió de cama/área en el día); si no, se quedaba en el carrito sin folio.
         java.util.Set<Long> recetasDelCarrito = new java.util.HashSet<>(java.util.List.of(-1L));
+        Map<Long, String> espacioDeReceta = new HashMap<>();
         for (var cama : actual.getCamas()) {
             boolean conSurtido = cama.getLineas().stream().mapToInt(LineaCarrito::getEntregadas).sum() > 0;
             if (!conSurtido) {
@@ -325,29 +326,10 @@ public class ServicioHojasCarrito {
             }
             recetas.findByFolioIgnoreCase(ServicioCarrito.folio(hoy, cama.getIdIngreso())).ifPresent(r -> {
                 recetasDelCarrito.add(r.getId());
-                // Firma la hoja quien da de baja ESTE despacho (antes se quedaba quien la creó en la mañana).
-                haero.update("UPDATE farmacia_hoja_baja SET usuario_id = ? WHERE receta_id = ?", usuario.getId(), r.getId());
+                espacioDeReceta.put(r.getId(), cama.getEspacio());
             });
-            recetas.findByFolioIgnoreCase(ServicioCarrito.folio(hoy, cama.getIdIngreso()))
-                    .filter(receta -> !hojasBaja.existsByRecetaId(receta.getId()))
-                    .ifPresent(receta -> {
-                        FarmaciaHojaBaja hoja = new FarmaciaHojaBaja();
-                        hoja.setReceta(receta);
-                        hoja.setDia(hoy);
-                        hoja.setCentral(central);
-                        hoja.setEspacio(cama.getEspacio());
-                        hoja.setFecha(ahora);
-                        hoja.setUsuario(usuario);
-                        // Folio consecutivo de Hospitalización: uno por hoja de paciente y día.
-                        String turno = FoliosAnuales.turnoDe(usuario, ahora);
-                        hoja.setFolioAnual(folios.siguiente("HOSPITALIZACION", turno));
-                        hoja.setFolioAnio(hoy.getYear());
-                        hoja.setFolioTurno(turno);
-                        hojasBaja.save(hoja);
-                    });
         }
         carrito.registrarCierre(central, usuario);
-        hojasBaja.flush();
 
         if (entregas.sinBajaConHojaDelDia(hoy, central, recetasDelCarrito) == 0) {
             return List.of();
@@ -364,6 +346,28 @@ public class ServicioHojasCarrito {
         bajasVolumen.saveAndFlush(baja);
         int folio = baja.getFolio();
         entregas.asignarBajaVolumenDelDia(folio, hoy, central, ahora, recetasDelCarrito);
+        // Una hoja (y un folio) por despacho: lo que salió en ESTE cierre, aunque el paciente ya tenga hoja de la mañana.
+        List<Long> conDespacho = haero.queryForList("SELECT DISTINCT receta_id FROM farmacia_entrega WHERE cierre_carrito = ? AND baja_volumen_folio = ? ORDER BY receta_id",
+                Long.class, Timestamp.valueOf(ahora), folio);
+        for (Long recetaId : conDespacho) {
+            String espacio = espacioDeReceta.containsKey(recetaId) ? espacioDeReceta.get(recetaId)
+                    : haero.queryForList("SELECT TOP 1 espacio FROM farmacia_hoja_baja WHERE receta_id = ? ORDER BY folio DESC", String.class, recetaId)
+                    .stream().findFirst().orElse(null);
+            FarmaciaHojaBaja hoja = new FarmaciaHojaBaja();
+            hoja.setReceta(recetas.getReferenceById(recetaId));
+            hoja.setDia(hoy);
+            hoja.setCentral(central);
+            hoja.setEspacio(espacio);
+            hoja.setFecha(ahora);
+            hoja.setCierre(ahora);
+            hoja.setUsuario(usuario);
+            String turno = FoliosAnuales.turnoDe(usuario, ahora);
+            hoja.setFolioAnual(folios.siguiente("HOSPITALIZACION", turno));
+            hoja.setFolioAnio(hoy.getYear());
+            hoja.setFolioTurno(turno);
+            hojasBaja.save(hoja);
+        }
+        hojasBaja.flush();
         return bajasVolumen(central, hoy, folio);
     }
 
@@ -392,18 +396,22 @@ public class ServicioHojasCarrito {
         Usuario usuario = inventario.usuario(nombreUsuario);
         Receta receta = recetas.findByFolioIgnoreCase(ServicioCarrito.folio(dia, idIngreso)).orElseThrow();
         String espacio = carrito.internadoOEgresado(idIngreso).espacio();
-        // La hoja de ese día (si el paciente ya se había surtido ese día, su área se respeta).
-        // Si la hoja de ese día ya existía, la firma quien registra este surtido.
-        haero.update("UPDATE farmacia_hoja_baja SET usuario_id = ? WHERE receta_id = ?", usuario.getId(), receta.getId());
-        String central = haero.queryForList("SELECT central FROM farmacia_hoja_baja WHERE receta_id = ?", String.class, receta.getId()).stream().findFirst()
+        // La hoja de ESTE despacho (los lotes de una misma sesión comparten el cierre). Si el paciente ya se había surtido
+        // ese día, su área se respeta; lo de antes se queda en su propia hoja con su folio.
+        Timestamp cierre = Timestamp.valueOf(ahora);
+        String central = haero.queryForList("SELECT central FROM farmacia_hoja_baja WHERE receta_id = ? AND cierre = ?", String.class, receta.getId(), cierre)
+                .stream().findFirst()
                 .orElseGet(() -> {
-                    String area = haero.queryForObject("SELECT central FROM hosp_cama WHERE espacio = ?", String.class, espacio);
+                    String area = haero.queryForList("SELECT TOP 1 central FROM farmacia_hoja_baja WHERE receta_id = ? ORDER BY folio", String.class, receta.getId())
+                            .stream().findFirst()
+                            .orElseGet(() -> haero.queryForObject("SELECT central FROM hosp_cama WHERE espacio = ?", String.class, espacio));
                     FarmaciaHojaBaja hoja = new FarmaciaHojaBaja();
                     hoja.setReceta(receta);
                     hoja.setDia(dia);
                     hoja.setCentral(area);
                     hoja.setEspacio(espacio);
                     hoja.setFecha(ahora);
+                    hoja.setCierre(ahora);
                     hoja.setUsuario(usuario);
                     hojasBaja.saveAndFlush(hoja);
                     return area;
@@ -419,10 +427,10 @@ public class ServicioHojasCarrito {
         haero.update("UPDATE farmacia_entrega SET baja_volumen_folio = ?, cierre_carrito = ? WHERE id = ?", baja.getFolio(), Timestamp.valueOf(ahora), entrega.getId());
         // La hoja de ese día toma el folio que le toca por su fecha (los de ese turno se recorren); si ya tenía, se queda.
         hojasBaja.flush();
-        haero.queryForList("SELECT folio_turno FROM farmacia_hoja_baja WHERE receta_id = ? AND folio_anual IS NULL", receta.getId())
+        haero.queryForList("SELECT folio_turno FROM farmacia_hoja_baja WHERE receta_id = ? AND cierre = ? AND folio_anual IS NULL", receta.getId(), cierre)
                 .stream().findFirst().ifPresent(h -> {
                     String turno = h.get("folio_turno") != null ? (String) h.get("folio_turno") : FoliosAnuales.turnoDe(usuario, ahora);
-                    haero.update("UPDATE farmacia_hoja_baja SET folio_turno = ?, folio_anio = ? WHERE receta_id = ?", turno, dia.getYear(), receta.getId());
+                    haero.update("UPDATE farmacia_hoja_baja SET folio_turno = ?, folio_anio = ? WHERE receta_id = ? AND cierre = ?", turno, dia.getYear(), receta.getId(), cierre);
                     folios.reacomodar("HOSPITALIZACION", turno, dia.getYear(), dia);
                 });
         return new SurtidoDiaAnterior(central, dia, idIngreso, ahora, baja.getFolio());
@@ -531,31 +539,39 @@ public class ServicioHojasCarrito {
             return List.of();
         }
 
-        Map<Long, List<Object[]>> partidasPorReceta = new HashMap<>();
-        List<Object> recetas = hojas.stream().map(h -> h.get("receta")).toList();
+        // Las partidas de cada hoja: solo las de su despacho (ENTREGA_DE_HOJA), no todo lo del paciente en el día.
+        Map<Long, List<Object[]>> partidasPorHoja = new HashMap<>();
+        List<Object> foliosHoja = hojas.stream().map(h -> h.get("folio")).toList();
         haero.query("""
-                SELECT r.id, rc.medicamento_clave, fl.numero_lote, fl.caducidad, SUM(p.piezas - p.piezas_devueltas)
-                FROM farmacia_entrega_partida p
-                JOIN farmacia_entrega e ON e.id = p.entrega_id
-                JOIN farmacia_receta r ON r.id = e.receta_id
+                SELECT h.folio, rc.medicamento_clave, fl.numero_lote, fl.caducidad, SUM(p.piezas - p.piezas_devueltas)
+                FROM farmacia_hoja_baja h
+                JOIN farmacia_entrega e ON e.receta_id = h.receta_id AND """ + ENTREGA_DE_HOJA + """
+                JOIN farmacia_entrega_partida p ON p.entrega_id = e.id
                 JOIN farmacia_receta_clave rc ON rc.id = p.receta_clave_id
                 JOIN farmacia_lote fl ON fl.id = p.farmacia_lote_id
-                WHERE r.id IN (""" + marcadores(recetas.size()) + """
+                WHERE h.folio IN (""" + marcadores(foliosHoja.size()) + """
                 ) """ + (cierre != null ? "AND e.cierre_carrito BETWEEN DATEADD(SECOND, -1, ?) AND DATEADD(SECOND, 1, ?) " : "") + """
-                GROUP BY r.id, rc.medicamento_clave, fl.numero_lote, fl.caducidad
+                GROUP BY h.folio, rc.medicamento_clave, fl.numero_lote, fl.caducidad
                 HAVING SUM(p.piezas - p.piezas_devueltas) > 0
                 ORDER BY rc.medicamento_clave
                 """, rs -> {
-            partidasPorReceta.computeIfAbsent(rs.getLong(1), k -> new ArrayList<>())
+            partidasPorHoja.computeIfAbsent(rs.getLong(1), k -> new ArrayList<>())
                     .add(new Object[]{rs.getString(2), rs.getString(3), rs.getDate(4).toLocalDate(), rs.getInt(5)});
-        }, cierre != null ? java.util.stream.Stream.concat(recetas.stream(), java.util.stream.Stream.of((Object) Timestamp.valueOf(cierre), Timestamp.valueOf(cierre))).toArray() : recetas.toArray());
+        }, cierre != null ? java.util.stream.Stream.concat(foliosHoja.stream(), java.util.stream.Stream.of((Object) Timestamp.valueOf(cierre), Timestamp.valueOf(cierre))).toArray() : foliosHoja.toArray());
         if (cierre != null) {
-            // Solo los pacientes con algo en ese cierre.
-            hojas = hojas.stream().filter(h -> partidasPorReceta.containsKey(((Number) h.get("receta")).longValue())).toList();
+            // Solo las hojas con algo en ese cierre.
+            hojas = hojas.stream().filter(h -> partidasPorHoja.containsKey(((Number) h.get("folio")).longValue())).toList();
         }
-        marcarRevisar(hojas, partidasPorReceta);
-        return armar(hojas, "receta", partidasPorReceta, "");
+        marcarRevisar(hojas, partidasPorHoja);
+        return armar(hojas, "folio", partidasPorHoja, "");
     }
+
+    /**
+     * La entrega {@code e} va en la hoja {@code h} (misma receta): la del despacho con su cierre; una hoja sin cierre
+     * (Quimio, Quirófano, las de antes) lleva lo de la receta que no esté en una hoja de despacho.
+     */
+    static final String ENTREGA_DE_HOJA = "(h.cierre = e.cierre_carrito OR (h.cierre IS NULL AND NOT EXISTS "
+            + "(SELECT 1 FROM farmacia_hoja_baja hd WHERE hd.receta_id = e.receta_id AND hd.cierre = e.cierre_carrito)))";
 
     /** Un surtido (entrega) de cualquier área, para reimprimir su hoja de baja desde el historial. */
     /** {@code entregas}: todas las entregas de esa receta en el día (el carrito guarda una por medicamento). */
@@ -598,7 +614,7 @@ public class ServicioHojasCarrito {
                        h.central, h.dia, COALESCE(e.folio_anual, h.folio_anual), e.cierre_carrito,
                        CASE WHEN e.folio_anual IS NOT NULL THEN e.folio_turno ELSE h.folio_turno END
                 FROM farmacia_entrega e JOIN farmacia_receta r ON r.id = e.receta_id JOIN usuario u ON u.id = e.usuario_id
-                LEFT JOIN farmacia_hoja_baja h ON h.receta_id = r.id
+                LEFT JOIN farmacia_hoja_baja h ON h.receta_id = r.id AND """ + ENTREGA_DE_HOJA + """
                 WHERE e.fecha >= ? AND e.fecha < ?""" + filtro + " ORDER BY e.fecha DESC, e.id DESC", (rs, n) -> {
             String receta = rs.getString(3);
             String areaReceta = areaDeReceta(receta);
@@ -665,9 +681,11 @@ public class ServicioHojasCarrito {
      * Piezas surtidas distintas a la dosis del día indicada (dosis_24h): la partida se marca para
      * revisarla después, igual que en el carrito. Agrega a cada partida un quinto dato (revisar).
      */
-    private void marcarRevisar(List<Map<String, Object>> hojas, Map<Long, List<Object[]>> partidasPorReceta) {
+    private void marcarRevisar(List<Map<String, Object>> hojas, Map<Long, List<Object[]>> partidasPorHoja) {
         Map<Integer, Long> recetaDelIngreso = new HashMap<>();
+        Map<Long, Long> recetaDeHoja = new HashMap<>();
         for (Map<String, Object> h : hojas) {
+            recetaDeHoja.put(((Number) h.get("folio")).longValue(), ((Number) h.get("receta")).longValue());
             String folio = (String) h.get("receta_folio");
             // Las hojas de Quimioterapia y Quirófano no son de una cama: no tienen dosis del día que revisar.
             if (folio == null || !folio.startsWith(ServicioCarrito.PREFIJO_FOLIO)) {
@@ -688,10 +706,10 @@ public class ServicioHojasCarrito {
             Integer piezas = carrito.piezasDelDiaDeClave(cantidad, rs.getString(5), rs.getInt(3), rs.getString(2));
             dosis.computeIfAbsent(recetaDelIngreso.get(rs.getInt(1)), k -> new HashMap<>()).put(rs.getString(2), piezas != null ? piezas : rs.getInt(3));
         }, recetaDelIngreso.keySet().toArray());
-        partidasPorReceta.forEach((receta, partidas) -> {
+        partidasPorHoja.forEach((hoja, partidas) -> {
             Map<String, Integer> porClave = new HashMap<>();
             partidas.forEach(p -> porClave.merge((String) p[0], (Integer) p[3], Integer::sum));
-            Map<String, Integer> delDia = dosis.getOrDefault(receta, Map.of());
+            Map<String, Integer> delDia = dosis.getOrDefault(recetaDeHoja.get(hoja), Map.of());
             partidas.replaceAll(p -> new Object[]{p[0], p[1], p[2], p[3],
                     delDia.get(p[0]) != null && !delDia.get(p[0]).equals(porClave.get(p[0]))});
         });

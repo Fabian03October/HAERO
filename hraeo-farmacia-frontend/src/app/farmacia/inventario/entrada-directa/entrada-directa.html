@@ -44,13 +44,39 @@
 
           @if (clave()) {
             <h2>2. {{ clave() }} · {{ nombre() }}</h2>
-            <div class="en-linea">
-              <label class="field">Lote <input [(ngModel)]="lote" maxlength="40" /></label>
-              <label class="field">Caducidad <input type="date" [(ngModel)]="caducidad" /></label>
-              <label class="field">Cantidad <app-cantidad-piezas [clave]="clave()" [(piezas)]="piezas" etiqueta="Cantidad" (enter)="agregar()" /></label>
-              <label class="field">Estante <input [(ngModel)]="estante" maxlength="40" placeholder="A1" /></label>
-              <button type="button" class="btn" (click)="agregar()">Agregar a la lista</button>
-            </div>
+            @let lotes = lotesDeClave(clave()!);
+            @if (lotes.length && !loteElegido() && !otroLote()) {
+              <p class="nota"><b>¿De qué lote es la caja?</b> Estos ya están en Farmacia; toca el de la caja y solo pon la cantidad.</p>
+              <div class="lotes-existentes">
+                @for (l of lotes; track l.id) {
+                  <button type="button" class="btn secondary" (click)="usarLote(l)">
+                    <b>{{ l.lote }}</b> · cad. {{ fecha(l.caducidad) }} · {{ l.piezas }} pz{{ l.ubicacion ? ' · ' + l.ubicacion : '' }}
+                  </button>
+                }
+                <button type="button" class="btn" (click)="otroLote.set(true)">Es otro lote (escribirlo)</button>
+              </div>
+            } @else {
+              <div class="en-linea">
+                @if (loteElegido(); as l) {
+                  <p class="nota">Lote <b>{{ l.lote }}</b> · caduca {{ fecha(l.caducidad) }}
+                    <button type="button" class="link" (click)="cambiarLote()">Cambiar</button></p>
+                } @else {
+                  <label class="field">Lote <input [(ngModel)]="lote" maxlength="40" /></label>
+                  <label class="field">Caducidad <input type="date" [(ngModel)]="caducidad" /></label>
+                }
+                <label class="field">Cantidad <app-cantidad-piezas [clave]="clave()" [(piezas)]="piezas" etiqueta="Cantidad" (enter)="agregar()" /></label>
+                <label class="field">Estante <input [(ngModel)]="estante" maxlength="40" placeholder="A1" /></label>
+                <button type="button" class="btn" (click)="agregar()">Agregar a la lista</button>
+              </div>
+              @if (lotes.length && !loteElegido()) {
+                <button type="button" class="link" (click)="cambiarLote()">← Ver los lotes que ya hay de esta clave</button>
+              }
+            }
+            @if (!loteElegido() && parecido(clave()!, lote); as p) {
+              <div class="banner warn">⚠ Ya existe el lote <b>{{ p.lote }}</b> (caduca {{ fecha(p.caducidad) }}, {{ p.piezas }} piezas). Si es el de la caja y del mismo fondo, usa ese para no duplicarlo.
+                <button type="button" class="link" (click)="usarLote(p)">Usar {{ p.lote }}</button>
+              </div>
+            }
           }
         </section>
 

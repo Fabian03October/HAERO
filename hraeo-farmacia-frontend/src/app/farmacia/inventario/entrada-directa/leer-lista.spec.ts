@@ -1,4 +1,13 @@
-import { leerLista } from './entrada-directa';
+import { leerLista, loteBase } from './entrada-directa';
+
+describe('loteBase (lotes que se escribieron distinto)', () => {
+  it('quita las siglas de fondo y carta canje', () => {
+    expect(loteBase('W26M502 SAEAC')).toBe('W26M502');
+    expect(loteBase('w26m502/SAEAC/SCC')).toBe('W26M502');
+    expect(loteBase('W26M502')).toBe('W26M502');
+    expect(loteBase('  ')).toBe('');
+  });
+});
 
 describe('leerLista (pegar lista en Entrada directa)', () => {
   it('lee MM/AA como último día del mes, deja PENDIENTE sin estante y reporta renglones malos', () => {
