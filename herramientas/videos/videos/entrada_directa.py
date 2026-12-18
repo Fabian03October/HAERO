@@ -10,6 +10,13 @@ with Video("17-entrada-directa", titulo="Entrada directa", modulo="Farmacia · A
     v.decir("Paso uno: escanea la caja. Si es un código GS1, el lote y la caducidad se llenan solos.",
             en="[placeholder='Escanea y presiona Enter']")
     v.decir("Si la caja no trae código, búscala por clave o nombre.", en="button:has-text('Búscala por clave o nombre')")
+    v.escribir("[placeholder='Escanea y presiona Enter']", "7501008491012", enter=True, pausa=1500)
+    v.decir("En cuanto SICOMED sabe la clave, te pregunta de qué lote es la caja, con los lotes que ya hay en Farmacia.",
+            en=".lotes-existentes")
+    v.decir("Si es uno de esos, tócalo: el lote, la caducidad y el estante se llenan solos, y solo pones la cantidad.")
+    v.decir("Si es un lote nuevo, da clic en Es otro lote y escríbelo tal como viene en la caja.",
+            en="button:has-text('Es otro lote')")
+    v.decir("Si escribes un lote parecido a uno que ya existe, por ejemplo con o sin el fondo, SICOMED te avisa para que no se duplique.")
     v.clic("text=Pegar lista", pausa=800)
     v.decir("Si son muchas, puedes pegar una lista: clave, lote, caducidad y piezas, separados por una barra.",
             en="details[open] textarea")

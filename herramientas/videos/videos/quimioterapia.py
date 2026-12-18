@@ -17,7 +17,7 @@ with Video("05-quimioterapia", titulo="Quimioterapia", modulo="Farmacia · Atenc
             "y las surtidas hoy.", en="main button:has-text('Para hoy')")
     v.decir("Con estos filtros ves las que faltan por surtir, las de hoy, las que tienen pendientes, las ya surtidas, o el historial.",
             en="main button:has-text('Por surtir')")
-    v.decir("Con Imprimir las de hoy sacas en papel todas las solicitudes del día.", en="button:has-text('Imprimir las de hoy')")
+    v.decir("Con Imprimir todas sacas en papel todas las solicitudes de la lista.", en="button:has-text('Imprimir todas')")
     v.decir("Cada solicitud tiene tres botones: Surtir; Su hoja, para imprimirla; y Reprogramar, si el paciente viene otro día.",
             en=v.page.locator("main button:text-is('Reprogramar')").first)
 

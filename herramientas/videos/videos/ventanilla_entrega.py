@@ -7,6 +7,7 @@ FOLIO = f"R-2026-{random.randint(100000, 999999)}"  # folio y expediente nuevos 
 EXPEDIENTE = str(random.randint(900000, 999999))
 
 with Video("01-ventanilla-entrega-con-receta", titulo="Entrega con receta", modulo="Farmacia · Ventanilla") as v:
+    v.page.on("dialog", lambda d: d.accept())
     v.ir("/farmacia")
     v.decir("Hola. En este video vas a aprender a registrar la entrega de una receta en Ventanilla.")
     v.decir("En el menú de la izquierda abre Ventanilla y entra a Entrega con receta.")
@@ -29,7 +30,7 @@ with Video("01-ventanilla-entrega-con-receta", titulo="Entrega con receta", modu
     v.escribir("[placeholder='Busca por clave o nombre']", "0101")
     v.clic(v.page.locator("li, button", has_text="010.000.0101.00").first)
     v.decir("Escribe cuántas piezas indicó el médico y da clic en Agregar.", en="[placeholder='Piezas indicadas']")
-    v.escribir("[placeholder='Piezas indicadas']", "20")
+    v.escribir("[placeholder='Piezas indicadas']", "60")  # más de una caja: queda parcial y se ve "Por periodos"
     v.clic("button:text-is('Agregar')")
 
     v.decir("Paso dos: pasa el lector por el código de barras de cada caja que entregas.",
@@ -39,6 +40,14 @@ with Video("01-ventanilla-entrega-con-receta", titulo="Entrega con receta", modu
             en="text=Regla FEFO")
 
     v.decir("Paso tres: revisa el resumen. Dice cuánto pide la receta, cuánto diste y cuánto falta.", en="text=Resumen de la receta")
+    periodos = v.page.locator("button:has-text('Por periodos')")
+    if periodos.count():
+        v.decir("Si das menos de lo que pide, elige el motivo. Si el médico indicó surtir por bloques, por ejemplo cada dos meses, "
+                "da clic en Por periodos: no cuenta como faltante.", en=periodos.first)
+        v.clic(periodos.first, pausa=900)
+        v.decir("Elige el periodo: TX 2 meses, TX 1 mes o TX 3 meses. Si es otro caso, da clic en Otro y escríbelo.",
+                en=v.page.locator("button:text-is('TX 2 meses')").first)
+        v.clic(v.page.locator("button:text-is('TX 2 meses')").first, pausa=700)
     v.decir("Si el medicamento se entregó otro día, cambia aquí la fecha del surtido. Si no, déjala como está.", en="input[name='fechaSurtido']")
     v.decir("Cuando todo esté completo, da clic en Confirmar entrega.", en="button:has-text('Confirmar entrega')")
     v.clic("button:has-text('Confirmar entrega')", pausa=1500)

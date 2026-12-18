@@ -119,7 +119,9 @@ SECCIONES = [
      ["<b>FEFO</b>: sale primero el lote que caduca antes. Si escaneas otro lote, el sistema no lo deja salir.",
       "Si al paciente ya se le dio esa clave en otra receta, escribe una justificación y da <b>Permitir surtir</b>.",
       "<b>Entregar sin escanear</b> es solo para cajas sin código de barras.",
-      "¿Lo entregaste otro día? Cambia la <b>Fecha del surtido</b> antes de confirmar."], "01"),
+      "¿Lo entregaste otro día? Cambia la <b>Fecha del surtido</b> antes de confirmar.",
+      "¿El médico indicó surtir por bloques (ej. cada 2 meses)? Da <b>📅 Por periodos</b> y elige <b>TX 2 meses</b>, <b>TX 1 mes</b>, "
+      "<b>TX 3 meses</b> u <b>Otro</b>. No cuenta como faltante."], "01"),
     ("Ventanilla", "Recetas parciales", "Ventanilla › Recetas parciales",
      "Ver las recetas que se surtieron incompletas o que no se pudieron surtir.",
      ("/farmacia/dispensacion/recetas", lambda pg: (pg.locator("tbody tr").first.click(), pg.wait_for_timeout(1500)), "text=Completar entrega"),
@@ -168,7 +170,7 @@ SECCIONES = [
       "Si falta un poco para la dosis porque sale de un frasco ya guardado (ej. 400 mg nuevos + 20 mg guardados = 420 mg), "
       "marca <b>El resto sale de un remanente guardado</b>. También si dos pacientes comparten un frasco (video 20).",
       "Da clic en <b>Registrar entrega</b>, revisa y da <b>Sí, registrar</b>."],
-     ["<b>Reprogramar</b> cambia la fecha si el paciente viene otro día. <b>Su hoja</b> imprime la solicitud.",
+     ["<b>Reprogramar</b> cambia la fecha si el paciente viene otro día. <b>Su hoja</b> imprime la solicitud; <b>🖨 Imprimir todas</b>, todas las de la lista.",
       "Tu hoja de baja sale abajo, en Quimioterapias surtidas."], "05"),
     ("Atención en piso", "Quirófano: cajas", "Atención en piso › Quirófano: cajas",
      "Armar, entregar y recibir las cajas de anestesia.",
@@ -216,22 +218,28 @@ SECCIONES = [
      "Meter al inventario lo que llegó sin despacho en el sistema (mientras Almacén no use SICOMED).",
      ("/farmacia/inventario/entrada-directa", None, "[placeholder='Escanea y presiona Enter']"),
      ["<b>Escanea</b> la caja. Si el código es GS1, el lote y la caducidad se llenan solos. Si no trae código: búscala por clave o nombre.",
+      "SICOMED pregunta <b>¿De qué lote es la caja?</b> con los lotes que ya hay de esa clave: toca el de la caja y solo pon la cantidad. "
+      "Si es nuevo, da <b>Es otro lote</b> y escríbelo como viene en la caja.",
       "Si son muchas, puedes pegar una lista: clave | lote | caducidad | piezas.",
       "Escribe las <b>piezas</b> y el <b>estante</b> (ej. A3).", "Revisa <b>Lo que va a entrar</b> y guarda."],
-     ["Completa lo que quede en <b>Pendientes de estante y código</b>."], "17"),
+     ["Si escribes un lote parecido a uno que ya existe (ej. W26M502 y W26M502 SAEAC), SICOMED te avisa: revisa que no sea el mismo.",
+      "Completa lo que quede en <b>Pendientes de estante y código</b>."], "17"),
     ("Abasto e inventario", "Existencias", "Abasto e inventario › Existencias",
      "Ver qué hay en Farmacia, dónde está y qué debe salir primero.",
      ("/farmacia/inventario/existencias", None, "main button:has-text('Por caducar')"),
      ["Filtra: Todos, <b>Salen primero</b>, Por caducar o Vencidos.",
       "Busca por clave, medicamento, lote o código de barras (o escanea).",
       "<b>Estante</b>: dónde está. Si lo mueves, da <b>Cambiar</b>.",
+      "<b>Corregir</b>: si el lote, la caducidad o las piezas se capturaron mal. Escribe por qué.",
       "<b>Dar de baja</b>: para daños y extravíos de ese lote."],
-     ["Es independiente del inventario de Almacén."], "10"),
+     ["Es independiente del inventario de Almacén.",
+      "Toda corrección guarda el antes y el después, quién y cuándo."], "10"),
     ("Abasto e inventario", "Caducados y mermas", "Abasto e inventario › Caducados y mermas",
      "Ver lo que salió del inventario por caducidad o daño, y entregarlo a Almacén.",
      ("/farmacia/inventario/bajas", None, "button:has-text('Crear acta y entregar a Almacén')"),
      ["Marca lo que vas a entregar físicamente a Almacén.", "Da clic en <b>Crear acta y entregar a Almacén</b>.",
-      "Abajo filtras por caducados, daños y extravíos, y fechas."],
+      "Abajo filtras por caducados, daños y extravíos, y fechas.",
+      "¿Un acta se hizo por error? Da <b>↩ Deshacer</b>, escribe por qué y da <b>Deshacer acta</b>: sus lotes vuelven a pendientes de entregar."],
      ["Lo que caduca pasa <b>solo</b> a esta lista a las 00:00 del día que caduca, y ya no se puede entregar. "
       "Pero hay que <b>sacarlo del estante</b>."], "11"),
 
@@ -261,7 +269,7 @@ SECCIONES = [
 ]
 
 REPORTES = [
-    ("Existencias", "Reporte de inventario (PDF)", "Todo lo que hay por clave, lote y caducidad. Para un conteo o para entregar cuentas."),
+    ("Existencias", "Reporte de inventario (PDF / Excel)", "Todo lo que hay por clave, lote y caducidad. Para un conteo o para entregar cuentas."),
     ("Existencias", "Próximos a caducar (Excel)", "Lo que caduca pronto. Para sacarlo primero y avisar a tiempo."),
     ("Caducados y mermas", "Reporte PDF / Excel · 🖨 Acta", "Lo caducado y dañado, con espacio para firmas y sello. Va con el acta a Almacén."),
     ("Hojas de baja", "Censo (Excel / PDF)", "Todo lo surtido en un periodo, por área y usuario: cuánto se entregó y a quién."),
@@ -270,7 +278,7 @@ REPORTES = [
     ("Trazabilidad", "Descargar reporte (PDF) / Excel", "A quién se le entregó un lote. Para alertas sanitarias."),
     ("Quirófano: catálogo", "Vale PDF / Excel", "El listado de lo que debe traer cada caja."),
     ("Solicitudes a Almacén", "🖨 Vale / Excel", "El comprobante de un pedido a Almacén."),
-    ("Quimioterapia", "Imprimir las de hoy · Su hoja", "Las solicitudes del día en papel, o una sola."),
+    ("Quimioterapia", "🖨 Imprimir todas · Su hoja", "Todas las solicitudes de la lista en papel, o una sola."),
     ("Hospitalización", "🖨 Imprimir (paso 1) · hojas al finalizar", "Las indicaciones de los pacientes y sus hojas de baja."),
 ]
 
