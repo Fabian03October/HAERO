@@ -8,6 +8,10 @@ import com.example.backend.farmacia.entity.Resurtimiento;
 import com.example.backend.farmacia.repository.PartidaEntregaRepository;
 import com.example.backend.farmacia.dto.EntregaPreviaResponse;
 import com.example.backend.farmacia.dto.ClavePendienteResponse;
+import com.example.backend.farmacia.dto.ClaveNoGuardadaResponse;
+import com.example.backend.farmacia.dto.ClaveQuitadaRequest;
+import com.example.backend.farmacia.entity.ClaveQuitada;
+import com.example.backend.farmacia.repository.ClaveQuitadaRepository;
 import com.example.backend.farmacia.dto.ClaveRecetaRequest;
 import com.example.backend.farmacia.dto.ClaveRecetaResponse;
 import com.example.backend.farmacia.dto.EntregaResponse;
@@ -81,6 +85,7 @@ public class ServicioEntregas {
     private final ServicioRecetasIntelisis recetasIntelisis;
     private final FoliosAnuales folios;
     private final ServicioCambioFecha cambiosFecha;
+    private final ClaveQuitadaRepository quitadas;
     // Días hacia atrás en que se avisa que el paciente ya recibió la misma clave.
     static final int DIAS_ENTREGA_REPETIDA = 7;
     // Ventanilla: receta repetida (misma clave en otro folio) en los últimos seis meses; pide justificación (decisión 4/dic/2026).
@@ -96,7 +101,9 @@ public class ServicioEntregas {
                             RecetaFaltanteRepository faltantes,
                             ServicioRecetasIntelisis recetasIntelisis,
                             FoliosAnuales folios,
-                            ServicioCambioFecha cambiosFecha) {
+                            ServicioCambioFecha cambiosFecha,
+                            ClaveQuitadaRepository quitadas) {
+        this.quitadas = quitadas;
         this.cambiosFecha = cambiosFecha;
         this.folios = folios;
         this.faltantes = faltantes;
@@ -144,6 +151,11 @@ public class ServicioEntregas {
 
         Map<String, ClaveReceta> porClave = new LinkedHashMap<>();
         receta.getClaves().forEach(c -> porClave.put(c.getMedicamento().getClave(), c));
+        // Receta ya registrada: una clave que viene en su receta de Intelisis pero no quedó guardada (se quitó en una
+        // entrega anterior) se puede agregar ahora, si el despachador la eligió. Cualquier otra clave se sigue rechazando.
+        if (receta.getId() != null) {
+            agregarClavesDeIntelisis(receta, porClave, clavesPedidas);
+        }
 
         // HU29 CA2: claves que se marcan como no dispensadas (o dejan de estarlo).
         Set<String> marcadasAhora = new HashSet<>();
@@ -295,6 +307,7 @@ public class ServicioEntregas {
 
         receta.setEstado(estado(receta));
         recetaRepository.save(receta);
+        guardarQuitadas(receta, request.getQuitadas(), usuario);
 
         if (!partidas.isEmpty()) {
             entrega.getPartidas().addAll(partidas.values());
@@ -330,6 +343,98 @@ public class ServicioEntregas {
         }
         return new EntregaResponse(entrega.getId(), entrega.folio(), entrega.getFecha(),
                 entrega.getPartidas().stream().map(ServicioEntregas::aRespuesta).toList(), aRespuesta(receta));
+    }
+
+    /**
+     * Claves de la receta de Intelisis que no quedaron en la receta de SICOMED (se quitaron en una entrega anterior
+     * sin motivo). No salen las que se quitaron con motivo ni las que se cambiaron con "Cambiar clave" (la receta ya
+     * tiene la clave nueva). Si Intelisis no responde, no se propone nada y Ventanilla sigue como siempre.
+     */
+    @Transactional(readOnly = true)
+    public List<ClaveNoGuardadaResponse> clavesNoGuardadas(String folio) {
+        Receta receta = recetaRepository.findByFolioIgnoreCase(ServicioInventarioFarmacia.texto(folio))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No hay una receta con el folio " + folio + " en SICOMED"));
+        return noGuardadasDeIntelisis(receta);
+    }
+
+    private List<ClaveNoGuardadaResponse> noGuardadasDeIntelisis(Receta receta) {
+        if (recetasIntelisis == null || interna(receta)) {
+            return List.of();
+        }
+        com.example.backend.farmacia.dto.RecetaIntelisisResponse deIntelisis;
+        try {
+            deIntelisis = recetasIntelisis.porFolio(receta.getFolio());
+        } catch (RuntimeException sinIntelisis) {
+            return List.of();
+        }
+        Set<String> yaEstan = new HashSet<>();
+        receta.getClaves().forEach(c -> yaEstan.add(c.getMedicamento().getClave()));
+        if (receta.getId() != null) {
+            quitadas.findByRecetaId(receta.getId()).forEach(q -> yaEstan.add(q.getClave()));
+        }
+        Map<String, ClaveNoGuardadaResponse> porClave = new LinkedHashMap<>();
+        for (var p : deIntelisis.getPartidas()) {
+            if (!p.isEnCatalogo() || p.getClave() == null || yaEstan.contains(p.getClave())) {
+                continue;
+            }
+            ClaveNoGuardadaResponse antes = porClave.get(p.getClave());
+            porClave.put(p.getClave(), new ClaveNoGuardadaResponse(p.getClave(), p.getMedicamento(), p.getPiezasPorCaja(),
+                    p.getCantidad() + (antes == null ? 0 : antes.piezasIndicadas())));
+        }
+        return new ArrayList<>(porClave.values());
+    }
+
+    private void agregarClavesDeIntelisis(Receta receta, Map<String, ClaveReceta> porClave, List<ClaveRecetaRequest> pedidas) {
+        List<ClaveRecetaRequest> nuevas = pedidas.stream().filter(p -> {
+            String c = ServicioInventarioFarmacia.texto(p.getClave());
+            return c != null && !porClave.containsKey(c);
+        }).toList();
+        if (nuevas.isEmpty()) {
+            return;
+        }
+        Map<String, ClaveNoGuardadaResponse> deIntelisis = new HashMap<>();
+        noGuardadasDeIntelisis(receta).forEach(n -> deIntelisis.put(n.clave(), n));
+        for (ClaveRecetaRequest pedida : nuevas) {
+            String c = ServicioInventarioFarmacia.texto(pedida.getClave());
+            ClaveNoGuardadaResponse deLaReceta = deIntelisis.get(c);
+            if (deLaReceta == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La clave " + c + " no está en la receta " + receta.getFolio()
+                        + " (ni en su receta de Intelisis)");
+            }
+            ClaveReceta clave = new ClaveReceta();
+            clave.setReceta(receta);
+            clave.setMedicamento(inventario.medicamento(c));
+            clave.setPiezasIndicadas(pedida.getPiezasIndicadas() != null && pedida.getPiezasIndicadas() > 0
+                    ? pedida.getPiezasIndicadas() : deLaReceta.piezasIndicadas());
+            receta.getClaves().add(clave);
+            porClave.put(c, clave);
+        }
+    }
+
+    /** Claves que se quitaron a propósito, con su motivo: ya no se vuelven a proponer al surtir lo que falta. */
+    private void guardarQuitadas(Receta receta, List<ClaveQuitadaRequest> pedidas, Usuario usuario) {
+        if (pedidas == null || pedidas.isEmpty()) {
+            return;
+        }
+        Set<String> yaEstan = new HashSet<>();
+        receta.getClaves().forEach(c -> yaEstan.add(c.getMedicamento().getClave()));
+        quitadas.findByRecetaId(receta.getId()).forEach(q -> yaEstan.add(q.getClave()));
+        for (ClaveQuitadaRequest pedida : pedidas) {
+            String clave = ServicioInventarioFarmacia.texto(pedida.getClave());
+            if (clave == null || clave.length() > 30 || !yaEstan.add(clave)) {
+                continue;
+            }
+            String motivo = ServicioInventarioFarmacia.texto(pedida.getMotivo());
+            if (motivo == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Escribe por qué se quitó la clave " + clave);
+            }
+            ClaveQuitada q = new ClaveQuitada();
+            q.setReceta(receta);
+            q.setClave(clave);
+            q.setMotivo(recortar(motivo, LARGO_MOTIVO));
+            q.setUsuario(usuario);
+            quitadas.save(q);
+        }
     }
 
     private static String recortar(String valor, int largo) {

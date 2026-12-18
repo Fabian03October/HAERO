@@ -188,6 +188,16 @@ export interface EntregaRequest {
   fecha?: string;
   // Receta cancelada en Devoluciones por error: se reabre y se surte.
   reabrirCancelada?: boolean;
+  // Claves de la receta de Intelisis que se quitaron a propósito, con el motivo: ya no se vuelven a proponer.
+  quitadas?: { clave: string; motivo: string }[];
+}
+
+/** Clave de la receta de Intelisis que no quedó guardada en SICOMED (se quitó antes sin motivo). */
+export interface ClaveNoGuardada {
+  clave: string;
+  medicamento: string;
+  piezasPorCaja: number | null;
+  piezasIndicadas: number;
 }
 
 /** Lo que ya se le entregó al paciente de una clave en los últimos días (7; Ventanilla, seis meses), en cualquier área. */
@@ -1050,6 +1060,11 @@ export class FarmaciaApi {
 
   receta(folio: string): Observable<Receta> {
     return this.http.get<Receta>(`${this.base}/recetas/${encodeURIComponent(folio)}`, this.cabeceras());
+  }
+
+  /** Claves de la receta de Intelisis que no quedaron guardadas (se quitaron en otra visita sin motivo). */
+  clavesNoGuardadas(folio: string): Observable<ClaveNoGuardada[]> {
+    return this.http.get<ClaveNoGuardada[]>(`${this.base}/recetas/${encodeURIComponent(folio)}/claves-no-guardadas`, this.cabeceras());
   }
 
   clavesPendientes(): Observable<ClavePendiente[]> {

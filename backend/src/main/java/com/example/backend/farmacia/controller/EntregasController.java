@@ -125,4 +125,10 @@ public class EntregasController {
     public ResponseEntity<RecetaResponse> receta(@PathVariable String folio) {
         return ResponseEntity.ok(servicioEntregas.receta(folio));
     }
+
+    /** Claves de la receta de Intelisis que no quedaron guardadas en SICOMED (se quitaron antes sin motivo). */
+    @GetMapping("/recetas/{folio}/claves-no-guardadas")
+    public ResponseEntity<List<com.example.backend.farmacia.dto.ClaveNoGuardadaResponse>> clavesNoGuardadas(@PathVariable String folio) {
+        return ResponseEntity.ok(servicioEntregas.clavesNoGuardadas(folio));
+    }
 }

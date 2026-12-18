@@ -12,7 +12,7 @@ import { Medicamento, mensajeDeError } from '../../../almacen/almacen-api';
 import { FARMACIA_MENU } from '../../farmacia-nav';
 import { BuscadorMedicamento } from '../../buscador-medicamento/buscador-medicamento';
 import {
-  ClaveHermana, EntregaPrevia, EntregaReciente, EntregaRequest, FarmaciaApi, Faltante, LoteFarmacia, POR_PERIODOS, Receta,
+  ClaveHermana, ClaveNoGuardada, EntregaPrevia, EntregaReciente, EntregaRequest, FarmaciaApi, Faltante, LoteFarmacia, POR_PERIODOS, Receta,
   RecetaIntelisis, detallePeriodos, esPorPeriodos, motivoPeriodos, recetaPorPeriodos,
 } from '../../farmacia-api';
 import { CambiarClave, ClaveCambiada } from '../../cambiar-clave/cambiar-clave';
@@ -50,6 +50,8 @@ interface ClaveReceta {
   // Lo que pedía la receta antes de que el despachador lo corrigiera (Intelisis no dice si son cajas o piezas).
   indicadaReceta?: number;
   motivoCorreccion?: string;
+  // Clave de la receta de Intelisis que no quedó guardada en una visita anterior y se agrega al surtir lo que falta.
+  agregada?: boolean;
 }
 
 // Caja escaneada para la entrega (HU28, HU30).
@@ -433,6 +435,13 @@ export class NuevaEntrega {
         );
         this.claves().forEach((clave) => this.cargarFefo(clave.clave));
         this.mostrarMensaje(`Completando la receta ${receta.folio}: se muestran solo las piezas pendientes de cada clave.`, 'info');
+        // Claves de la receta de Intelisis que no quedaron guardadas (se quitaron en otra visita): se proponen.
+        this.noGuardadas.set([]);
+        this.quitadas.set([]);
+        this.api.clavesNoGuardadas(receta.folio).subscribe({
+          next: (lista) => this.noGuardadas.set(lista),
+          error: () => this.noGuardadas.set([]),
+        });
   }
 
   /** Última entrega de una receta (fecha y quién), para la pregunta de "¿Surtir lo que falta?". */
@@ -711,10 +720,73 @@ export class NuevaEntrega {
     this.mensaje.set('');
   }
 
+  // ---------- Quitar una clave: solo si no corresponde a la receta (si no se entrega hoy es "No dispensada") ----------
+  readonly motivosQuitar = ['El médico se equivocó de clave', 'No corresponde a la receta'];
+  /** Clave a la que se le dio "Quitar" y espera confirmación con su motivo. */
+  readonly porQuitar = signal<string | null>(null);
+  readonly motivoQuitar = signal('');
+  readonly otroMotivoQuitar = signal(false);
+  /** Claves de la receta de Intelisis quitadas a propósito en esta visita (se guardan con su motivo). */
+  readonly quitadas = signal<{ clave: string; motivo: string }[]>([]);
+  /** Claves de Intelisis que no quedaron guardadas en una visita anterior: el despachador decide si se surten. */
+  readonly noGuardadas = signal<ClaveNoGuardada[]>([]);
+
   quitarClave(clave: string): void {
+    const item = this.claves().find((c) => c.clave === clave);
+    // Una clave escrita a mano (no viene de la receta de Intelisis) se quita sin preguntar.
+    if (item && !item.agregada && item.claveIndicada == null) return this.quitarDeLaLista(clave);
+    this.porQuitar.set(clave);
+    this.motivoQuitar.set('');
+    this.otroMotivoQuitar.set(false);
+  }
+
+  elegirMotivoQuitar(motivo: string | null): void {
+    this.otroMotivoQuitar.set(motivo == null);
+    this.motivoQuitar.set(motivo ?? '');
+    if (motivo == null) setTimeout(() => document.getElementById('motivo-quitar')?.focus());
+  }
+
+  confirmarQuitar(): void {
+    const clave = this.porQuitar();
+    const motivo = this.motivoQuitar().trim();
+    if (!clave || !motivo) return;
+    const item = this.claves().find((c) => c.clave === clave);
+    if (item?.agregada) {
+      // Se había agregado de las que no quedaron guardadas: regresa a la lista para decidir otra vez.
+      this.noGuardadas.update((lista) => [...lista, { clave: item.clave, medicamento: item.medicamento, piezasPorCaja: item.piezasPorCaja, piezasIndicadas: item.indicada }]);
+    } else {
+      this.quitadas.update((lista) => [...lista.filter((q) => q.clave !== clave), { clave, motivo }]);
+    }
+    this.quitarDeLaLista(clave);
+    this.porQuitar.set(null);
+  }
+
+  /** En lugar de quitarla: se queda en la receta como no dispensada (así se surte en la siguiente visita). */
+  mejorNoDispensada(): void {
+    const clave = this.porQuitar();
+    this.porQuitar.set(null);
+    if (clave) this.marcarNoDispensada(clave, true);
+  }
+
+  private quitarDeLaLista(clave: string): void {
     this.claves.update((lista) => lista.filter((item) => item.clave !== clave));
     // Las cajas de esa clave se quedan para asignarlas a otra.
     this.cajas.update((lista) => lista.map((caja) => (caja.clave === clave ? { ...caja, clave: '' } : caja)));
+  }
+
+  agregarNoGuardada(n: ClaveNoGuardada): void {
+    this.noGuardadas.update((lista) => lista.filter((x) => x.clave !== n.clave));
+    this.claves.update((lista) => [...lista, {
+      clave: n.clave, medicamento: n.medicamento, piezasPorCaja: n.piezasPorCaja, indicada: n.piezasIndicadas,
+      noDispensada: false, motivo: '', historial: [], agregada: true,
+    }]);
+    this.cargarFefo(n.clave);
+  }
+
+  /** No se surte (se quitó con razón): se guarda con el motivo y ya no se vuelve a proponer. */
+  descartarNoGuardada(n: ClaveNoGuardada): void {
+    this.noGuardadas.update((lista) => lista.filter((x) => x.clave !== n.clave));
+    this.quitadas.update((lista) => [...lista.filter((q) => q.clave !== n.clave), { clave: n.clave, motivo: 'No corresponde a la receta (revisado al surtir lo que falta)' }]);
   }
 
   marcarNoDispensada(clave: string, valor: boolean): void {
@@ -945,10 +1017,10 @@ export class NuevaEntrega {
         paciente: completando ? undefined : paciente,
         claves: this.claves()
           // Al completar una receta solo van las claves que se marcan o que llevan motivo de entrega parcial.
-          .filter((item) => !completando || item.noDispensada || !!item.motivo.trim())
+          .filter((item) => !completando || item.agregada || item.noDispensada || !!item.motivo.trim())
           .map((item) => ({
             clave: item.clave,
-            piezasIndicadas: completando ? undefined : item.indicada,
+            piezasIndicadas: completando && !item.agregada ? undefined : item.indicada,
             noDispensada: item.noDispensada,
             motivo: item.motivo.trim() || undefined,
           })),
@@ -959,6 +1031,7 @@ export class NuevaEntrega {
         correccionIndicada: completando ? undefined : this.claves().filter((item) => item.indicadaReceta != null)
           .map((item) => `${item.clave}: receta ${item.indicadaReceta} pz, se corrigió a ${item.indicada} pz: ${item.motivoCorreccion?.trim() || 'sin motivo'}`).join('; ') || undefined,
         fecha: this.fechaSurtido(),
+        quitadas: this.quitadas().length ? this.quitadas() : undefined,
       });
   }
 
@@ -1019,6 +1092,9 @@ export class NuevaEntrega {
     this.permitirRepetida.set(false);
     this.porCompletar.set(null);
     this.claves.set([]);
+    this.porQuitar.set(null);
+    this.quitadas.set([]);
+    this.noGuardadas.set([]);
     this.sinClave.set([]);
     this.sugerenciasClave.set({});
     this.cajas.set([]);

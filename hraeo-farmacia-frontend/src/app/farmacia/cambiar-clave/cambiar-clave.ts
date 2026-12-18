@@ -29,6 +29,8 @@ export class CambiarClave {
   readonly referencia = input.required<string>();
   readonly claveOriginal = input<string | null>(null);
   readonly medicamento = input<string | null>(null);
+  // La clave que se está surtiendo ahora (si ya se cambió una vez).
+  readonly claveActual = input<string | null>(null);
   // "Solo para este paciente" o "Solo para esta receta".
   readonly soloPara = input('este paciente');
   readonly cambiada = output<ClaveCambiada>();
@@ -46,9 +48,11 @@ export class CambiarClave {
   constructor() {
     effect(() => {
       const clave = this.claveOriginal();
+      // Si Farmacia ya la cambió, se oculta la actual y se deja la del médico para poder regresar a ella.
+      const actual = this.claveActual() || clave;
       if (!clave) return this.hermanas.set([]);
       this.api.clavesHermanas(clave).subscribe({
-        next: (lista) => this.hermanas.set(lista.filter((h) => h.clave !== clave)),
+        next: (lista) => this.hermanas.set(lista.filter((h) => h.clave !== actual)),
         error: () => this.hermanas.set([]),
       });
     });

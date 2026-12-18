@@ -223,6 +223,25 @@
               }
             </div>
 
+            <!-- Claves de la receta de Intelisis que se quitaron en otra visita sin motivo: el despachador decide. -->
+            @if (noGuardadas().length) {
+              <div class="no-guardadas" role="alert">
+                <strong>⚠ Estas claves vienen en la receta de Intelisis pero no quedaron guardadas (se quitaron en una entrega anterior)</strong>
+                <small>Revisa la receta: agrégalas si se deben surtir; si se quitaron porque no correspondían, elige "No corresponde" y ya no saldrán.</small>
+                <ul>
+                  @for (n of noGuardadas(); track n.clave) {
+                    <li>
+                      <span><b>{{ n.clave }}</b> {{ n.medicamento }} · {{ n.piezasIndicadas }} pz</span>
+                      <span class="en-linea">
+                        <button class="btn chico" type="button" (click)="agregarNoGuardada(n)">Agregar</button>
+                        <button class="btn secondary chico" type="button" (click)="descartarNoGuardada(n)">No corresponde</button>
+                      </span>
+                    </li>
+                  }
+                </ul>
+              </div>
+            }
+
             @if (claves().length) {
               <ul class="claves">
                 @for (item of clavesVisibles(); track item.clave) {
@@ -257,6 +276,30 @@
                       }
                       <button class="link danger" type="button" (click)="quitarClave(item.clave)">Quitar</button>
                     </span>
+                    @if (porQuitar() === item.clave) {
+                      <!-- Quitar borra la clave de la receta: después ya no se puede surtir con este folio. -->
+                      <div class="confirmar-quitar" role="alert">
+                        <strong>¿Quitar {{ item.clave }}?</strong>
+                        <small>Solo quítala si no corresponde a la receta o indicación. Si no se entrega hoy, márcala como <b>No dispensada</b>: así se surte en la siguiente visita.</small>
+                        <div class="motivos">
+                          @for (mot of motivosQuitar; track mot) {
+                            <button type="button" class="btn secondary chico" [class.activo]="!otroMotivoQuitar() && motivoQuitar() === mot" (click)="elegirMotivoQuitar(mot)">{{ mot }}</button>
+                          }
+                          <button type="button" class="btn secondary chico" [class.activo]="otroMotivoQuitar()" (click)="elegirMotivoQuitar(null)">Otro motivo</button>
+                        </div>
+                        @if (otroMotivoQuitar()) {
+                          <input id="motivo-quitar" class="celda motivo" [ngModel]="motivoQuitar()" (ngModelChange)="motivoQuitar.set($event)" maxlength="300"
+                                 placeholder="¿Por qué se quita?" aria-label="Motivo para quitar la clave" />
+                        }
+                        <div class="en-linea">
+                          <button class="btn danger chico" type="button" [disabled]="!motivoQuitar().trim()" (click)="confirmarQuitar()">Quitar</button>
+                          @if (!recetaExistente()) {
+                            <button class="btn secondary chico" type="button" (click)="mejorNoDispensada()">🚫 Mejor marcarla No dispensada</button>
+                          }
+                          <button class="link" type="button" (click)="porQuitar.set(null)">Cancelar</button>
+                        </div>
+                      </div>
+                    }
                   </li>
                 }
               </ul>
@@ -288,7 +331,7 @@
               </ul>
             }
             @if (clavePara(); as cl) {
-              <app-cambiar-clave area="VENTANILLA" [referencia]="folioReceta().trim() || paciente()?.expediente || 'SIN FOLIO'" [claveOriginal]="cl.claveIndicada" [medicamento]="cl.medicamento"
+              <app-cambiar-clave area="VENTANILLA" [referencia]="folioReceta().trim() || paciente()?.expediente || 'SIN FOLIO'" [claveOriginal]="cl.claveIndicada" [claveActual]="cl.claveActual" [medicamento]="cl.medicamento"
                                  soloPara="esta receta" (cambiada)="claveCambiada($event)" (cancelar)="clavePara.set(null)" />
             }
           </section>
@@ -496,7 +539,7 @@
                                   @for (mot of motivosNoDispensada; track mot) {
                                     <button type="button" class="btn secondary chico" [class.activo]="item.motivo === mot" (click)="elegirRapido(item.clave, mot)">{{ mot }}</button>
                                   }
-                                  <button type="button" class="btn secondary chico" [class.activo]="escribeOtro(item.clave, item.motivo, motivosNoDispensada)" (click)="elegirOtro(item.clave)">Otro</button>
+                                  <button type="button" class="btn secondary chico" [class.activo]="escribeOtro(item.clave, item.motivo, motivosNoDispensada)" (click)="elegirOtro(item.clave)">Otro motivo</button>
                                 </div>
                                 @if (escribeOtro(item.clave, item.motivo, motivosNoDispensada)) {
                                   <input class="celda motivo" [id]="'motivo-' + item.clave" [ngModel]="item.motivo" (ngModelChange)="cambiarMotivo(item.clave, $event)"
@@ -516,16 +559,18 @@
                                   @for (mot of motivosParcial; track mot) {
                                     <button type="button" class="btn secondary chico" [class.activo]="item.motivo === mot" (click)="elegirRapido(item.clave, mot)">{{ mot }}</button>
                                   }
-                                  <button type="button" class="btn secondary chico" [class.activo]="escribeOtro(item.clave, item.motivo, motivosParcial)" (click)="elegirOtro(item.clave)">Otro</button>
+                                  <button type="button" class="btn secondary chico" [class.activo]="escribeOtro(item.clave, item.motivo, motivosParcial)" (click)="elegirOtro(item.clave)">Otro motivo</button>
                                 </div>
                                 @if (item.porPeriodos) {
                                   @let detalle = detallePeriodos(item.motivo);
                                   @let otroPeriodo = periodoEspecial().has(item.clave) || (!!detalle && !periodosRapidos.includes(detalle));
-                                  <div class="motivos">
+                                  <!-- Los periodos van en su propio renglón, para no confundir su "Otro" con el de los motivos. -->
+                                  <div class="motivos fila-periodos">
+                                    <span class="etiqueta">Periodo:</span>
                                     @for (p of periodosRapidos; track p) {
                                       <button type="button" class="btn secondary chico" [class.activo]="!otroPeriodo && detalle === p" (click)="elegirPeriodo(item.clave, p)">{{ p }}</button>
                                     }
-                                    <button type="button" class="btn secondary chico" [class.activo]="otroPeriodo" (click)="escribirPeriodoEspecial(item.clave)">Otro</button>
+                                    <button type="button" class="btn secondary chico" [class.activo]="otroPeriodo" (click)="escribirPeriodoEspecial(item.clave)">Otro periodo</button>
                                   </div>
                                   @if (otroPeriodo) {
                                     <input class="celda motivo" [ngModel]="detalle" (ngModelChange)="cambiarDetallePeriodos(item.clave, $event)" maxlength="250"

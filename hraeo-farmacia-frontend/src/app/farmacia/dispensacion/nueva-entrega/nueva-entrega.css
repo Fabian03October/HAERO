@@ -119,6 +119,8 @@ table.resumen tr.detalle.excede td { background: var(--color-error-bg); }
 .detalle-fila .motivos .periodos.activo { border-color: #1f5a8f; background: #e6f0fa; color: #1f5a8f; }
 .detalle-fila .motivos .activo { border-color: var(--color-guinda); background: var(--color-guinda-suave); color: var(--color-guinda); }
 .detalle-fila .motivos { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Periodos: renglón propio, con sangría, debajo de "Por periodos". */
+.detalle-fila .fila-periodos { flex-basis: 100%; align-items: center; padding-left: 14px; border-left: 3px solid #b9d3ec; }
 
 /* Menú ⋯ de cada clave */
 .menu-clave { position: relative; }
@@ -144,3 +146,20 @@ table.resumen tr.detalle.excede td { background: var(--color-error-bg); }
 .card-foot .fecha-surtido input { height: 40px; }
 
 .resurtir input { padding: 8px 10px; border: 1px solid var(--color-border-campo); border-radius: 8px; font: inherit; }
+
+/* Quitar con motivo y claves de Intelisis que no quedaron guardadas. */
+.confirmar-quitar, .no-guardadas { display: grid; gap: 6px; margin-top: 8px; padding: 10px 12px; border-radius: 10px; border: 1px solid #e8c88a; background: #fff8ea; flex-basis: 100%; }
+.confirmar-quitar small, .no-guardadas small { color: var(--color-text-secundario); }
+.confirmar-quitar .motivos { display: flex; flex-wrap: wrap; gap: 6px; }
+.confirmar-quitar .motivos .activo { border-color: var(--color-guinda); background: var(--color-guinda-suave); color: var(--color-guinda); }
+.confirmar-quitar .celda.motivo { max-width: 420px; }
+.no-guardadas { margin: 0 0 12px; }
+.no-guardadas ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.no-guardadas li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px dashed #e8c88a; }
+
+/* El aviso de Quitar ocupa todo el ancho, debajo de la clave (la fila de la clave deja pasar al siguiente renglón). */
+.claves li { flex-wrap: wrap; }
+.claves li > .confirmar-quitar { flex: 1 1 100%; display: grid; gap: 8px; font-size: 13px; }
+.claves li .confirmar-quitar .motivos, .claves li .confirmar-quitar .en-linea { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.claves li .confirmar-quitar .btn { white-space: nowrap; }
+.claves li .confirmar-quitar .celda.motivo { width: 100%; }

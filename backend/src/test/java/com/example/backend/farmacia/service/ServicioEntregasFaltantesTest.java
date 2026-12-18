@@ -63,7 +63,8 @@ class ServicioEntregasFaltantesTest {
     @BeforeEach
     void configurar() {
         servicio = new ServicioEntregas(recetas, entregas, lotes, inventario, 30, partidas, resurtimientos, faltantes, recetasIntelisis,
-                org.mockito.Mockito.mock(FoliosAnuales.class), org.mockito.Mockito.mock(ServicioCambioFecha.class));
+                org.mockito.Mockito.mock(FoliosAnuales.class), org.mockito.Mockito.mock(ServicioCambioFecha.class),
+                org.mockito.Mockito.mock(com.example.backend.farmacia.repository.ClaveQuitadaRepository.class));
         usuario = new Usuario();
         usuario.setNombreCompleto("Juan Pérez");
         when(inventario.usuario("juan")).thenReturn(usuario);

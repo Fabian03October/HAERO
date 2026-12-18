@@ -23,4 +23,6 @@ public class RegistrarEntregaRequest {
     private java.time.LocalDate fecha;
     // La receta se cerró como cancelada en Devoluciones por error (ej. se capturaron 59 y eran 60): se reabre y se surte.
     private boolean reabrirCancelada;
+    // Claves de la receta de Intelisis que se quitaron a propósito, con el motivo: ya no se vuelven a proponer.
+    private List<ClaveQuitadaRequest> quitadas;
 }

@@ -89,11 +89,17 @@ public class ServicioCambioClave {
         if (nueva == null || medicamentos.findById(nueva).isEmpty()) throw malo("Elige una clave del catálogo");
         String origen = ServicioCarrito.origenSinClave(ServicioInventarioFarmacia.texto(r.claveOriginal()), r.medicamento());
         if (origen.isEmpty()) throw malo("Falta el medicamento");
-        if (origen.equals(nueva)) throw malo("Es la misma clave que indicó el médico");
-
-        long usuario = inventario.usuario(nombreUsuario).getId();
         // "Para todos" solo existe en Hospitalización (y vale solo ese día); Ventanilla y Quimio cambian solo esa receta.
         boolean paraTodos = r.paraTodos() && HOSPITALIZACION.equals(r.area());
+        if (origen.equals(nueva)) {
+            // Regresar a la clave que indicó el médico: solo si ya se había cambiado por otra (deshacer el cambio). Se guarda
+            // como un cambio más (la clave original a sí misma), así queda quién y cuándo, y la equivalencia vigente es la última.
+            String vigente = equivalencias(haero, r.area(), referencia).get(origen);
+            if (vigente == null || vigente.equals(origen)) throw malo("Es la misma clave que indicó el médico");
+            if (motivo.equals("Sin motivo escrito")) motivo = "Regresó a la clave que indicó el médico";
+        }
+
+        long usuario = inventario.usuario(nombreUsuario).getId();
         haero.update("""
                 INSERT INTO farmacia_cambio_clave (area, referencia, clave_original, clave_nueva, para_todos, motivo, usuario_id, fecha)
                 VALUES (?, ?, ?, ?, ?, ?, ?, SYSDATETIME())""",
