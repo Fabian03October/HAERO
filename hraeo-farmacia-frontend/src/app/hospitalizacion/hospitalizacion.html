@@ -201,14 +201,22 @@
                     @if (d.anteriores.length) {
                       <details class="seccion-panel" [open]="!d.pacientes.length">
                         <summary>Estuvieron en esta cama ({{ d.anteriores.length }}) · últimos 15 días</summary>
-                        <small class="sub">Ya salieron del hospital. Abre su historial para verlo o registrar lo que consumió (queda en su hoja de ese día).</small>
+                        <small class="sub">Si ya salió del hospital, abre su historial para verlo o registrar lo que consumió (queda en su hoja de ese día). Si se cambió de cama, te lleva a su cama nueva.</small>
                         <div class="anteriores">
                           @for (p of d.anteriores; track p.idIngreso) {
-                            <button type="button" class="anterior" (click)="verAnterior(p.idIngreso)">
-                              <strong>👤 {{ p.paciente ?? 'Paciente' }}</strong>
-                              <small>Exp. {{ p.expediente ?? '—' }} · salió {{ hora(p.egreso) }}</small>
-                              @if (p.ahoraEn) { <small class="regreso">Regresó: ahora está en la cama {{ p.ahoraEn }}</small> }
-                            </button>
+                            @if (p.sigueInternado && p.ahoraEn) {
+                              <button type="button" class="anterior" (click)="irAEspacio(p.ahoraEn)">
+                                <strong>👤 {{ p.paciente ?? 'Paciente' }}</strong>
+                                <small>Exp. {{ p.expediente ?? '—' }} · se cambió {{ hora(p.egreso) }}</small>
+                                <small class="regreso">Ahora está en la cama {{ p.ahoraEn }} (sigue internado) →</small>
+                              </button>
+                            } @else {
+                              <button type="button" class="anterior" (click)="verAnterior(p.idIngreso)">
+                                <strong>👤 {{ p.paciente ?? 'Paciente' }}</strong>
+                                <small>Exp. {{ p.expediente ?? '—' }} · salió {{ hora(p.egreso) }}</small>
+                                @if (p.ahoraEn) { <small class="regreso">Regresó: ahora está en la cama {{ p.ahoraEn }}</small> }
+                              </button>
+                            }
                           }
                         </div>
                       </details>
@@ -415,6 +423,7 @@
                             <span class="linea-nombre" role="cell">
                               <b>{{ e.medicamento }}</b> <span class="pill-nuevo">Del historial</span>
                               <small class="sub">{{ e.clave }}{{ e.posologia ? ' · ' + e.posologia : '' }}{{ e.indicado ? ' · indicado ' + hora(e.indicado) : '' }}</small>
+                              @if (e.claveIndicada) { <small class="sub">El médico indicó {{ e.claveIndicada }}; se surte {{ e.clave }}</small> }
                             </span>
                             <span role="cell">—</span>
                             <span role="cell">
@@ -597,6 +606,11 @@
                     @if (!(!cm && puedeSurtir && m.tipo === 'HISTORIAL')) {
                       <button class="btn" type="button" [disabled]="!seleccionImprimir().get(m.idIngreso)?.size" (click)="imprimirDelPaciente(m.idIngreso)">
                         🖨 Imprimir ({{ seleccionImprimir().get(m.idIngreso)?.size ?? 0 }})</button>
+                    }
+                    @if (cm && puedeSurtir) {
+                      @let agregados = extras().get(m.idIngreso)?.length ?? 0;
+                      <button class="btn" type="button" (click)="verSuTarjeta(m.idIngreso)">
+                        🛒 Ir a su tarjeta del carrito{{ agregados ? ' (' + agregados + (agregados === 1 ? ' agregado' : ' agregados') + ')' : '' }}</button>
                     }
                   </div>
                 }

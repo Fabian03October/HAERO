@@ -55,6 +55,8 @@ export interface RenglonExtra {
   fecha: string;
   min: string;
   max: string;
+  // La clave que indicó el médico, si Farmacia la cambió después de meter el renglón.
+  claveIndicada?: string;
 }
 // Candidato con lo que el carrito necesita saber de un renglón extra.
 type Candidato = CandidatoCarrito & { historial?: boolean; fecha?: string; llaveExtra?: string };
@@ -548,7 +550,17 @@ export class Hospitalizacion {
 
   claveCambiada(linea: Pick<LineaCarrito, 'medicamento'>, c: ClaveCambiada): void {
     const idIngreso = this.clavePara()?.cama.idIngreso;
+    const original = this.clavePara()?.linea.claveIndicada;
     this.clavePara.set(null);
+    // Lo que ya se metió desde el Historial guarda su clave en la pantalla: se cambia también (si no, seguía la del médico).
+    if (original) {
+      this.extras.update((m) => {
+        const n = new Map<number, RenglonExtra[]>();
+        m.forEach((lista, id) => n.set(id, !c.paraTodos && id !== idIngreso ? lista : lista.map((e) => (e.claveIndicada ?? e.clave) === original
+          ? { ...e, clave: c.clave, claveIndicada: c.clave === original ? undefined : original } : e)));
+        return n;
+      });
+    }
     // Si se cambió desde el Historial, se recarga con la clave nueva (y se sueltan las marcas de la clave de antes).
     if (idIngreso != null && this.modal()?.tipo === 'HISTORIAL') {
       this.egresadoElegidos.set(new Map());
@@ -706,14 +718,25 @@ export class Hospitalizacion {
     // Entra al carrito de hoy; si en verdad se dio otro día, se cambia la fecha del renglón.
     const r = this.rangoDiaAnterior(i);
     const pendienteHoy = cama.lineas.find((l) => l.clave === i.clave && l.estado === 'PENDIENTE');
+    // Si en el paso 1 se eligieron otros pacientes, este entra también; si no, su tarjeta no se vería en el carrito.
+    if (this.elegidosImprimir().size) this.elegidosImprimir.update((s) => new Set(s).add(idIngreso));
     if (pendienteHoy) {
-      this.avisarCarrito(`${i.medicamento} ya está pendiente en la tarjeta de la cama ${cama.espacio}.`, 'info');
+      this.avisarCarrito(`${i.medicamento} ya está pendiente en la tarjeta de la cama ${cama.espacio}. Da "🛒 Ir a su tarjeta del carrito" para surtirlo.`, 'info');
       return;
     }
     const extra: RenglonExtra = { llave: llaveIndicacion(i.clave, i.medicamento, i.folio), clave: i.clave, medicamento: i.medicamento,
       posologia: i.posologia, indicado: i.indicado, fecha: hoy, min: r.min > hoy ? hoy : r.min, max: hoy };
     this.extras.update((m) => new Map(m).set(idIngreso, [...(m.get(idIngreso) ?? []).filter((e) => e.llave !== extra.llave), extra]));
-    this.avisarCarrito(`${i.medicamento} se agregó a la tarjeta de la cama ${cama.espacio}. Escanéalo o usa S.S.E. y entra al carrito.`, 'info');
+    this.avisarCarrito(`${i.medicamento} se agregó a la tarjeta de la cama ${cama.espacio}. Da "🛒 Ir a su tarjeta del carrito" y escanéalo o usa S.S.E.`, 'info');
+  }
+
+  /** Cierra la ventana y lleva al carrito con la tarjeta de ese paciente hasta arriba. */
+  verSuTarjeta(idIngreso: number): void {
+    this.modal.set(null);
+    this.pacienteArriba.set(idIngreso);
+    if (this.elegidosImprimir().size) this.elegidosImprimir.update((s) => new Set(s).add(idIngreso));
+    if (this.vista() === 'CARRITO') window.scrollTo({ top: 0, behavior: 'smooth' });
+    else this.cambiarVista('CARRITO');
   }
 
   // Paciente que ya salió: varios medicamentos a la vez (llave de la indicación → piezas) y el día en que los consumió.
@@ -1159,6 +1182,13 @@ export class Hospitalizacion {
     this.api.buscarCamas(texto).subscribe({
       next: (camas) => this.encontradas.set(camas),
       error: (error) => this.error.set(mensajeDeError(error, 'No se pudo buscar al paciente.')),
+    });
+  }
+  /** Lleva a otra cama (puede ser de otra área): se pide su detalle para saber su área. */
+  irAEspacio(espacio: string): void {
+    this.api.detalle(espacio).subscribe({
+      next: (d) => this.irACama(d.cama),
+      error: (error) => this.error.set(mensajeDeError(error, 'No se pudo abrir la cama.')),
     });
   }
   irACama(cama: CamaHospitalizacion): void {
