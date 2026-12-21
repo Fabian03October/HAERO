@@ -40,6 +40,23 @@ class LectorNotaQuimioTest {
     }
 
     @Test
+    void prefijosSueltosAntesDelFarmaco() {
+        // El catálogo trae "L-ASPARAGINASA" y "r-L-ASPARAGINASA": antes se quedaba con "L" o "R" y nunca se leía.
+        assertThat(LectorNotaQuimio.palabrasFarmaco("L-ASPARAGINASA · solución inyectable 10,000 UI")).containsExactly("ASPARAGINASA");
+        assertThat(LectorNotaQuimio.palabrasFarmaco("r-L-ASPARAGINASA. SOLUCIÓN INYECTABLE")).containsExactly("ASPARAGINASA");
+        var catalogo = List.of(farmaco("010.000.4229.00", "L-ASPARAGINASA · solución inyectable 10,000 UI"),
+                farmaco("010.000.7179.00", "r-L-ASPARAGINASA. SOLUCIÓN INYECTABLE"),
+                farmaco("010.000.0474.00", "HIDROCORTISONA, SUCCINATO SODICO DE"));
+        var hallazgos = LectorNotaQuimio.leer("""
+                R-L-ASPARAGINASA 9600 UI EN 250 CC SOL. SALINA 0.9% PARA 2 HORAS PREVIA PREMEDICACIÓN
+                HIDRCORTISONA 200 MG IV 1 HORA ANTES DE QT
+                """, catalogo);
+        assertThat(hallazgos).extracting(LectorNotaQuimio.Hallazgo::farmaco).contains("ASPARAGINASA", "HIDROCORTISONA");
+        assertThat(hallazgos.get(0).claves()).containsExactlyInAnyOrder("010.000.4229.00", "010.000.7179.00");
+        assertThat(hallazgos.get(0).dosisCantidad()).isEqualByComparingTo(new BigDecimal("9600"));
+    }
+
+    @Test
     void elVehiculoNoEsOtroMedicamento() {
         // El vehículo no es otro medicamento de la indicación: va aparte, como solución (la bolsa que también se entrega).
         var hallazgos = LectorNotaQuimio.leer("PACLITAXEL  230  MG  EN  500  CC DE  SOL  FIS  P/3 HRS", CATALOGO);

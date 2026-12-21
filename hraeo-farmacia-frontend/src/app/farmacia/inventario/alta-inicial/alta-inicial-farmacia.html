@@ -95,7 +95,7 @@
                                  [attr.aria-label]="unidadTitulo + ' de ' + r.medicamento + ' lote ' + r.lote" />
                           @if (desglose(r, valor(r)); as d) { <small class="sub desglose">{{ d }}</small> }
                           @if (sugerida(r); as n) {
-                            <button class="link sugerida" type="button" title="Lo que Intelisis tiene de este lote, menos lo que ya está en Farmacia. Toca para usarlo." (click)="usarSugerida(r)">Intelisis: ~{{ n }} {{ unidad }}</button>
+                            <button class="link sugerida" type="button" title="Lo que debe haber de este lote en Almacén según Intelisis. Toca para usarlo." (click)="usarSugerida(r)">Intelisis: ~{{ n | number: '1.0-1' }} {{ unidad }}@if (enAlmacen && (r.piezasPorCaja ?? 1) > 1) { ({{ sugeridaPiezas(r) | number: '1.0-0' }} pz)}</button>
                           }
                         }
                       </td>
@@ -208,7 +208,9 @@
                     <div class="lotes-intelisis">
                       @for (l of lotesCaja(); track l.lote) {
                         <button class="btn secondary chico" type="button" (click)="elegirLote(l)">
-                          <strong>{{ l.lote }}</strong> · {{ l.caducidad ? 'cad. ' + fechaCorta(l.caducidad) : 'sin caducidad en Intelisis' }} · {{ l.piezas === null ? 'ya en el conteo' : (l.piezas | number: '1.0-0') + ' pz' }}
+                          <strong>{{ l.lote }}</strong> · {{ l.caducidad ? 'cad. ' + fechaCorta(l.caducidad) : 'sin caducidad en Intelisis' }} · {{ l.piezas === null ? 'ya en el conteo'
+                            : enAlmacen && l.cajas != null ? 'debe haber ' + (l.cajas | number: '1.0-1') + ' cajas (' + (l.piezas | number: '1.0-0') + ' pz)'
+                            : (l.piezas | number: '1.0-0') + ' pz' }}
                         </button>
                       }
                     </div>
@@ -359,7 +361,7 @@
                   </div>
                 }
                 @if (enAlmacen && sugerida(r) !== null) {
-                  <p class="previo">Según Intelisis debería haber <strong>~{{ sugerida(r) }} {{ unidad }}</strong> de este lote (ya sin lo que tiene Farmacia).
+                  <p class="previo">Según Intelisis debería haber <strong>~{{ sugerida(r) | number: '1.0-1' }} {{ unidad }}</strong>@if ((r.piezasPorCaja ?? 1) > 1) { ({{ sugeridaPiezas(r) | number: '1.0-0' }} piezas)} de este lote en Almacén.
                     <button class="link" type="button" (click)="piezasCaptura = '' + sugerida(r)!.toFixed(0)">Usar</button></p>
                 }
                 @if (errorCaptura()) {
@@ -414,7 +416,7 @@
                                  [attr.aria-label]="unidadTitulo + ' de ' + r.medicamento + ' lote ' + r.lote" />
                           @if (desglose(r, valor(r)); as d) { <small class="sub desglose">{{ d }}</small> }
                           @if (sugerida(r); as n) {
-                            <button class="link sugerida" type="button" title="Lo que Intelisis tiene de este lote, menos lo que ya está en Farmacia. Toca para usarlo." (click)="usarSugerida(r)">Intelisis: ~{{ n }} {{ unidad }}</button>
+                            <button class="link sugerida" type="button" title="Lo que debe haber de este lote en Almacén según Intelisis. Toca para usarlo." (click)="usarSugerida(r)">Intelisis: ~{{ n | number: '1.0-1' }} {{ unidad }}@if (enAlmacen && (r.piezasPorCaja ?? 1) > 1) { ({{ sugeridaPiezas(r) | number: '1.0-0' }} pz)}</button>
                           }
                         }
                       </td>

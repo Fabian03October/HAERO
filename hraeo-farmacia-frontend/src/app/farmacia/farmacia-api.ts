@@ -69,13 +69,16 @@ export interface EstadoConteo {
 }
 
 // Caja escaneada. La clave solo se manda cuando el backend dijo que el código es nuevo (404).
-// Lote que Intelisis tiene en existencia de una clave (Almacén y Farmacia juntos), para elegirlo.
+// Lote que Intelisis tiene en existencia de una clave, para elegirlo. Farmacia ya se dio de baja
+// completa en Intelisis, así que es lo que debe haber en Almacén.
 export interface LoteIntelisisConteo {
   lote: string;
   // null: Intelisis no tiene su caducidad; se escribe a mano.
   caducidad: string | null;
   // null: no está en Intelisis, ya se registró a mano en el conteo.
   piezas: number | null;
+  // Piezas entre piezas por caja; null si la clave no tiene piezas por caja o no está en Intelisis.
+  cajas?: number | null;
 }
 
 export interface NuevoRenglonConteo {

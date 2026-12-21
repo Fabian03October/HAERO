@@ -111,6 +111,12 @@ final class LectorNotaQuimio {
     static List<String> palabrasFarmaco(String nombreGenerico) {
         String cabeza = normalizar(nombreGenerico == null ? "" : nombreGenerico).split("[.,(;:]")[0];
         List<String> palabras = Arrays.stream(cabeza.split("[^A-Z]+")).filter(p -> !p.isEmpty() && !VACIAS.contains(p)).toList();
+        // Prefijos sueltos antes del fármaco ("L-ASPARAGINASA", "r-L-ASPARAGINASA" → ASPARAGINASA).
+        int inicio = 0;
+        while (inicio < palabras.size() - 1 && palabras.get(inicio).length() <= 2) {
+            inicio++;
+        }
+        palabras = palabras.subList(inicio, palabras.size());
         if (palabras.isEmpty() || palabras.get(0).length() < MINIMO_PALABRA - 1 || FORMAS.contains(palabras.get(0))) {
             return List.of();
         }

@@ -99,14 +99,18 @@ public class ServicioConteoInicial {
     public record NuevoRenglon(String codigo, String clave, String lote, LocalDate caducidad, String ubicacion) {
     }
 
-    /** Lote que Intelisis tiene en existencia, para elegirlo en vez de escribir lote y caducidad. */
-    public record LoteIntelisis(String lote, LocalDate caducidad, java.math.BigDecimal piezas) {
+    /**
+     * Lote que Intelisis tiene en existencia, para elegirlo en vez de escribir lote y caducidad.
+     * Cajas: las piezas entre las piezas por caja de la clave (null si la clave no las tiene).
+     */
+    public record LoteIntelisis(String lote, LocalDate caducidad, java.math.BigDecimal piezas, java.math.BigDecimal cajas) {
     }
 
     /**
      * Lotes con existencia y caducidad de una clave en el almacén de medicamentos de Intelisis (la copia
-     * que llena la sincronización). Almacén y Farmacia son el mismo inventario en Intelisis, así que
-     * salen los de los dos, de todos los almacenes que se sincronizan (25301, Farmacia Gratuita…; no los caducos 25301-C), sin restricción. Piezas: la clave "-1" ya viene en piezas; la base, en cajas.
+     * que llena la sincronización), de todos los almacenes que se sincronizan (25301, Farmacia Gratuita…; no los caducos 25301-C).
+     * Farmacia ya se dio de baja completa en Intelisis (dic 2026), así que lo que queda es lo que debe haber en Almacén.
+     * Piezas: la clave "-1" ya viene en piezas; la base, en cajas.
      * Los que no traen caducidad en Intelisis también salen (caducidad null): se escribe a mano al elegirlos.
      */
     public List<LoteIntelisis> lotesIntelisis(String clave) {
@@ -116,29 +120,31 @@ public class ServicioConteoInicial {
         }
         return haero.query("""
                 SELECT e.serie_lote, MIN(e.fecha_caducidad) AS caducidad,
-                       SUM(CASE WHEN e.articulo LIKE '%-1' THEN e.existencia ELSE e.existencia * COALESCE(m.piezas_por_caja, 1) END) AS piezas
+                       SUM(CASE WHEN e.articulo LIKE '%-1' THEN e.existencia ELSE e.existencia * COALESCE(m.piezas_por_caja, 1) END) AS piezas,
+                       CASE WHEN MAX(m.piezas_por_caja) > 0
+                            THEN SUM(CASE WHEN e.articulo LIKE '%-1' THEN e.existencia / m.piezas_por_caja ELSE e.existencia END) END AS cajas
                 FROM intelisis_existencia_lote e
                 LEFT JOIN medicamento m ON m.clave = e.clave_base
                 WHERE e.clave_base = ? AND e.existencia > 0
                 GROUP BY e.serie_lote
                 ORDER BY CASE WHEN MIN(e.fecha_caducidad) IS NULL THEN 1 ELSE 0 END, MIN(e.fecha_caducidad), e.serie_lote
-                """, (rs, n) -> new LoteIntelisis(rs.getString(1).trim(), rs.getDate(2) == null ? null : rs.getDate(2).toLocalDate(), rs.getBigDecimal(3)),
+                """, (rs, n) -> new LoteIntelisis(rs.getString(1).trim(), rs.getDate(2) == null ? null : rs.getDate(2).toLocalDate(), rs.getBigDecimal(3),
+                        rs.getBigDecimal(4) == null ? null : rs.getBigDecimal(4).setScale(1, java.math.RoundingMode.HALF_UP)),
                 limpia);
     }
 
     /**
-     * Cuántas piezas debería haber de cada lote en Almacén, para sugerirlo al contar: lo que Intelisis tiene (Almacén y Farmacia
-     * son un solo inventario allá) menos lo que Farmacia ya tiene en SICOMED de ese lote. Llave "CLAVE|LOTE" en mayúsculas.
+     * Cuántas piezas debería haber de cada lote en Almacén, para sugerirlo al contar: lo que Intelisis tiene de ese lote.
+     * Farmacia ya se dio de baja completa en Intelisis (dic 2026), así que ya no se le resta lo que Farmacia tiene en SICOMED
+     * (se restaría dos veces). Llave "CLAVE|LOTE" en mayúsculas.
      */
     public Map<String, Integer> sugeridasAlmacen() {
         Map<String, Integer> sugeridas = new HashMap<>();
         haero.query("""
-                SELECT i.clave_base, i.serie_lote, i.piezas - COALESCE(f.piezas, 0)
-                FROM (SELECT e.clave_base, LTRIM(RTRIM(e.serie_lote)) AS serie_lote,
-                             SUM(CASE WHEN e.articulo LIKE '%-1' THEN e.existencia ELSE e.existencia * COALESCE(m.piezas_por_caja, 1) END) AS piezas
-                      FROM intelisis_existencia_lote e LEFT JOIN medicamento m ON m.clave = e.clave_base
-                      WHERE e.existencia > 0 GROUP BY e.clave_base, LTRIM(RTRIM(e.serie_lote))) i
-                LEFT JOIN farmacia_lote f ON f.medicamento_clave = i.clave_base AND f.numero_lote = i.serie_lote
+                SELECT e.clave_base, LTRIM(RTRIM(e.serie_lote)),
+                       SUM(CASE WHEN e.articulo LIKE '%-1' THEN e.existencia ELSE e.existencia * COALESCE(m.piezas_por_caja, 1) END)
+                FROM intelisis_existencia_lote e LEFT JOIN medicamento m ON m.clave = e.clave_base
+                WHERE e.existencia > 0 GROUP BY e.clave_base, LTRIM(RTRIM(e.serie_lote))
                 """, rs -> {
             sugeridas.put((rs.getString(1) + "|" + rs.getString(2)).toUpperCase(Locale.ROOT), Math.max(0, rs.getBigDecimal(3).intValue()));
         });
