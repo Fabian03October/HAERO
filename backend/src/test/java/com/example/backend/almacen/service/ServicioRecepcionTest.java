@@ -236,6 +236,34 @@ class ServicioRecepcionTest {
     }
 
     @Test
+    void registrarEntrada_conParteEnRedFria_parteElEstanteEnDosMontonesYGuardaLoQueDijoElProveedor() {
+        when(medicamentoRepository.findById("010.000.0104.00")).thenReturn(Optional.of(medicamento));
+        when(servicioRegistrosIntelisis.buscar("COMPRA", 5001, "010.000.0104.00", "L-8821")).thenReturn(Optional.of(compra(null, null)));
+        when(codigoBarrasRepository.findById("7501234567890")).thenReturn(Optional.empty());
+        guardadoNormal();
+
+        // 100 cajas en un estante: el proveedor dice que 60 vienen en red fría.
+        RegistrarEntradaRequest request = request("COMPRA", 5001, 100);
+        request.getUbicaciones().get(0).setCajasRedFria(60);
+        request.setRedFria(true);
+        servicioRecepcion.registrarEntrada(request, "almacen");
+
+        ArgumentCaptor<Existencia> existencias = ArgumentCaptor.forClass(Existencia.class);
+        verify(existenciaRepository, times(2)).save(existencias.capture());
+        assertThat(existencias.getAllValues()).extracting(Existencia::isRedFria, Existencia::getCantidadCajas)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(true, 60), org.assertj.core.groups.Tuple.tuple(false, 40));
+        ArgumentCaptor<Lote> lote = ArgumentCaptor.forClass(Lote.class);
+        verify(loteRepository).save(lote.capture());
+        assertThat(lote.getValue().getRedFria()).isTrue();
+        assertThat(lote.getValue().getCajasRedFria()).isEqualTo(60);
+
+        // Más cajas en red fría que las del estante: se rechaza.
+        RegistrarEntradaRequest mala = request("COMPRA", 5001, 10);
+        mala.getUbicaciones().get(0).setCajasRedFria(11);
+        assertThatThrownBy(() -> servicioRecepcion.registrarEntrada(mala, "almacen")).hasMessageContaining("de 0 a 10");
+    }
+
+    @Test
     void registrarEntrada_altaInicialDeLaExistencia_noTocaPedidosYQuedaComoCargaInicial() {
         RegistroIntelisisResponse existencia = new RegistroIntelisisResponse("EXISTENCIA", null, "Existencia 25301", null,
                 LocalDate.of(2026, 9, 1), "010.000.0104.00", "L-8821", LocalDate.of(2028, 7, 31), new BigDecimal("300"),

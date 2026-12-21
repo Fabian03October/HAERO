@@ -482,8 +482,9 @@ public class ServicioConteoInicial {
         String clave = renglon.getMedicamento().getClave();
         var lote = lotesAlmacen.findFirstByMedicamentoClaveAndOrigenIntelisisAndLoteIntelisisIgnoreCase(clave, "EXISTENCIA", renglon.getLote())
                 .orElseThrow(() -> malo("El lote " + renglon.getLote() + " de " + clave + " no está en el inventario (se contó en 0): captúralo en el conteo"));
+        // El conteo inicial no distingue red fría: corrige el montón sin ella.
         var existencia = existencias.findByLoteId(lote.getId()).stream()
-                .filter(e -> e.getUbicacion().equalsIgnoreCase(renglon.getUbicacion())).findFirst()
+                .filter(e -> !e.isRedFria() && e.getUbicacion().equalsIgnoreCase(renglon.getUbicacion())).findFirst()
                 .orElseThrow(() -> malo("El lote " + renglon.getLote() + " ya no tiene cajas en el estante " + renglon.getUbicacion()
                         + ": corrígelo desde el inventario de Almacén"));
         if (existencia.getCantidadCajas() + diferencia < 0) {

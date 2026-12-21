@@ -91,8 +91,22 @@ public class ServicioDespacho {
                 .filter(e -> ubicacion == null || ubicacion.isBlank() || e.getUbicacion().equalsIgnoreCase(ubicacion))
                 .toList();
 
+        // Totales para el termómetro de red fría: [cajas en red fría, cajas] por lote y por lote + estante.
+        Map<Long, int[]> porLote = new java.util.HashMap<>();
+        Map<String, int[]> porEstante = new java.util.HashMap<>();
+        for (Existencia e : todas) {
+            int fria = e.isRedFria() ? e.getCantidadCajas() : 0;
+            for (int[] t : List.of(porLote.computeIfAbsent(e.getLote().getId(), k -> new int[2]),
+                    porEstante.computeIfAbsent(e.getLote().getId() + "|" + e.getUbicacion().toUpperCase(), k -> new int[2]))) {
+                t[0] += fria;
+                t[1] += e.getCantidadCajas();
+            }
+        }
+
         return existencias.stream()
                 .map(e -> {
+                    int[] lote = porLote.get(e.getLote().getId());
+                    int[] estante = porEstante.get(e.getLote().getId() + "|" + e.getUbicacion().toUpperCase());
                     String claveMedicamento = e.getLote().getMedicamento().getClave();
                     Long loteFefoId = loteFefoPorClave.get(claveMedicamento);
                     boolean esFefo = e.getLote().getId().equals(loteFefoId);
@@ -110,7 +124,8 @@ public class ServicioDespacho {
                             e.getLote().getMovimientoIntelisis(),
                             e.getLote().getFechaAlta() == null ? null : e.getLote().getFechaAlta().toLocalDate(),
                             cartaCanje(e.getLote()),
-                            e.getLote().getFondo()
+                            e.getLote().getFondo(),
+                            e.isRedFria(), estante[0], estante[1], lote[0], lote[1]
                     );
                 })
                 .toList();

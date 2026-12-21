@@ -24,6 +24,10 @@ public class Existencia {
     @Column(name = "cantidad_cajas", nullable = false)
     private Integer cantidadCajas = 0;
 
+    // Estas cajas están en red fría (V82). Un lote puede tener en el mismo estante un renglón con y otro sin ella.
+    @Column(name = "red_fria", nullable = false)
+    private boolean redFria;
+
     // Bloqueo optimista: evita que dos despachos simultáneos pisen las cajas.
     @Version
     private Long version;

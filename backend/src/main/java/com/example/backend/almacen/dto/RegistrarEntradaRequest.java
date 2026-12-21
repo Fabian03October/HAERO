@@ -28,4 +28,6 @@ public class RegistrarEntradaRequest {
     private String cartaCanje;
     private String ordenSuministro;
     private Boolean redFria;
+    // Opcional: por qué una clave de red fría llegó (toda o en parte) sin ella.
+    private String motivoRedFria;
 }

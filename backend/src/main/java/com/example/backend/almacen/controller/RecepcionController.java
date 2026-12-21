@@ -85,8 +85,10 @@ public class RecepcionController {
     @PutMapping("/entradas/{loteId}")
     public ResponseEntity<Void> corregirEntrada(@PathVariable long loteId, @RequestBody CorreccionEntrada body, Authentication authentication) {
         entradas.corregirEntrada(loteId, body.fondo(), body.cartaCanje(), body.redFria());
-        if (body.redFria() != null && body.clave() != null) {
-            medicamentos.marcarRedFria(body.clave().strip(), body.redFria(), authentication.getName());
+        // Una entrega puede llegar sin red fría aunque la clave sí lo sea (V82): aquí solo se marca la clave, no se desmarca
+        // (eso se hace en "Alto riesgo y red fría").
+        if (Boolean.TRUE.equals(body.redFria()) && body.clave() != null) {
+            medicamentos.marcarRedFria(body.clave().strip(), true, authentication.getName());
         }
         return ResponseEntity.noContent().build();
     }

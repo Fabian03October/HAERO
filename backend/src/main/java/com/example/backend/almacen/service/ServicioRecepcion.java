@@ -119,6 +119,11 @@ public class ServicioRecepcion {
             if (ubicacion.getCajas() == null || ubicacion.getCajas() <= 0) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La cantidad de cajas debe ser mayor a cero");
             }
+            int fria = cajasRedFria(ubicacion, request.getRedFria());
+            if (fria < 0 || fria > ubicacion.getCajas()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "En " + ubicacion.getUbicacion().strip()
+                        + " las cajas en red fría van de 0 a " + ubicacion.getCajas());
+            }
         }
 
         Medicamento medicamento = medicamentoRepository.findById(clave)
@@ -178,25 +183,39 @@ public class ServicioRecepcion {
         lote.setFondo(recortar(request.getFondo(), 12));
         lote.setCartaCanje(recortar(request.getCartaCanje(), 3));
         lote.setOrdenSuministro(recortar(request.getOrdenSuministro(), 50));
-        lote.setRedFria(request.getRedFria());
+        int totalRedFria = ubicaciones.stream().mapToInt(u -> cajasRedFria(u, request.getRedFria())).sum();
+        // Si no se dijo nada de red fría (alta inicial), queda en null como antes.
+        boolean dicho = request.getRedFria() != null || ubicaciones.stream().anyMatch(u -> u.getCajasRedFria() != null);
+        lote.setRedFria(dicho ? totalRedFria > 0 : null);
+        lote.setCajasRedFria(dicho ? totalRedFria : null);
+        lote.setMotivoRedFria(recortar(request.getMotivoRedFria(), 200));
         lote = loteRepository.save(lote);
 
         // El alta inicial no es una entrada nueva: es lo que ya estaba en los anaqueles.
         String tipoMovimiento = "EXISTENCIA".equals(registro.origen()) ? "CARGA_INICIAL" : "ENTRADA";
         List<UbicacionCantidad> existenciasRespuesta = new ArrayList<>();
         for (UbicacionCantidad ubicacionCantidad : ubicaciones) {
-            Existencia existencia = new Existencia();
-            existencia.setLote(lote);
-            existencia.setUbicacion(recortar(ubicacionCantidad.getUbicacion(), 40));
-            existencia.setCantidadCajas(ubicacionCantidad.getCajas());
-            existencia = existenciaRepository.save(existencia);
+            // Un estante puede quedar con dos montones del lote: el de red fría y el de temperatura ambiente.
+            int fria = cajasRedFria(ubicacionCantidad, request.getRedFria());
+            for (boolean enRedFria : new boolean[]{true, false}) {
+                int cajas = enRedFria ? fria : ubicacionCantidad.getCajas() - fria;
+                if (cajas == 0) {
+                    continue;
+                }
+                Existencia existencia = new Existencia();
+                existencia.setLote(lote);
+                existencia.setUbicacion(recortar(ubicacionCantidad.getUbicacion(), 40));
+                existencia.setCantidadCajas(cajas);
+                existencia.setRedFria(enRedFria);
+                existencia = existenciaRepository.save(existencia);
 
-            Movimiento movimiento = new Movimiento();
-            movimiento.setExistencia(existencia);
-            movimiento.setTipo(tipoMovimiento);
-            movimiento.setCantidadCajas(ubicacionCantidad.getCajas());
-            movimiento.setUsuario(usuario);
-            movimientoRepository.save(movimiento);
+                Movimiento movimiento = new Movimiento();
+                movimiento.setExistencia(existencia);
+                movimiento.setTipo(tipoMovimiento);
+                movimiento.setCantidadCajas(cajas);
+                movimiento.setUsuario(usuario);
+                movimientoRepository.save(movimiento);
+            }
 
             existenciasRespuesta.add(ubicacionCantidad);
         }
@@ -231,7 +250,8 @@ public class ServicioRecepcion {
         int total = 0;
         for (UbicacionCantidad u : ubicaciones) {
             String ubicacion = recortar(u.getUbicacion(), 40);
-            Existencia existencia = actuales.stream().filter(e -> e.getUbicacion().equalsIgnoreCase(ubicacion)).findFirst().orElse(null);
+            // El conteo inicial no distingue red fría: se suma al montón sin ella.
+            Existencia existencia = actuales.stream().filter(e -> !e.isRedFria() && e.getUbicacion().equalsIgnoreCase(ubicacion)).findFirst().orElse(null);
             if (existencia == null) {
                 existencia = new Existencia();
                 existencia.setLote(lote);
@@ -252,6 +272,11 @@ public class ServicioRecepcion {
         lote.setCajasConfirmadas((lote.getCajasConfirmadas() == null ? 0 : lote.getCajasConfirmadas()) + total);
         loteRepository.save(lote);
         return java.util.Optional.of(lote.getId());
+    }
+
+    /** Cajas de ese estante que llegaron en red fría: las que se dijeron o, si no, todas o ninguna según redFria. */
+    static int cajasRedFria(UbicacionCantidad u, Boolean redFria) {
+        return u.getCajasRedFria() != null ? u.getCajasRedFria() : Boolean.TRUE.equals(redFria) ? u.getCajas() : 0;
     }
 
     private static String proveedorDe(RegistroIntelisisResponse registro) {

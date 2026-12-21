@@ -85,10 +85,11 @@ public class ServicioEntradasAlmacen {
                    l.numero_lote, CONVERT(VARCHAR(10), l.caducidad, 23) AS caducidad,
                    l.cajas_confirmadas, l.cajas_intelisis, l.proveedor, p.numero_pedido, COALESCE(l.contrato, p.contrato) AS contrato,
                    COALESCE(l.orden_suministro, d.orden_suministro) AS orden_suministro, l.fondo, l.carta_canje, l.red_fria,
-                   l.movimiento_intelisis, l.observaciones,
+                   l.cajas_red_fria, l.motivo_red_fria, l.movimiento_intelisis, l.observaciones,
                    (SELECT TOP 1 u.nombre_completo FROM existencia e JOIN movimiento mv ON mv.existencia_id = e.id
                       JOIN usuario u ON u.id = mv.usuario_id WHERE e.lote_id = l.id AND mv.tipo = 'ENTRADA' ORDER BY mv.id) AS usuario,
-                   (SELECT STRING_AGG(CONCAT(e.ubicacion, ': ', e.cantidad_cajas), ', ') FROM existencia e WHERE e.lote_id = l.id) AS ubicaciones
+                   (SELECT STRING_AGG(CONCAT(e.ubicacion, ': ', e.cantidad_cajas, CASE WHEN e.red_fria = 1 THEN ' en red fría' ELSE '' END), ', ')
+                      FROM existencia e WHERE e.lote_id = l.id) AS ubicaciones
             FROM lote l
             JOIN medicamento m ON m.clave = l.medicamento_clave
             LEFT JOIN pedido p ON p.id = l.pedido_id
@@ -109,9 +110,16 @@ public class ServicioEntradasAlmacen {
     @Transactional
     public void corregirEntrada(long loteId, String fondo, String cartaCanje, Boolean redFria) {
         validar(fondo, cartaCanje);
-        int n = haero.update("UPDATE lote SET fondo = ?, carta_canje = ?, red_fria = ? WHERE id = ? AND origen_intelisis IN ('COMPRA', 'INV')",
-                vacio(fondo), vacio(cartaCanje), redFria, loteId);
+        int n = haero.update("UPDATE lote SET fondo = ?, carta_canje = ?, red_fria = ?, cajas_red_fria = CASE WHEN ? = 1 THEN cajas_confirmadas "
+                        + "WHEN ? = 0 THEN 0 ELSE cajas_red_fria END WHERE id = ? AND origen_intelisis IN ('COMPRA', 'INV')",
+                vacio(fondo), vacio(cartaCanje), redFria, redFria, redFria, loteId);
         if (n == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Esa entrada no existe");
+        // Sí o no para todo el lote: todas sus cajas pasan a esa marca. Para una parte, se usa la reubicación.
+        // shortcut: si el lote tenía en un estante un montón con y otro sin red fría, quedan dos renglones con la misma
+        // marca en ese estante (no se juntan); juntarlos si a Almacén le estorba.
+        if (redFria != null) {
+            haero.update("UPDATE existencia SET red_fria = ?, version = version + 1 WHERE lote_id = ?", redFria, loteId);
+        }
     }
 
     public static void validar(String fondo, String cartaCanje) {

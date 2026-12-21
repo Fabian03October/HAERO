@@ -24,4 +24,11 @@ public class ExistenciaResponse {
     // CCC/SCC: lo confirmado al recibir o, si no, lo que dice el lote (null si no se sabe).
     private String cartaCanje;
     private String fondo;
+    // Red fría (V82): si este renglón está en red fría, y cuántas cajas en red fría hay de cuántas, en este estante
+    // y en todo el lote (para pintar el termómetro: cajasRedFriaLote / cajasLote).
+    private boolean redFria;
+    private int cajasRedFriaUbicacion;
+    private int cajasUbicacion;
+    private int cajasRedFriaLote;
+    private int cajasLote;
 }

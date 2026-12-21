@@ -93,6 +93,13 @@ public class Lote {
     @Column(name = "red_fria")
     private Boolean redFria;
 
+    // Lo que dijo el proveedor al entregar: cuántas cajas llegaron en red fría y, si faltó, por qué (V82).
+    @Column(name = "cajas_red_fria")
+    private Integer cajasRedFria;
+
+    @Column(name = "motivo_red_fria", length = 200)
+    private String motivoRedFria;
+
     @Column(name = "fecha_alta", insertable = false, updatable = false)
     private LocalDateTime fechaAlta;
 }

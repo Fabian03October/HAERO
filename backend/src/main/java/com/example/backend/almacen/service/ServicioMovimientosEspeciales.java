@@ -129,12 +129,21 @@ public class ServicioMovimientosEspeciales {
         int cajasNuevas = 0;
         LocalDateTime fecha = null;
         for (UbicacionCantidad ubicacionCantidad : request.getUbicaciones()) {
-            Existencia existencia = new Existencia();
-            existencia.setLote(nuevo);
-            existencia.setUbicacion(ubicacionCantidad.getUbicacion().trim());
-            existencia.setCantidadCajas(ubicacionCantidad.getCajas());
-            existencia = existenciaRepository.save(existencia);
-            fecha = registrarMovimiento(existencia, "CANJE", "ENTRADA", ubicacionCantidad.getCajas(), usuario, null).getFecha();
+            // El lote del canje también puede llegar con parte en red fría (si se dice cuántas cajas).
+            int fria = Math.max(0, Math.min(ubicacionCantidad.getCajas(), ServicioRecepcion.cajasRedFria(ubicacionCantidad, null)));
+            for (boolean enRedFria : new boolean[]{true, false}) {
+                int cajas = enRedFria ? fria : ubicacionCantidad.getCajas() - fria;
+                if (cajas == 0) {
+                    continue;
+                }
+                Existencia existencia = new Existencia();
+                existencia.setLote(nuevo);
+                existencia.setUbicacion(ubicacionCantidad.getUbicacion().trim());
+                existencia.setCantidadCajas(cajas);
+                existencia.setRedFria(enRedFria);
+                existencia = existenciaRepository.save(existencia);
+                fecha = registrarMovimiento(existencia, "CANJE", "ENTRADA", cajas, usuario, null).getFecha();
+            }
             cajasNuevas += ubicacionCantidad.getCajas();
         }
 
@@ -336,8 +345,9 @@ public class ServicioMovimientosEspeciales {
                 lote = loteRepository.save(lote);
             }
             Lote loteDestino = lote;
+            // Lo que entra por préstamo o transferencia va al montón sin red fría (se cambia reubicando).
             existencia = existenciaRepository.findByLoteId(loteDestino.getId()).stream()
-                    .filter(e -> e.getUbicacion().equalsIgnoreCase(ubicacion))
+                    .filter(e -> !e.isRedFria() && e.getUbicacion().equalsIgnoreCase(ubicacion))
                     .findFirst()
                     .orElseGet(() -> {
                         Existencia nueva = new Existencia();
@@ -426,7 +436,10 @@ public class ServicioMovimientosEspeciales {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La ubicación destino puede tener hasta 40 caracteres");
         }
         Existencia origen = buscarExistencia(request.getExistenciaId());
-        if (origen.getUbicacion().equalsIgnoreCase(destino)) {
+        // Las cajas se llevan su red fría, salvo que se diga que cambian (lo dijo mal el proveedor o se sacaron del frío).
+        boolean redFria = request.getRedFriaDestino() != null ? request.getRedFriaDestino() : origen.isRedFria();
+        boolean mismoEstante = origen.getUbicacion().equalsIgnoreCase(destino);
+        if (mismoEstante && redFria == origen.isRedFria()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La ubicación destino es la misma que la de origen");
         }
         if (request.getCajas() > origen.getCantidadCajas()) {
@@ -435,13 +448,14 @@ public class ServicioMovimientosEspeciales {
         }
         // El lote ya puede tener cajas en el destino: se suman ahí en lugar de repetir la ubicación.
         Existencia llegada = existenciaRepository.findByLoteId(origen.getLote().getId()).stream()
-                .filter(e -> e.getUbicacion().equalsIgnoreCase(destino))
+                .filter(e -> e.getUbicacion().equalsIgnoreCase(destino) && e.isRedFria() == redFria)
                 .findFirst()
                 .orElseGet(() -> {
                     Existencia nueva = new Existencia();
                     nueva.setLote(origen.getLote());
                     nueva.setUbicacion(destino);
                     nueva.setCantidadCajas(0);
+                    nueva.setRedFria(redFria);
                     return nueva;
                 });
         origen.setCantidadCajas(origen.getCantidadCajas() - request.getCajas());
@@ -450,7 +464,12 @@ public class ServicioMovimientosEspeciales {
         llegada = existenciaRepository.save(llegada);
 
         Usuario usuario = buscarUsuario(nombreUsuario);
-        String texto = "De " + origen.getUbicacion() + " a " + llegada.getUbicacion();
+        String texto = (mismoEstante ? "En " + origen.getUbicacion() : "De " + origen.getUbicacion() + " a " + llegada.getUbicacion())
+                + (redFria == origen.isRedFria() ? "" : redFria ? " · pasan a red fría" : " · pasan a temperatura ambiente")
+                + (request.getMotivo() == null || request.getMotivo().isBlank() ? "" : " · " + request.getMotivo().strip());
+        if (texto.length() > 300) {
+            texto = texto.substring(0, 300);
+        }
         Movimiento salida = registrarMovimiento(origen, "REUBICACION", "SALIDA", request.getCajas(), usuario, null);
         salida.setMotivo(texto);
         movimientoRepository.save(salida);

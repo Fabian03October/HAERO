@@ -304,6 +304,43 @@ class ServicioMovimientosEspecialesTest {
     }
 
     @Test
+    void reubicacion_lasCajasSeLlevanSuRedFriaYNoSeJuntanConLasDeTemperaturaAmbiente() {
+        Lote lote = lote(1L, "L-1", LocalDate.now().plusYears(1), "DISPONIBLE");
+        Existencia fria = existencia(10L, lote, "SECTOR 4", 60);
+        fria.setRedFria(true);
+        Existencia ambienteEnDestino = existencia(11L, lote, "REFRI 1", 5);
+        when(existenciaRepository.findById(10L)).thenReturn(Optional.of(fria));
+        when(existenciaRepository.findByLoteId(1L)).thenReturn(List.of(fria, ambienteEnDestino));
+
+        servicio.reubicar(reubicacion(10L, 60, "REFRI 1"), "almacen");
+
+        ArgumentCaptor<Existencia> guardadas = ArgumentCaptor.forClass(Existencia.class);
+        verify(existenciaRepository, atLeastOnce()).save(guardadas.capture());
+        Existencia llegada = guardadas.getAllValues().stream().filter(e -> e != fria && e != ambienteEnDestino).findFirst().orElseThrow();
+        assertThat(llegada.isRedFria()).isTrue();
+        assertThat(llegada.getCantidadCajas()).isEqualTo(60);
+        assertThat(ambienteEnDestino.getCantidadCajas()).isEqualTo(5);
+        assertThat(fria.getCantidadCajas()).isZero();
+    }
+
+    @Test
+    void reubicacion_enElMismoEstante_soloCambiaLaRedFriaConMotivo() {
+        Lote lote = lote(1L, "L-1", LocalDate.now().plusYears(1), "DISPONIBLE");
+        Existencia fria = existencia(10L, lote, "SECTOR 4", 100);
+        fria.setRedFria(true);
+        when(existenciaRepository.findById(10L)).thenReturn(Optional.of(fria));
+        when(existenciaRepository.findByLoteId(1L)).thenReturn(List.of(fria));
+
+        com.example.backend.almacen.dto.ReubicacionRequest request = reubicacion(10L, 40, "sector 4");
+        request.setRedFriaDestino(false);
+        request.setMotivo("El proveedor las trajo sin hielera");
+        MovimientoResponse respuesta = servicio.reubicar(request, "almacen");
+
+        assertThat(fria.getCantidadCajas()).isEqualTo(60);
+        assertThat(respuesta.getMotivo()).isEqualTo("En SECTOR 4 · pasan a temperatura ambiente · El proveedor las trajo sin hielera");
+    }
+
+    @Test
     void reubicacion_masCajasDeLasQueHayOMismaUbicacion_seRechaza() {
         Existencia origen = existencia(10L, lote(1L, "L-1", LocalDate.now().plusYears(1), "DISPONIBLE"), "SECTOR 4", 12);
         when(existenciaRepository.findById(10L)).thenReturn(Optional.of(origen));
