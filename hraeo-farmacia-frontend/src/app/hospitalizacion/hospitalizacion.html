@@ -462,7 +462,7 @@
                     <li [class.por-decidir]="r.linea.estado === 'SUSPENDIDO' || r.cama.egresado">
                       <span>
                         <b>{{ r.linea.medicamento }}</b>
-                        <small class="sub">Cama {{ r.cama.espacio }}{{ r.linea.estado === 'SUSPENDIDO' ? ' · cancelado' : r.cama.egresado ? ' · egresó' : '' }}</small>
+                        <small class="sub">{{ r.linea.clave ? r.linea.clave + ' · ' : '' }}Cama {{ r.cama.espacio }}{{ r.linea.estado === 'SUSPENDIDO' ? ' · cancelado' : r.cama.egresado ? ' · egresó' : '' }}</small>
                       </span>
                       <input type="number" min="1" class="cantidad" [attr.aria-label]="'Piezas de ' + r.linea.medicamento" [ngModel]="r.linea.entregadas"
                              [disabled]="!puedeSurtir || surtiendo() || r.linea.estado === 'SUSPENDIDO' || r.cama.egresado" (change)="cambiarCantidad(r.cama, r.linea, $any($event.target).value)" />

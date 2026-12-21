@@ -265,7 +265,10 @@ public class ServicioCarrito {
                 return;
             }
             boolean conClave = m.clave() != null;
-            lineas.add(new LineaCarrito(m.clave(), m.nombre(), conClave && enCatalogo.contains(m.clave()), m.posologia(), m.dosis24h(),
+            // Farmacia cambió la clave: se muestra el nombre de la clave que se surte, no el que escribió el médico (era de la otra).
+            String nombre = conClave && !m.clave().equals(m.claveIndicada()) && catalogo.containsKey(m.clave())
+                    ? catalogo.get(m.clave()).getNombreGenerico() : m.nombre();
+            lineas.add(new LineaCarrito(m.clave(), nombre, conClave && enCatalogo.contains(m.clave()), m.posologia(), m.dosis24h(),
                     entregado, entregado > 0 ? "SURTIDO" : "PENDIENTE", indicado, lotes.get(llave), despues && entregado == 0,
                     deAyer, conClave && modificados.contains(m.clave()), null, null,
                     piezasDelDia(m.dosis(), m.unidad(), m.dosis24h(), conClave ? catalogo.get(m.clave()) : null), surtidasAntes, m.solucion(),
