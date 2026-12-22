@@ -1,0 +1,58 @@
+package com.example.backend.supervision;
+
+import com.example.backend.supervision.service.ServicioAuditoria;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** Reportes de Supervisión (HU62–HU72) contra la base local; todo se deshace al terminar. */
+@SpringBootTest
+@Transactional
+class SupervisionReportesTest {
+
+    @Autowired private ServicioAuditoria auditoria;
+    @Autowired private JdbcTemplate haero;
+
+    private static final LocalDate DESDE = LocalDate.of(2020, 1, 1);
+    private static final LocalDate HASTA = LocalDate.now().plusDays(1);
+
+    /** Un lote de Farmacia que ya se entregó: [clave, lote]. */
+    private Map<String, Object> loteEntregado() {
+        List<Map<String, Object>> l = haero.queryForList("""
+                SELECT TOP 1 fl.medicamento_clave AS clave, fl.numero_lote AS lote FROM farmacia_entrega_partida p
+                JOIN farmacia_lote fl ON fl.id = p.farmacia_lote_id WHERE p.piezas > p.piezas_devueltas
+                GROUP BY fl.medicamento_clave, fl.numero_lote ORDER BY COUNT(*) DESC""");
+        Assumptions.assumeFalse(l.isEmpty(), "La base local no tiene entregas");
+        return l.get(0);
+    }
+
+    private long piezasDe(String clave, String lote) {
+        return haero.queryForObject("""
+                SELECT SUM(p.piezas - p.piezas_devueltas) FROM farmacia_entrega_partida p JOIN farmacia_lote fl ON fl.id = p.farmacia_lote_id
+                WHERE fl.medicamento_clave = ? AND fl.numero_lote = ? AND p.piezas > p.piezas_devueltas""", Long.class, clave, lote);
+    }
+
+    @Test
+    void hu62_elConsumoSeSumaPorLaFuenteGuardadaYSinFuenteSeSenala() {
+        Map<String, Object> l = loteEntregado();
+        String clave = (String) l.get("clave"), lote = (String) l.get("lote");
+        haero.update("DELETE FROM lote_fuente WHERE medicamento_clave = ? AND numero_lote = ?", clave, lote);
+
+        assertThat(auditoria.consumoPorFuente(DESDE, HASTA, null, clave, null))
+                .anyMatch(c -> c.fuente().equals("Sin fuente identificada"));
+
+        haero.update("INSERT INTO lote_fuente (medicamento_clave, numero_lote, fuente, refrescado_en) VALUES (?, ?, 'FUENTE DE PRUEBA', SYSDATETIME())", clave, lote);
+        List<ServicioAuditoria.ConsumoFuente> deLaFuente = auditoria.consumoPorFuente(DESDE, HASTA, null, clave, "FUENTE DE PRUEBA");
+        assertThat(deLaFuente).allMatch(c -> c.clave().equals(clave) && c.lotes() == 1);
+        assertThat(deLaFuente.stream().mapToLong(ServicioAuditoria.ConsumoFuente::piezas).sum()).isEqualTo(piezasDe(clave, lote));
+    }
+}

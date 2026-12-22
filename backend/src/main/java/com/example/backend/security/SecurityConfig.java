@@ -83,6 +83,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/farmacia/trazabilidad", "/api/farmacia/trazabilidad/**").hasAnyRole("FARMACIA", "SUPERVISION", "ALMACEN")
                         .requestMatchers(HttpMethod.GET, "/api/farmacia/**").hasAnyRole("FARMACIA", "SUPERVISION")
                         .requestMatchers("/api/farmacia/**").hasRole("FARMACIA")
+                        // Reportes de auditoría y transparencia (HU62–HU72): solo Supervisión.
+                        .requestMatchers("/api/supervision/**").hasRole("SUPERVISION")
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

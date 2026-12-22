@@ -16,6 +16,7 @@ import { ExistenciasFarmacia } from '../farmacia/inventario/existencias/existenc
 import { HojasBaja } from '../farmacia/hojas-baja/hojas-baja';
 import { Trazabilidad } from '../farmacia/trazabilidad/trazabilidad';
 import { Responsables } from '../farmacia/responsables/responsables';
+import { ConsumoFuenteReporte } from './reportes/consumo-fuente';
 
 export const SUPERVISION_ROUTES: Routes = [
   { path: '', component: PanelSupervision, canActivate: [roleGuard], data: { roles: ['SUPERVISION'] } },
@@ -54,6 +55,17 @@ export const SUPERVISION_ROUTES: Routes = [
       { path: 'canjes', component: ReporteCanjes },
       { path: 'instituciones', component: ReporteExternos },
       { path: 'documentos', component: DocumentosFirmados },
+    ],
+  },
+  // HU62–HU69: reportes de auditoría.
+  {
+    path: 'auditoria',
+    component: SeccionSupervision,
+    canActivate: [roleGuard],
+    data: { roles: ['SUPERVISION'] },
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: 'consumo-fuente' },
+      { path: 'consumo-fuente', component: ConsumoFuenteReporte },
     ],
   },
 ];

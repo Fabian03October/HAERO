@@ -32,12 +32,20 @@ class ServicioReporteInventarioTest {
     private final ServicioHojasCarrito hojas = mock(ServicioHojasCarrito.class);
     private final ConexionIntelisis conexion = mock(ConexionIntelisis.class);
     private final ServicioFolioEstante folios = org.mockito.Mockito.mock(ServicioFolioEstante.class);
-    private final ServicioReporteInventario servicio = new ServicioReporteInventario(renglones, conteo, financiamiento, hojas, conexion, folios);
+    // La tabla lote_fuente, en memoria.
+    private final Map<String, String> tabla = new java.util.HashMap<>();
+    private final List<String[]> lotes = new java.util.ArrayList<>();
+    private final ServicioFuentesLote guardadas = new ServicioFuentesLote(null) {
+        @Override public Map<String, String> todas() { return new java.util.HashMap<>(tabla); }
+        @Override public void guardar(String clave, String lote, String fuente) { tabla.put(llave(clave, lote), fuente); }
+        @Override public List<String[]> lotesConocidos() { return lotes; }
+    };
+    private final ServicioReporteInventario servicio = new ServicioReporteInventario(renglones, conteo, financiamiento, hojas, conexion, folios, guardadas);
 
     @Test
     void lasFuentesPreparadasNoSeVuelvenAConsultarAlDarClic() {
-        // Lote único por prueba: las fuentes se recuerdan en memoria entre reportes.
-        String lote = "PRUEBA-" + System.nanoTime();
+        String lote = "PRUEBA-1";
+        lotes.add(new String[]{"010.000.4431.00", lote});
         when(renglones.findByAreaOrderByUbicacionAscMedicamentoClaveAscLoteAsc(anyString())).thenReturn(List.of());
         when(renglones.findByAreaOrderByUbicacionAscMedicamentoClaveAscLoteAsc(ServicioConteoInicial.FARMACIA))
                 .thenReturn(List.of(renglon("010.000.4431.00", lote, 10), renglon("010.000.4431.00", lote, 5)));

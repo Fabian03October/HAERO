@@ -32,9 +32,6 @@ public class ServicioReporteInventario {
     private static final Logger log = LoggerFactory.getLogger(ServicioReporteInventario.class);
     static final String SIN_FUENTE = "Sin fuente identificada";
     static final java.time.Duration LIMITE_CONSULTAS = java.time.Duration.ofSeconds(90);
-    // La fuente de un lote no cambia: se recuerda entre reportes.
-    // shortcut: se olvida al reiniciar el backend (cada actualización); si se necesita ver un cambio en Intelisis antes, reiniciar.
-    private static final Map<String, String> FUENTES = new java.util.concurrent.ConcurrentHashMap<>();
 
     public record Renglon(String estante, String clave, String descripcion, String lote, LocalDate caducidad, int cantidad,
                           String contadoPor, String fuente, BigDecimal precio, BigDecimal importe) {
@@ -50,11 +47,14 @@ public class ServicioReporteInventario {
     private final ServicioHojasCarrito hojas;
     private final ConexionIntelisis conexion;
     private final ServicioFolioEstante folios;
+    // La fuente de un lote no cambia: se guarda en SICOMED (lote_fuente, HU62) y se reutiliza.
+    private final ServicioFuentesLote guardadas;
 
     public ServicioReporteInventario(ConteoInicialRenglonRepository renglones, ServicioConteoInicial conteo,
                                      ServicioFinanciamientoIntelisis financiamiento, ServicioHojasCarrito hojas, ConexionIntelisis conexion,
-                                     ServicioFolioEstante folios) {
+                                     ServicioFolioEstante folios, ServicioFuentesLote guardadas) {
         this.folios = folios;
+        this.guardadas = guardadas;
         this.renglones = renglones;
         this.conteo = conteo;
         this.financiamiento = financiamiento;
@@ -72,9 +72,10 @@ public class ServicioReporteInventario {
         // lo completa, porque la fuente de cada lote se recuerda).
         long limite = System.nanoTime() + LIMITE_CONSULTAS.toNanos();
         Map<String, String> fuentes = new HashMap<>();
+        Map<String, String> recordadas = guardadas.todas();
         boolean[] sinIntelisis = {false};
         contados.forEach(r -> fuentes.computeIfAbsent(r.getMedicamento().getClave() + "|" + r.getLote(), k -> {
-            String recordada = FUENTES.get(k);
+            String recordada = recordadas.get(k);
             if (recordada != null) return recordada;
             if (sinIntelisis[0] || System.nanoTime() > limite) return SIN_FUENTE;
             return consultarYRecordar(r.getMedicamento().getClave(), r.getLote(), sinIntelisis);
@@ -103,32 +104,28 @@ public class ServicioReporteInventario {
 
     private String consultarYRecordar(String clave, String lote, boolean[] sinIntelisis) {
         String fuente = fuente(clave, lote, sinIntelisis);
-        if (!sinIntelisis[0]) FUENTES.put(clave + "|" + lote, fuente);
+        if (!sinIntelisis[0]) guardadas.guardar(clave, lote, fuente);
         return fuente;
     }
 
     /**
-     * Deja listas las fuentes de los lotes contados (Farmacia y Almacén), en segundo plano, para que el reporte
-     * salga al momento: consultarlas al dar clic tarda minutos (~0.3 s por lote) y nginx corta a los 120 s.
+     * Deja listas en SICOMED las fuentes de todos los lotes (Almacén, Farmacia y conteo), en segundo plano, para que
+     * los reportes salgan al momento: consultarlas al dar clic tarda minutos (~0.3 s por lote) y nginx corta a los 120 s.
      * Se repite cada 6 h y vuelve a intentar las que salieron sin fuente.
      */
     @Scheduled(initialDelayString = "PT3M", fixedDelayString = "PT6H")
-    @Transactional(readOnly = true)
     public void prepararFuentes() {
         boolean[] sinIntelisis = {false};
         int consultadas = 0;
-        for (String area : List.of(ServicioConteoInicial.FARMACIA, ServicioConteoInicial.ALMACEN)) {
-            for (var r : renglones.findByAreaOrderByUbicacionAscMedicamentoClaveAscLoteAsc(area)) {
-                if (sinIntelisis[0]) return;
-                if (r.getCantidad() == null || r.getCantidad() <= 0 || r.getLote() == null) continue;
-                String clave = r.getMedicamento().getClave();
-                String recordada = FUENTES.get(clave + "|" + r.getLote());
-                if (recordada != null && !SIN_FUENTE.equals(recordada)) continue;
-                consultarYRecordar(clave, r.getLote(), sinIntelisis);
-                consultadas++;
-            }
+        Map<String, String> recordadas = guardadas.todas();
+        for (String[] l : guardadas.lotesConocidos()) {
+            if (sinIntelisis[0]) return;
+            String recordada = recordadas.get(ServicioFuentesLote.llave(l[0], l[1]));
+            if (recordada != null && !SIN_FUENTE.equals(recordada)) continue;
+            consultarYRecordar(l[0], l[1], sinIntelisis);
+            consultadas++;
         }
-        log.info("Reporte de inventario: {} fuentes de lote consultadas en Intelisis ({} recordadas)", consultadas, FUENTES.size());
+        log.info("Fuentes de lote: {} consultadas en Intelisis ({} ya guardadas)", consultadas, recordadas.size());
     }
 
     private static String articulo(String clave, boolean farmacia) {

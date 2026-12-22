@@ -59,7 +59,9 @@ public class ServicioPermisos {
     /** Consultas con nombres de pacientes: Transparencia y Contabilidad no las ven (HU57, HU64). */
     private static final List<String> RUTAS_CON_PACIENTES = List.of(
             "/api/farmacia/trazabilidad", "/api/farmacia/carrito", "/api/farmacia/entregas", "/api/farmacia/recetas",
-            "/api/farmacia/pacientes", "/api/farmacia/devoluciones", "/api/farmacia/quimioterapia", "/api/hospitalizacion");
+            "/api/farmacia/pacientes", "/api/farmacia/devoluciones", "/api/farmacia/quimioterapia", "/api/hospitalizacion",
+            // Reportes de Supervisión con pacientes (desglose por paciente, recetas, desabasto).
+            "/api/supervision/pacientes");
 
     public static boolean noVePacientes(String puesto, String uri) {
         return ("AUXILIAR_TRANSPARENCIA".equals(puesto) || "AUXILIAR_CONTABILIDAD".equals(puesto))

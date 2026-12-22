@@ -1,0 +1,161 @@
+import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { Paginacion, Paginador } from '../../shared/paginador/paginador';
+import { Session } from '../../auth/session';
+import { descargarCsv, hoyIso } from '../../shared/csv';
+
+export interface Columna {
+  id: string;
+  titulo: string;
+  /** Se alinea a la derecha y se suma en el renglón de total. */
+  numero?: boolean;
+}
+export type Fila = Record<string, string | number | null | undefined>;
+
+/**
+ * Tabla común de los reportes de Supervisión (HU62–HU72): columnas que se pueden ocultar (la elección se guarda en
+ * esta computadora, HU72 CA1), total de las columnas numéricas y descarga en Excel, PDF y CSV con la fecha y el nombre
+ * de quien lo generó (HU72 CA3). El Excel sale del mismo armado que el PDF (shared/reporte-excel).
+ */
+@Component({
+  selector: 'app-tabla-reporte',
+  imports: [Paginador],
+  styleUrls: ['../../almacen/recepcion-almacen/recepcion-comun.css', '../../almacen/despacho/despacho-comun.css', './reportes.css'],
+  template: `
+    <div class="tabla-reporte-barra">
+      <details class="tabla-reporte-columnas">
+        <summary>Columnas ({{ visibles().length }} de {{ columnas().length }})</summary>
+        <div>
+          @for (c of columnas(); track c.id) {
+            <label><input type="checkbox" [checked]="!ocultas().has(c.id)" (change)="alternar(c.id)" /> <span>{{ c.titulo }}</span></label>
+          }
+        </div>
+      </details>
+      <span class="tabla-reporte-cuenta">{{ filas().length }} renglones</span>
+      <button type="button" class="export-button" [disabled]="!filas().length" (click)="excel()">Excel</button>
+      <button type="button" class="export-button" [disabled]="!filas().length" (click)="pdf()">PDF</button>
+      <button type="button" class="export-button" [disabled]="!filas().length" (click)="csv()">CSV</button>
+    </div>
+    <div class="table-wrap">
+      <table class="tabla-reporte">
+        <thead>
+          <tr>@for (c of visibles(); track c.id) { <th [class.number]="c.numero">{{ c.titulo }}</th> }</tr>
+        </thead>
+        <tbody>
+          @for (f of pag.visibles(); track $index) {
+            <tr [class.clicable]="clicable()" [class.resaltada]="resaltar()(f)" (click)="clicable() && elegir.emit(f)">
+              @for (c of visibles(); track c.id) {
+                <td [class.number]="c.numero">{{ texto(f[c.id], c) }}</td>
+              }
+            </tr>
+          } @empty {
+            <tr><td [attr.colspan]="visibles().length || 1" class="empty">{{ vacio() }}</td></tr>
+          }
+        </tbody>
+        @if (filas().length && hayNumeros()) {
+          <tfoot>
+            <tr>
+              @for (c of visibles(); track c.id; let i = $index) {
+                <td [class.number]="c.numero"><strong>{{ c.numero ? totales()[c.id].toLocaleString('es-MX') : i === 0 ? 'Total' : '' }}</strong></td>
+              }
+            </tr>
+          </tfoot>
+        }
+      </table>
+    </div>
+    <app-paginador [control]="pag" />
+  `,
+})
+export class TablaReporte {
+  /** Nombre del reporte: guarda sus columnas y nombra los archivos. */
+  readonly id = input.required<string>();
+  readonly titulo = input.required<string>();
+  readonly periodo = input('');
+  readonly columnas = input.required<Columna[]>();
+  readonly filas = input.required<Fila[]>();
+  readonly clicable = input(false);
+  readonly resaltar = input<(f: Fila) => boolean>(() => false);
+  readonly vacio = input('No hay datos con estos filtros.');
+  readonly elegir = output<Fila>();
+
+  private readonly session = inject(Session);
+  readonly ocultas = signal<Set<string>>(new Set());
+  readonly visibles = computed(() => this.columnas().filter((c) => !this.ocultas().has(c.id)));
+  readonly hayNumeros = computed(() => this.visibles().some((c) => c.numero));
+  readonly totales = computed(() => {
+    const t: Record<string, number> = {};
+    for (const c of this.columnas()) if (c.numero) t[c.id] = this.filas().reduce((s, f) => s + (Number(f[c.id]) || 0), 0);
+    return t;
+  });
+  readonly pag = new Paginacion(() => this.filas());
+
+  constructor() {
+    effect(() => {
+      try {
+        this.ocultas.set(new Set(JSON.parse(localStorage.getItem(this.llave()) ?? '[]')));
+      } catch {
+        this.ocultas.set(new Set());
+      }
+    });
+  }
+
+  private llave(): string {
+    return `reporte.${this.id()}.ocultas`;
+  }
+
+  alternar(id: string): void {
+    const nuevas = new Set(this.ocultas());
+    if (nuevas.has(id)) nuevas.delete(id);
+    else nuevas.add(id);
+    // Al menos una columna visible.
+    if (nuevas.size >= this.columnas().length) return;
+    this.ocultas.set(nuevas);
+    localStorage.setItem(this.llave(), JSON.stringify([...nuevas]));
+  }
+
+  texto(valor: Fila[string], c: Columna): string {
+    if (valor === null || valor === undefined || valor === '') return c.numero ? '0' : '—';
+    return typeof valor === 'number' ? valor.toLocaleString('es-MX') : valor;
+  }
+
+  private generadoPor(): string {
+    return this.session.usuarioActual()?.nombreCompleto ?? '';
+  }
+
+  private archivo(extension: string): string {
+    return `${this.id()}-${hoyIso()}.${extension}`;
+  }
+
+  private async armar() {
+    const [{ jsPDF }, base] = await Promise.all([import('jspdf'), import('../../almacen/despacho/salidas-registradas/comprobante-salidas')]);
+    const doc = new jsPDF({ unit: 'mm', format: 'letter', orientation: 'landscape' }) as InstanceType<typeof jsPDF> & { lastAutoTable: { finalY: number } };
+    const y = base.encabezadoBase(doc, this.titulo(), this.periodo() || hoyIso(), 'Supervisión', await base.cargarLogo());
+    const cols = this.visibles();
+    base.tabla(doc, {
+      startY: y + 2,
+      margin: { left: base.MARGEN, right: base.MARGEN },
+      head: [cols.map((c) => c.titulo)],
+      body: this.filas().map((f) => cols.map((c) => (typeof f[c.id] === 'number' ? f[c.id] : this.texto(f[c.id], c)))) as never,
+      foot: this.hayNumeros() ? [cols.map((c, i) => (c.numero ? this.totales()[c.id] : i === 0 ? 'Total' : ''))] as never : undefined,
+      ...base.ESTILO_TABLA,
+      footStyles: { fillColor: [246, 233, 237], textColor: [97, 18, 50], fontStyle: 'bold' },
+      columnStyles: Object.fromEntries(cols.map((c, i) => [i, c.numero ? { halign: 'right' } : {}])),
+    });
+    base.pies(doc, new Date(), this.generadoPor());
+    return doc;
+  }
+
+  async pdf(): Promise<void> {
+    (await this.armar()).save(this.archivo('pdf'));
+  }
+
+  async excel(): Promise<void> {
+    const { descargarExcel } = await import('../../shared/reporte-excel');
+    await descargarExcel(await this.armar(), this.archivo('xlsx'));
+  }
+
+  csv(): void {
+    const cols = this.visibles();
+    descargarCsv(this.archivo('csv'), `${this.titulo()} · ${this.periodo()} · Generado por ${this.generadoPor()} el ${new Date().toLocaleString('es-MX')}`,
+      cols.map((c) => c.titulo), this.filas().map((f) => cols.map((c) => f[c.id] ?? null)));
+  }
+}

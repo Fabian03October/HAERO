@@ -31,6 +31,15 @@ export const SUPERVISION_MENU: ItemMenu[] = [
     ],
   },
   {
+    // HU62–HU69: reportes de auditoría.
+    etiqueta: 'Auditoría',
+    icono: 'grafica',
+    routerLink: '/supervision/auditoria',
+    hijos: [
+      { etiqueta: 'Consumo por fuente', routerLink: '/supervision/auditoria/consumo-fuente' },
+    ],
+  },
+  {
     etiqueta: 'Reportes',
     icono: 'reportes',
     routerLink: '/supervision/reportes',
