@@ -41,6 +41,8 @@ import { coincide } from '../shared/buscar';
 
 // Cada cuánto se vuelve a pedir la foto al backend (el backend lee Intelisis cada 5 minutos).
 const RECARGA_MS = 60_000;
+// Área que usó esta computadora la última vez: así no se abre sola la de más pacientes y nadie surte en otra sin darse cuenta.
+const AREA_STORAGE_KEY = 'hospitalizacion.area';
 
 // Mapa de camas → Indicaciones del área (imprimir) → Carrito del área (surtir) → Resumen (finalizar). Surtidos: reimprimir.
 type Vista = 'MAPA' | 'INDICACIONES' | 'CARRITO' | 'SURTIDOS';
@@ -272,8 +274,9 @@ export class Hospitalizacion {
         this.areas.set(areas);
         // La primera vez se abre el área con más pacientes.
         if (!this.area() && areas.length) {
+          const guardada = areas.find((a) => a.central === leerAreaGuardada());
           const conMas = [...areas].sort((a, b) => b.pacientes - a.pacientes)[0];
-          this.elegirArea(conMas.central);
+          this.elegirArea((guardada ?? conMas).central);
         }
         this.cargando.set(false);
       },
@@ -1203,6 +1206,11 @@ export class Hospitalizacion {
 
   elegirArea(central: string): void {
     this.area.set(central);
+    try {
+      localStorage.setItem(AREA_STORAGE_KEY, central);
+    } catch {
+      // Sin almacenamiento solo se pierde recordar el área.
+    }
     this.camaElegida.set(null);
     this.detalle.set(null);
     this.busqueda.set('');
@@ -1319,5 +1327,13 @@ export class Hospitalizacion {
   dias(valor: number | null): string {
     if (valor === null) return '';
     return valor === 0 ? 'Ingresó hoy' : valor === 1 ? '1 día' : `${valor} días`;
+  }
+}
+
+function leerAreaGuardada(): string | null {
+  try {
+    return localStorage.getItem(AREA_STORAGE_KEY);
+  } catch {
+    return null;
   }
 }

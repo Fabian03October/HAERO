@@ -306,6 +306,7 @@
                   </details>
                 }
 
+                <div class="area-surtiendo" role="status">Estás surtiendo: <strong>{{ a.nombre }}</strong></div>
                 @if (puedeSurtir) {
                   <div class="scanner">
                     <input #campoCodigo [(ngModel)]="codigoEscaneado" (keyup.enter)="escanear()" placeholder="Escanea la caja del medicamento y presiona Enter" autocomplete="off" />
