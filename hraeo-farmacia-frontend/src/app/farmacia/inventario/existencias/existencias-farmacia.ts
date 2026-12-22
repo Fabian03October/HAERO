@@ -7,6 +7,7 @@ import { Sidebar } from '../../../shared/sidebar/sidebar';
 import { leerGs1 } from '../../../shared/gs1';
 import { mensajeDeError } from '../../../almacen/almacen-api';
 import { FARMACIA_MENU } from '../../farmacia-nav';
+import { SUPERVISION_MENU } from '../../../supervision/supervision-nav';
 import { Baja, FarmaciaApi, LoteFarmacia } from '../../farmacia-api';
 import { MarcaSeguridad } from '../../../shared/marca-seguridad/marca-seguridad';
 import { descargarCsv, hoyIso } from '../../../shared/csv';
@@ -34,7 +35,8 @@ export class ExistenciasFarmacia {
 
   protected readonly session = inject(Session);
   protected readonly rolEtiqueta = ROL_ETIQUETA;
-  readonly items = FARMACIA_MENU;
+  // HU57: Supervisión la consulta desde su menú, sin acciones.
+  readonly items = this.session.usuarioActual()?.rol === 'SUPERVISION' ? SUPERVISION_MENU : FARMACIA_MENU;
   readonly mesesAlerta = MESES_ALERTA_CADUCIDAD;
 
   readonly lotes = signal<LoteFarmacia[]>([]);

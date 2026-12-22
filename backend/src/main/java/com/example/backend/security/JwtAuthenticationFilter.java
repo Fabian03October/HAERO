@@ -61,16 +61,24 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     return;
                 }
                 if (usuario != null && ServicioPermisos.soloConsulta(usuario.getPuesto()) && cambiaDatos(request)) {
-                    SecurityContextHolder.clearContext();
-                    response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-                    response.setContentType("application/json;charset=UTF-8");
-                    response.getWriter().write("{\"mensaje\":\"Tu puesto solo permite consultar y generar reportes\"}");
+                    rechazar(response, "Tu puesto solo permite consultar y generar reportes");
+                    return;
+                }
+                if (usuario != null && ServicioPermisos.noVePacientes(usuario.getPuesto(), request.getRequestURI())) {
+                    rechazar(response, "Tu puesto no ve datos de pacientes");
                     return;
                 }
             }
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private static void rechazar(HttpServletResponse response, String mensaje) throws IOException {
+        SecurityContextHolder.clearContext();
+        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+        response.setContentType("application/json;charset=UTF-8");
+        response.getWriter().write("{\"mensaje\":\"" + mensaje + "\"}");
     }
 
     /** Petición que cambia algo, salvo lo de la propia cuenta (contraseña, políticas, salir). */

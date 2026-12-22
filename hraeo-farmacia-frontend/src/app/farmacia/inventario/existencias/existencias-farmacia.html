@@ -156,7 +156,9 @@
                         <button class="link" type="button" (click)="cambiandoEstante.set(null)">Cancelar</button>
                       } @else {
                         <strong>{{ lote.ubicacion ?? '—' }}</strong>
-                        <button class="link" type="button" (click)="empezarCambioEstante(lote)">{{ lote.ubicacion ? 'Cambiar' : 'Ponerle estante' }}</button>
+                        @if (puedeDarDeBaja()) {
+                          <button class="link" type="button" (click)="empezarCambioEstante(lote)">{{ lote.ubicacion ? 'Cambiar' : 'Ponerle estante' }}</button>
+                        }
                       }
                     </td>
                     <td class="apilado">

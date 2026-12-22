@@ -8,6 +8,7 @@ import { leerGs1 } from '../../shared/gs1';
 import { mensajeDeError } from '../../almacen/almacen-api';
 import { Paginacion, Paginador } from '../../shared/paginador/paginador';
 import { FARMACIA_MENU } from '../farmacia-nav';
+import { SUPERVISION_MENU } from '../../supervision/supervision-nav';
 import { ALMACEN_MENU } from '../../almacen/almacen-nav';
 import { ActivatedRoute } from '@angular/router';
 import { cargarLogo } from '../../almacen/despacho/salidas-registradas/comprobante-salidas';
@@ -89,7 +90,7 @@ export class Trazabilidad {
   protected readonly rolEtiqueta = ROL_ETIQUETA;
   // La misma pantalla en Almacén: por lote, clave u orden de suministro, sin datos de pacientes.
   readonly enAlmacen = inject(ActivatedRoute).snapshot.data['area'] === 'ALMACEN';
-  readonly items = this.enAlmacen ? ALMACEN_MENU : FARMACIA_MENU;
+  readonly items = this.enAlmacen ? ALMACEN_MENU : this.session.usuarioActual()?.rol === 'SUPERVISION' ? SUPERVISION_MENU : FARMACIA_MENU;
 
   readonly busqueda = signal('');
   // Periodo opcional de las entregas a pacientes (no aplica a recetas, que ya tienen su ventana).

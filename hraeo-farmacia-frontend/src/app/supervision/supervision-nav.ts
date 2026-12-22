@@ -18,6 +18,18 @@ export const SUPERVISION_MENU: ItemMenu[] = [
     ],
   },
   {
+    // HU57: lo de Farmacia, de solo consulta.
+    // shortcut: Transparencia y Contabilidad ven aquí Surtidos y Trazabilidad aunque el servidor les niega los pacientes (403); ocultarlos si estorba.
+    etiqueta: 'Farmacia',
+    icono: 'ventanilla',
+    routerLink: '/supervision/farmacia',
+    hijos: [
+      { etiqueta: 'Existencias de Farmacia', routerLink: '/supervision/farmacia/existencias' },
+      { etiqueta: 'Surtidos y hojas de baja', routerLink: '/supervision/farmacia/hojas-baja' },
+      { etiqueta: 'Trazabilidad', routerLink: '/supervision/farmacia/trazabilidad' },
+    ],
+  },
+  {
     etiqueta: 'Reportes',
     icono: 'reportes',
     routerLink: '/supervision/reportes',

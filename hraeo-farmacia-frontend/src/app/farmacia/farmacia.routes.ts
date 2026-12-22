@@ -25,6 +25,8 @@ import { roleGuard } from '../auth/role-guard';
 import { consultarInventarioInicial, inventarioInicialAbierto } from './inventario/alta-inicial/inventario-inicial-estado';
 
 const SOLO_FARMACIA = { canActivate: [roleGuard, consultarInventarioInicial], data: { roles: ['FARMACIA'] } };
+// Hojas para imprimir que Supervisión también abre desde sus consultas (HU57).
+const FARMACIA_Y_SUPERVISION = { canActivate: [roleGuard], data: { roles: ['FARMACIA', 'SUPERVISION'] } };
 
 export const FARMACIA_ROUTES: Routes = [
   { path: '', component: PanelFarmacia, ...SOLO_FARMACIA },
@@ -58,6 +60,6 @@ export const FARMACIA_ROUTES: Routes = [
   { path: 'quirofano/vale', component: ImprimirVale, ...SOLO_FARMACIA },
   // Hojas del carrito para imprimir (se abren en otra pestaña).
   { path: 'hospitalizacion/imprimir/indicaciones', component: ImprimirIndicaciones, ...SOLO_FARMACIA },
-  { path: 'hospitalizacion/imprimir/bajas', component: ImprimirBajas, ...SOLO_FARMACIA },
+  { path: 'hospitalizacion/imprimir/bajas', component: ImprimirBajas, ...FARMACIA_Y_SUPERVISION },
   { path: 'quimioterapia/imprimir', component: ImprimirSolicitudes, ...SOLO_FARMACIA },
 ];

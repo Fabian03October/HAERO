@@ -56,6 +56,16 @@ public class ServicioPermisos {
         return puesto != null && puesto.startsWith("AUXILIAR_");
     }
 
+    /** Consultas con nombres de pacientes: Transparencia y Contabilidad no las ven (HU57, HU64). */
+    private static final List<String> RUTAS_CON_PACIENTES = List.of(
+            "/api/farmacia/trazabilidad", "/api/farmacia/carrito", "/api/farmacia/entregas", "/api/farmacia/recetas",
+            "/api/farmacia/pacientes", "/api/farmacia/devoluciones", "/api/farmacia/quimioterapia", "/api/hospitalizacion");
+
+    public static boolean noVePacientes(String puesto, String uri) {
+        return ("AUXILIAR_TRANSPARENCIA".equals(puesto) || "AUXILIAR_CONTABILIDAD".equals(puesto))
+                && RUTAS_CON_PACIENTES.stream().anyMatch(uri::startsWith);
+    }
+
     private final JdbcTemplate haero;
 
     public ServicioPermisos(JdbcTemplate haero) {

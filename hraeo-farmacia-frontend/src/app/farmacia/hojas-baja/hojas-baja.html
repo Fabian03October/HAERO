@@ -69,7 +69,9 @@
                       @if (esFarmacia) {
                         <button class="link" type="button" title="Se guardó con otra fecha" (click)="empezarCambioFecha(s)">Cambiar fecha</button>
                       }
-                      <a class="link danger" [routerLink]="'/farmacia/dispensacion/devoluciones'" [queryParams]="{ buscar: s.receta }" title="Regresa el medicamento al inventario de Farmacia">↩ Devolver</a>
+                      @if (esFarmacia) {
+                        <a class="link danger" [routerLink]="'/farmacia/dispensacion/devoluciones'" [queryParams]="{ buscar: s.receta }" title="Regresa el medicamento al inventario de Farmacia">↩ Devolver</a>
+                      }
                     </td>
                   </tr>
                   @if (cambiandoFecha() === s.id) {

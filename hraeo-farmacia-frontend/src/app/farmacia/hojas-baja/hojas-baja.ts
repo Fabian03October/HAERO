@@ -7,6 +7,7 @@ import { Sidebar } from '../../shared/sidebar/sidebar';
 import { Paginacion, Paginador } from '../../shared/paginador/paginador';
 import { mensajeDeError } from '../../almacen/almacen-api';
 import { FARMACIA_MENU } from '../farmacia-nav';
+import { SUPERVISION_MENU } from '../../supervision/supervision-nav';
 import { FarmaciaApi, SurtidoHistorial } from '../farmacia-api';
 import { abrirHojaBaja, abrirVariasHojas } from './abrir-hoja-baja';
 
@@ -20,7 +21,7 @@ import { abrirHojaBaja, abrirVariasHojas } from './abrir-hoja-baja';
 export class HojasBaja {
   protected readonly session = inject(Session);
   protected readonly rolEtiqueta = ROL_ETIQUETA;
-  readonly items = FARMACIA_MENU;
+  readonly items = this.session.usuarioActual()?.rol === 'SUPERVISION' ? SUPERVISION_MENU : FARMACIA_MENU;
   private readonly api = inject(FarmaciaApi);
 
   readonly areas = [
