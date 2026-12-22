@@ -25,7 +25,8 @@
                   <th>Nombre</th>
                   <th>Usuario</th>
                   <th>Correo</th>
-                  <th>Rol</th>
+                  <th>Área</th>
+                  <th>Puesto</th>
                   <th>Turno</th>
                   <th>Estado</th>
                   <th>Acciones</th>
@@ -38,6 +39,7 @@
                     <td>{{ u.nombreUsuario }}</td>
                     <td>{{ u.correo }}</td>
                     <td>{{ rolEtiqueta[u.rol] }}</td>
+                    <td>{{ u.rol === 'ADMIN' ? '—' : puestoEtiqueta[u.puesto] }}</td>
                     <td>{{ u.turno ? turnoEtiqueta[u.turno] : '—' }}</td>
                     <td>
                       @if (u.activo) {

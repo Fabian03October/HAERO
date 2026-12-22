@@ -2,6 +2,7 @@ package com.example.backend.security;
 
 import com.example.backend.usuarios.entity.Usuario;
 import com.example.backend.usuarios.repository.UsuarioRepository;
+import com.example.backend.usuarios.service.ServicioPermisos;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -59,10 +60,25 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     rechazarPorPendiente(response, pendiente);
                     return;
                 }
+                if (usuario != null && ServicioPermisos.soloConsulta(usuario.getPuesto()) && cambiaDatos(request)) {
+                    SecurityContextHolder.clearContext();
+                    response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                    response.setContentType("application/json;charset=UTF-8");
+                    response.getWriter().write("{\"mensaje\":\"Tu puesto solo permite consultar y generar reportes\"}");
+                    return;
+                }
             }
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    /** Petición que cambia algo, salvo lo de la propia cuenta (contraseña, políticas, salir). */
+    private static boolean cambiaDatos(HttpServletRequest request) {
+        String metodo = request.getMethod();
+        if ("GET".equals(metodo) || "HEAD".equals(metodo) || "OPTIONS".equals(metodo)) return false;
+        String uri = request.getRequestURI();
+        return !uri.startsWith("/api/usuarios/me/") && !uri.startsWith("/api/auth/");
     }
 
     /** Qué le falta al usuario antes de poder usar el sistema, o null si nada. */

@@ -5,7 +5,7 @@ import { ROL_ETIQUETA, Session } from '../../auth/session';
 import { Topbar } from '../../shared/topbar/topbar';
 import { Sidebar, ItemMenu } from '../../shared/sidebar/sidebar';
 import { ADMIN_MENU } from '../admin-nav';
-import { TURNO_ETIQUETA, Usuario, UsuariosApi } from '../usuarios-api';
+import { PUESTO_ETIQUETA, TURNO_ETIQUETA, Usuario, UsuariosApi } from '../usuarios-api';
 import { Notificaciones } from '../../shared/notificaciones/notificaciones';
 
 @Component({
@@ -24,6 +24,7 @@ export class GestionUsuarios {
   protected readonly session = inject(Session);
   protected readonly rolEtiqueta = ROL_ETIQUETA;
   protected readonly turnoEtiqueta = TURNO_ETIQUETA;
+  protected readonly puestoEtiqueta = PUESTO_ETIQUETA;
 
   readonly items: ItemMenu[] = ADMIN_MENU;
 

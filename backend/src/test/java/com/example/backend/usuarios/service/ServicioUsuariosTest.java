@@ -225,6 +225,31 @@ class ServicioUsuariosTest {
     }
 
     @Test
+    void editarUsuario_cambiaPuesto_loAnotaConMotivoYRechazaPuestoDesconocido() {
+        EditarUsuarioRequest request = new EditarUsuarioRequest();
+        request.setNombreCompleto(usuarioExistente.getNombreCompleto());
+        request.setCorreo(usuarioExistente.getCorreo());
+        request.setRol("FARMACIA");
+        request.setPuesto("JEFA_AREA");
+        request.setMotivo("Nueva jefa de Farmacia");
+
+        when(usuarioRepository.findById(5L)).thenReturn(Optional.of(usuarioExistente));
+        when(rolRepository.findByNombre("FARMACIA")).thenReturn(Optional.of(rolFarmacia));
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        assertThat(servicioUsuarios.editarUsuario(5L, request, "admin").getPuesto()).isEqualTo("JEFA_AREA");
+        ArgumentCaptor<com.example.backend.usuarios.entity.BitacoraUsuario> bitacora =
+                ArgumentCaptor.forClass(com.example.backend.usuarios.entity.BitacoraUsuario.class);
+        verify(bitacoraRepository).save(bitacora.capture());
+        assertThat(bitacora.getValue().getDetalle()).isEqualTo("Puesto: Despachador → Jefa de área · Motivo: Nueva jefa de Farmacia");
+
+        request.setPuesto("CAJERO");
+        assertThatThrownBy(() -> servicioUsuarios.editarUsuario(5L, request, "admin")).isInstanceOf(ResponseStatusException.class);
+        assertThat(ServicioPermisos.soloConsulta("AUXILIAR_AUDITORIA")).isTrue();
+        assertThat(ServicioPermisos.soloConsulta("JEFE_GENERAL")).isFalse();
+    }
+
+    @Test
     void editarUsuario_conTurnoInvalido_lanza400() {
         EditarUsuarioRequest request = new EditarUsuarioRequest();
         request.setCorreo("jperez.nuevo@hraeo.test");
@@ -515,7 +540,7 @@ class ServicioUsuariosTest {
         verify(bitacoraRepository).save(captor.capture());
         assertThat(captor.getValue().getAccion()).isEqualTo("EDICION");
         assertThat(captor.getValue().getRealizadoPor()).isEqualTo("admin");
-        assertThat(captor.getValue().getDetalle()).isEqualTo("Rol: FARMACIA → ALMACEN");
+        assertThat(captor.getValue().getDetalle()).isEqualTo("Área: FARMACIA → ALMACEN");
     }
 
     @Test

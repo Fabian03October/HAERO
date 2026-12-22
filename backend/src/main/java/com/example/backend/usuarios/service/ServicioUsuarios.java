@@ -92,11 +92,12 @@ public class ServicioUsuarios {
         usuario.setContrasenaHash(passwordEncoder.encode(request.getContrasenaTemporal()));
         usuario.setRol(rol);
         usuario.setTurno(request.getTurno());
+        usuario.setPuesto(request.getPuesto() == null ? "DESPACHADOR" : ServicioPermisos.validarPuesto(request.getPuesto()));
         usuario.setActivo(true);
         usuario.setDebeCambiarContrasena(true);
 
         Usuario guardado = usuarioRepository.save(usuario);
-        registrar(nombreUsuarioSolicitante, guardado, "ALTA", "Rol " + rol.getNombre());
+        registrar(nombreUsuarioSolicitante, guardado, "ALTA", "Área " + rol.getNombre() + "; Puesto " + ServicioPermisos.PUESTOS.get(guardado.getPuesto()));
         return aRespuesta(guardado);
     }
 
@@ -154,8 +155,14 @@ public class ServicioUsuarios {
             // Su sesión lleva el nombre de usuario viejo: tiene que volver a entrar.
             usuario.setTokenValidoDesde(LocalDateTime.now());
         }
+        String puesto = request.getPuesto() == null ? usuario.getPuesto() : ServicioPermisos.validarPuesto(request.getPuesto());
+        if (!puesto.equals(usuario.getPuesto())) {
+            // Su menú depende del puesto: que vuelva a entrar para verlo como es.
+            usuario.setTokenValidoDesde(LocalDateTime.now());
+            cambios.add("Puesto: " + ServicioPermisos.PUESTOS.get(usuario.getPuesto()) + " → " + ServicioPermisos.PUESTOS.get(puesto));
+        }
         if (cambiaRol) {
-            cambios.add("Rol: " + usuario.getRol().getNombre() + " → " + rol.getNombre());
+            cambios.add("Área: " + usuario.getRol().getNombre() + " → " + rol.getNombre());
             // HU07 CA3: con otro rol tiene que volver a entrar, para que su pantalla y su
             // menú sean los del rol nuevo.
             usuario.setTokenValidoDesde(LocalDateTime.now());
@@ -166,10 +173,12 @@ public class ServicioUsuarios {
         usuario.setNombreUsuario(nombreUsuario);
         usuario.setTurno(turno);
         usuario.setRol(rol);
+        usuario.setPuesto(puesto);
 
         Usuario guardado = usuarioRepository.save(usuario);
         if (!cambios.isEmpty()) {
-            registrar(nombreUsuarioSolicitante, guardado, "EDICION", String.join("; ", cambios));
+            String motivo = request.getMotivo() == null || request.getMotivo().isBlank() ? "" : " · Motivo: " + request.getMotivo().trim();
+            registrar(nombreUsuarioSolicitante, guardado, "EDICION", String.join("; ", cambios) + motivo);
         }
         return aRespuesta(guardado);
     }
@@ -322,7 +331,8 @@ public class ServicioUsuarios {
                 usuario.getRol().getNombre(),
                 usuario.isActivo(),
                 usuario.isDebeCambiarContrasena(),
-                usuario.getTurno()
+                usuario.getTurno(),
+                usuario.getPuesto()
         );
     }
 }

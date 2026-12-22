@@ -13,7 +13,30 @@ export interface Usuario {
   activo: boolean;
   debeCambiarContrasena: boolean;
   turno: Turno | null;
+  puesto: Puesto;
 }
+
+/** HU56: el rol es el área (qué pantallas ve); el puesto, qué puede hacer. */
+export type Puesto = 'JEFE_GENERAL' | 'JEFA_AREA' | 'DESPACHADOR' | 'AUXILIAR_AUDITORIA' | 'AUXILIAR_TRANSPARENCIA' | 'AUXILIAR_CONTABILIDAD';
+
+export const PUESTO_ETIQUETA: Record<Puesto, string> = {
+  JEFE_GENERAL: 'Jefe general',
+  JEFA_AREA: 'Jefa de área',
+  DESPACHADOR: 'Despachador',
+  AUXILIAR_AUDITORIA: 'Auxiliar-Auditoría',
+  AUXILIAR_TRANSPARENCIA: 'Auxiliar-Transparencia',
+  AUXILIAR_CONTABILIDAD: 'Auxiliar-Contabilidad',
+};
+
+/** Qué trae cada puesto, en palabras, para que el Administrador sepa qué está dando. */
+export const PUESTO_DESCRIPCION: Record<Puesto, string> = {
+  JEFE_GENERAL: 'Ve todo; trae el CPM y los reportes de jefatura.',
+  JEFA_AREA: 'Trabaja en su área y además ve el CPM y los reportes de jefatura.',
+  DESPACHADOR: 'Lo de siempre de su área.',
+  AUXILIAR_AUDITORIA: 'Solo consulta y genera reportes; no puede cambiar surtidos, existencias ni lotes.',
+  AUXILIAR_TRANSPARENCIA: 'Solo consulta y genera reportes; no puede cambiar surtidos, existencias ni lotes.',
+  AUXILIAR_CONTABILIDAD: 'Solo consulta y genera reportes; no puede cambiar surtidos, existencias ni lotes.',
+};
 
 export type Turno = 'MATUTINO' | 'VESPERTINO' | 'DIURNO';
 
@@ -30,6 +53,7 @@ export interface CrearUsuarioRequest {
   contrasenaTemporal: string;
   rol: Rol;
   turno: Turno;
+  puesto: Puesto;
 }
 
 export interface EditarUsuarioRequest {
@@ -38,6 +62,14 @@ export interface EditarUsuarioRequest {
   turno: Turno;
   correo: string;
   rol: Rol;
+  puesto: Puesto;
+  motivo?: string;
+}
+
+/** Permisos sueltos (excepciones) y lo que ya trae cada puesto. */
+export interface CatalogoPuestos {
+  puestos: Record<Puesto, string>;
+  paquetes: Partial<Record<Puesto, string[]>>;
 }
 
 export type AccionBitacora = 'ALTA' | 'EDICION' | 'DESACTIVACION' | 'REACTIVACION' | 'RESTABLECIMIENTO_CONTRASENA';
@@ -144,6 +176,23 @@ export class UsuariosApi {
     if (filtro.desde) params['desde'] = filtro.desde;
     if (filtro.hasta) params['hasta'] = filtro.hasta;
     return this.http.get<RegistroBitacora[]>(`${API_BASE_URL}/usuarios/bitacora`, { ...this.cabeceras(), params });
+  }
+
+  catalogoPermisos(): Observable<Record<string, string>> {
+    return this.http.get<Record<string, string>>(`${API_BASE_URL}/usuarios/permisos`, this.cabeceras());
+  }
+
+  catalogoPuestos(): Observable<CatalogoPuestos> {
+    return this.http.get<CatalogoPuestos>(`${API_BASE_URL}/usuarios/puestos`, this.cabeceras());
+  }
+
+  permisosDe(id: number): Observable<string[]> {
+    return this.http.get<string[]>(`${API_BASE_URL}/usuarios/${id}/permisos`, this.cabeceras());
+  }
+
+  asignarPermisos(id: number, permisos: string[], motivo?: string): Observable<string[]> {
+    const params: Record<string, string> = motivo ? { motivo } : {};
+    return this.http.put<string[]>(`${API_BASE_URL}/usuarios/${id}/permisos`, permisos, { ...this.cabeceras(), params });
   }
 
   panel(): Observable<PanelAdmin> {

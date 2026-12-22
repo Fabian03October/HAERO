@@ -12,4 +12,6 @@ public class CrearUsuarioRequest {
     private String contrasenaTemporal;
     private String rol;
     private String turno;
+    // null = Despachador.
+    private String puesto;
 }

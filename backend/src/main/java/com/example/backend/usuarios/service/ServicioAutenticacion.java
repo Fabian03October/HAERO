@@ -101,7 +101,7 @@ public class ServicioAutenticacion {
         String token = jwtUtil.generarToken(usuario.getNombreUsuario(), usuario.getRol().getNombre());
 
         return new LoginResponse(token, usuario.getRol().getNombre(), usuario.isDebeCambiarContrasena(), usuario.getNombreCompleto(),
-                usuario.getVersionPoliticasAceptada(), usuario.getFechaAceptacionPoliticas());
+                usuario.getVersionPoliticasAceptada(), usuario.getFechaAceptacionPoliticas(), usuario.getPuesto());
     }
 
     private BadCredentialsException fallidoDesconocido(String nombreUsuario, LocalDateTime ahora) {

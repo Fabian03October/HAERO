@@ -15,4 +15,5 @@ public class LoginResponse {
     // Versión de las políticas de uso que ya aceptó (null si nunca) y cuándo.
     private String versionPoliticasAceptada;
     private LocalDateTime fechaAceptacionPoliticas;
+    private String puesto;
 }

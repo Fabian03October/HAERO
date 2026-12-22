@@ -12,4 +12,8 @@ public class EditarUsuarioRequest {
     private String turno;
     private String correo;
     private String rol;
+    // null = no cambia.
+    private String puesto;
+    // Opcional: por qué se cambió (queda en la bitácora).
+    private String motivo;
 }

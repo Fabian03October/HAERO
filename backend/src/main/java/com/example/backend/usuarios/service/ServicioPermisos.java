@@ -14,8 +14,8 @@ import java.util.Map;
 import java.util.TreeSet;
 
 /**
- * Permisos especiales (subroles) que el Administrador da a un usuario además de su rol: así la jefa de Almacén
- * ve el CPM y los reportes de jefatura y el resto de Almacén no. Cada cambio queda en la bitácora de usuarios.
+ * Qué puede hacer cada usuario además de lo de su área (HU56): su puesto trae un paquete de permisos y el
+ * Administrador puede dar permisos sueltos como excepción. Cada cambio queda en la bitácora de usuarios.
  */
 @Service
 public class ServicioPermisos {
@@ -30,6 +30,32 @@ public class ServicioPermisos {
         CATALOGO.put(REPORTES_ALMACEN, "Reportes de jefatura de Almacén: sin movimiento, desabasto, sobreabasto, CPM, caducidades y pedidos");
     }
 
+    /** Puestos (HU56): código y nombre. */
+    public static final Map<String, String> PUESTOS = new LinkedHashMap<>();
+    static {
+        PUESTOS.put("JEFE_GENERAL", "Jefe general");
+        PUESTOS.put("JEFA_AREA", "Jefa de área");
+        PUESTOS.put("DESPACHADOR", "Despachador");
+        PUESTOS.put("AUXILIAR_AUDITORIA", "Auxiliar-Auditoría");
+        PUESTOS.put("AUXILIAR_TRANSPARENCIA", "Auxiliar-Transparencia");
+        PUESTOS.put("AUXILIAR_CONTABILIDAD", "Auxiliar-Contabilidad");
+    }
+
+    /** Lo que trae cada puesto sin que el Administrador lo marque. Despachador y auxiliares: nada extra. */
+    public static final Map<String, List<String>> PAQUETES = Map.of(
+            "JEFE_GENERAL", List.of(CPM, REPORTES_ALMACEN),
+            "JEFA_AREA", List.of(CPM, REPORTES_ALMACEN));
+
+    public static String validarPuesto(String puesto) {
+        if (!PUESTOS.containsKey(puesto)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Puesto inválido: " + puesto);
+        return puesto;
+    }
+
+    /** Los auxiliares consultan y arman reportes, pero no cambian surtidos, existencias ni lotes (HU56). */
+    public static boolean soloConsulta(String puesto) {
+        return puesto != null && puesto.startsWith("AUXILIAR_");
+    }
+
     private final JdbcTemplate haero;
 
     public ServicioPermisos(JdbcTemplate haero) {
@@ -40,15 +66,19 @@ public class ServicioPermisos {
         return haero.queryForList("SELECT permiso FROM usuario_permiso WHERE usuario_id = ? ORDER BY permiso", String.class, usuarioId);
     }
 
+    /** Lo que de verdad puede hacer: el paquete de su puesto más sus permisos sueltos. */
     public List<String> deNombre(String nombreUsuario) {
-        return haero.queryForList("""
+        TreeSet<String> todos = new TreeSet<>(haero.queryForList("""
                 SELECT p.permiso FROM usuario_permiso p JOIN usuario u ON u.id = p.usuario_id
-                WHERE u.nombre_usuario = ? ORDER BY p.permiso""", String.class, nombreUsuario);
+                WHERE u.nombre_usuario = ?""", String.class, nombreUsuario));
+        haero.queryForList("SELECT puesto FROM usuario WHERE nombre_usuario = ?", String.class, nombreUsuario)
+                .forEach(puesto -> todos.addAll(PAQUETES.getOrDefault(puesto, List.of())));
+        return List.copyOf(todos);
     }
 
     /** Deja al usuario exactamente con estos permisos y lo anota en la bitácora (quién, cuándo, qué). */
     @Transactional
-    public List<String> asignar(long usuarioId, List<String> permisos, String realizadoPor) {
+    public List<String> asignar(long usuarioId, List<String> permisos, String realizadoPor, String motivo) {
         TreeSet<String> nuevos = new TreeSet<>(permisos == null ? List.of() : permisos);
         for (String p : nuevos) {
             if (!CATALOGO.containsKey(p)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Permiso desconocido: " + p);
@@ -62,7 +92,8 @@ public class ServicioPermisos {
         haero.update("INSERT INTO bitacora_usuario (fecha, realizado_por, usuario_id, accion, detalle) VALUES (?, ?, ?, 'PERMISOS', ?)",
                 Timestamp.valueOf(LocalDateTime.now()), realizadoPor, usuarioId,
                 "Permisos especiales: " + (antes.isEmpty() ? "ninguno" : String.join(", ", antes)) + " → "
-                        + (nuevos.isEmpty() ? "ninguno" : String.join(", ", nuevos)));
+                        + (nuevos.isEmpty() ? "ninguno" : String.join(", ", nuevos))
+                        + (motivo == null || motivo.isBlank() ? "" : " · Motivo: " + motivo.trim()));
         return List.copyOf(nuevos);
     }
 }

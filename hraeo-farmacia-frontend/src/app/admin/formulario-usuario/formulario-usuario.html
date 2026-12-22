@@ -38,14 +38,41 @@
         <div class="hint">De 8 a 10 caracteres, con al menos una letra y un número. El usuario la cambiará al iniciar sesión.</div>
       </div>
       <div class="field">
-        <label for="rol">Rol</label>
+        <label for="rol">Área</label>
         <select id="rol" [value]="rolInicial()" #rol>
-          <option value="">Seleccione un rol</option>
+          <option value="">Seleccione un área</option>
           <option value="ALMACEN">Almacén</option>
           <option value="FARMACIA">Farmacia</option>
           <option value="SUPERVISION">Supervisión</option>
         </select>
       </div>
+
+      <div class="field">
+        <label for="puesto">Puesto</label>
+        <select id="puesto" [value]="puesto()" (change)="puesto.set($any($event.target).value)">
+          @for (p of puestos; track p) {
+            <option [value]="p">{{ puestoEtiqueta[p] }}</option>
+          }
+        </select>
+        <div class="hint">{{ puestoDescripcion[puesto()] }}</div>
+      </div>
+
+      @if (modoEdicion && catalogoPermisos().length) {
+        <fieldset class="field">
+          <legend>Permisos especiales (solo excepciones)</legend>
+          @for (p of catalogoPermisos(); track p.codigo) {
+            <label class="permiso">
+              <input type="checkbox" [checked]="permisos().has(p.codigo) || delPuesto().has(p.codigo)" [disabled]="delPuesto().has(p.codigo)"
+                     (change)="alternarPermiso(p.codigo, $any($event.target).checked)" />
+              <span>{{ p.descripcion }}@if (delPuesto().has(p.codigo)) { <small class="hint"> (ya lo trae su puesto)</small> }</span>
+            </label>
+          }
+        </fieldset>
+        <div class="field">
+          <label for="motivo">Motivo del cambio (opcional)</label>
+          <input id="motivo" type="text" maxlength="150" placeholder="Ej. Nueva jefa de Farmacia" #motivo>
+        </div>
+      }
 
       <div class="field">
         <label for="turno">Turno</label>

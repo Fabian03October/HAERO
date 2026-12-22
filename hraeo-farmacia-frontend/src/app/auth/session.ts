@@ -13,6 +13,8 @@ export interface UsuarioSesion {
   // Políticas de uso y privacidad aceptadas, según el servidor (null si nunca).
   versionPoliticasAceptada?: string | null;
   fechaAceptacionPoliticas?: string | null;
+  // HU56: qué puede hacer en su área (p. ej. JEFA_AREA, AUXILIAR_AUDITORIA).
+  puesto?: string;
 }
 
 export const RUTA_POR_ROL: Record<Rol, string> = {
@@ -46,6 +48,7 @@ interface LoginResponse {
   nombreCompleto: string;
   versionPoliticasAceptada: string | null;
   fechaAceptacionPoliticas: string | null;
+  puesto: string;
 }
 
 const ERROR_INICIO_POR_DEFECTO = 'Usuario o contraseña incorrecta.';
@@ -118,6 +121,7 @@ export class Session {
         debeCambiarContrasena: respuesta.debeCambiarContrasena,
         versionPoliticasAceptada: respuesta.versionPoliticasAceptada,
         fechaAceptacionPoliticas: respuesta.fechaAceptacionPoliticas,
+        puesto: respuesta.puesto,
       };
       this.usuarioActual.set(usuario);
       this.persistirSesion(usuario);

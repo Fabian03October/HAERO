@@ -35,6 +35,10 @@ public class Usuario {
     @JoinColumn(name = "rol_id", nullable = false)
     private Rol rol;
 
+    // HU56: el rol es el área (qué pantallas ve); el puesto decide qué puede hacer. Ver ServicioPermisos.PUESTOS.
+    @Column(nullable = false, length = 30)
+    private String puesto = "DESPACHADOR";
+
     @Column(nullable = false)
     private boolean activo = true;
 

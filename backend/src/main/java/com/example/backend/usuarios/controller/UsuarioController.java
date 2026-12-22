@@ -124,6 +124,12 @@ public class UsuarioController {
         return com.example.backend.usuarios.service.ServicioPermisos.CATALOGO;
     }
 
+    @GetMapping("/puestos")
+    public java.util.Map<String, Object> catalogoPuestos() {
+        return java.util.Map.of("puestos", com.example.backend.usuarios.service.ServicioPermisos.PUESTOS,
+                "paquetes", com.example.backend.usuarios.service.ServicioPermisos.PAQUETES);
+    }
+
     @GetMapping("/{id}/permisos")
     public java.util.List<String> permisosDe(@PathVariable Long id) {
         return permisos.deUsuario(id);
@@ -131,7 +137,8 @@ public class UsuarioController {
 
     @PutMapping("/{id}/permisos")
     public java.util.List<String> asignarPermisos(@PathVariable Long id, @RequestBody java.util.List<String> lista,
+                                                  @RequestParam(required = false) String motivo,
                                                   org.springframework.security.core.Authentication authentication) {
-        return permisos.asignar(id, lista, authentication.getName());
+        return permisos.asignar(id, lista, authentication.getName(), motivo);
     }
 }
