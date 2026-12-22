@@ -55,4 +55,21 @@ class SupervisionReportesTest {
         assertThat(deLaFuente).allMatch(c -> c.clave().equals(clave) && c.lotes() == 1);
         assertThat(deLaFuente.stream().mapToLong(ServicioAuditoria.ConsumoFuente::piezas).sum()).isEqualTo(piezasDe(clave, lote));
     }
+
+    @Test
+    void hu63_elGeneralSumaLosLotesYElDesgloseCuadraConLasEntregas() {
+        Map<String, Object> l = loteEntregado();
+        String clave = (String) l.get("clave"), lote = (String) l.get("lote");
+
+        var general = auditoria.entradasSalidas("FARMACIA", DESDE, HASTA, clave, null);
+        assertThat(general).singleElement().satisfies(g -> {
+            assertThat(g.existencia()).isEqualTo(haero.queryForObject("SELECT SUM(piezas) FROM farmacia_lote WHERE medicamento_clave = ?", Long.class, clave));
+            assertThat(g.salidas()).isPositive();
+        });
+        assertThat(auditoria.entradasSalidas("ALMACEN", DESDE, HASTA, null, null)).allMatch(g -> g.existencia() >= 0);
+
+        var partidas = auditoria.desglose(DESDE, HASTA, null, clave, lote, null, null);
+        assertThat(partidas).allMatch(x -> x.clave().equals(clave) && x.lote().equals(lote) && x.receta() != null);
+        assertThat(partidas.stream().mapToLong(ServicioAuditoria.Partida::piezas).sum()).isEqualTo(piezasDe(clave, lote));
+    }
 }

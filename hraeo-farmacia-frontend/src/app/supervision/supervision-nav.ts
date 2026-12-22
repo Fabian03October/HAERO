@@ -37,6 +37,7 @@ export const SUPERVISION_MENU: ItemMenu[] = [
     routerLink: '/supervision/auditoria',
     hijos: [
       { etiqueta: 'Consumo por fuente', routerLink: '/supervision/auditoria/consumo-fuente' },
+      { etiqueta: 'Entradas y salidas', routerLink: '/supervision/auditoria/entradas-salidas' },
     ],
   },
   {

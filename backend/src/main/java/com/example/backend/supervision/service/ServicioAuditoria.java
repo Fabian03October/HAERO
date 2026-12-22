@@ -53,6 +53,112 @@ public class ServicioAuditoria {
                 rs.getLong(5), rs.getInt(6)), conPrimero(SIN_FUENTE, p));
     }
 
+    public record EntradaSalida(String clave, String descripcion, long entradas, long salidas, long bajas, long ajustes, long existencia) {
+    }
+
+    /**
+     * HU63 CA1: por clave, lo que entró y salió en el periodo y lo que hay hoy, con los lotes sumados. Almacén cuenta
+     * cajas (entradas = recepción, alta inicial y lo que llegó por canje, préstamo o transferencia; salidas = a Farmacia
+     * y a otras instituciones; bajas = caducados); Farmacia cuenta piezas (entradas = recepciones, entradas directas y
+     * devoluciones; salidas = entregas y cajas de quirófano; bajas = caducados, daños y extravíos).
+     */
+    public List<EntradaSalida> entradasSalidas(String area, LocalDate desde, LocalDate hasta, String clave, String fuente) {
+        boolean almacen = "ALMACEN".equals(area);
+        List<Object> p = new ArrayList<>(List.of(Date.valueOf(desde), Date.valueOf(hasta.plusDays(1))));
+        String filtroMov = filtro("l.medicamento_clave", clave, p) + filtro("COALESCE(lf.fuente, '" + SIN_FUENTE + "')", fuente, p);
+        String filtroExis = filtro("l.medicamento_clave", clave, p) + filtro("COALESCE(lf.fuente, '" + SIN_FUENTE + "')", fuente, p);
+        String fuenteJoin = " LEFT JOIN lote_fuente lf ON lf.medicamento_clave = l.medicamento_clave AND lf.numero_lote = l.numero_lote ";
+        String sql = almacen ? """
+                SELECT y.clave, MAX(m.nombre_generico), SUM(y.entradas), SUM(y.salidas), SUM(y.bajas), SUM(y.ajustes), SUM(y.existencia)
+                FROM (
+                    SELECT l.medicamento_clave AS clave,
+                           SUM(CASE WHEN x.tipo IN ('ENTRADA', 'CARGA_INICIAL') OR (x.tipo NOT IN ('REUBICACION', 'AJUSTE', 'BAJA_CADUCIDAD') AND x.sentido = 'ENTRADA') THEN x.cantidad_cajas ELSE 0 END) AS entradas,
+                           SUM(CASE WHEN x.tipo = 'SALIDA' OR (x.tipo NOT IN ('REUBICACION', 'AJUSTE', 'BAJA_CADUCIDAD', 'ENTRADA', 'CARGA_INICIAL') AND x.sentido = 'SALIDA') THEN x.cantidad_cajas ELSE 0 END) AS salidas,
+                           SUM(CASE WHEN x.tipo = 'BAJA_CADUCIDAD' THEN x.cantidad_cajas ELSE 0 END) AS bajas,
+                           SUM(CASE WHEN x.tipo = 'AJUSTE' THEN CASE WHEN x.sentido = 'SALIDA' THEN -x.cantidad_cajas ELSE x.cantidad_cajas END ELSE 0 END) AS ajustes,
+                           0 AS existencia
+                    FROM movimiento x JOIN existencia e ON e.id = x.existencia_id JOIN lote l ON l.id = e.lote_id""" + fuenteJoin + """
+                    WHERE x.fecha >= ? AND x.fecha < ?""" + filtroMov + """
+                    GROUP BY l.medicamento_clave
+                    UNION ALL
+                    SELECT l.medicamento_clave, 0, 0, 0, 0, SUM(e.cantidad_cajas)
+                    FROM existencia e JOIN lote l ON l.id = e.lote_id""" + fuenteJoin + """
+                    WHERE 1 = 1""" + filtroExis + """
+                    GROUP BY l.medicamento_clave
+                ) y JOIN medicamento m ON m.clave = y.clave
+                GROUP BY y.clave HAVING SUM(y.entradas) + SUM(y.salidas) + SUM(y.bajas) + ABS(SUM(y.ajustes)) + SUM(y.existencia) > 0
+                ORDER BY y.clave
+                """ : """
+                SELECT y.clave, MAX(m.nombre_generico), SUM(y.entradas), SUM(y.salidas), SUM(y.bajas), SUM(y.ajustes), SUM(y.existencia)
+                FROM (
+                    SELECT l.medicamento_clave AS clave,
+                           SUM(CASE WHEN x.tipo IN ('RECEPCION', 'ENTRADA_DIRECTA', 'DEVOLUCION') AND x.piezas > 0 THEN x.piezas ELSE 0 END) AS entradas,
+                           SUM(CASE WHEN x.tipo IN ('ENTREGA', 'CAJA_QUIROFANO') THEN -x.piezas ELSE 0 END) AS salidas,
+                           SUM(CASE WHEN x.tipo = 'BAJA' THEN -x.piezas ELSE 0 END) AS bajas,
+                           SUM(CASE WHEN x.tipo NOT IN ('RECEPCION', 'ENTRADA_DIRECTA', 'DEVOLUCION', 'ENTREGA', 'CAJA_QUIROFANO', 'BAJA') THEN x.piezas ELSE 0 END) AS ajustes,
+                           0 AS existencia
+                    FROM farmacia_movimiento x JOIN farmacia_lote l ON l.id = x.farmacia_lote_id""" + fuenteJoin + """
+                    WHERE x.fecha >= ? AND x.fecha < ?""" + filtroMov + """
+                    GROUP BY l.medicamento_clave
+                    UNION ALL
+                    SELECT l.medicamento_clave, 0, 0, 0, 0, SUM(l.piezas)
+                    FROM farmacia_lote l""" + fuenteJoin + """
+                    WHERE 1 = 1""" + filtroExis + """
+                    GROUP BY l.medicamento_clave
+                ) y JOIN medicamento m ON m.clave = y.clave
+                GROUP BY y.clave HAVING SUM(y.entradas) + SUM(y.salidas) + SUM(y.bajas) + ABS(SUM(y.ajustes)) + SUM(y.existencia) > 0
+                ORDER BY y.clave
+                """;
+        return jdbc.query(sql, (rs, n) -> new EntradaSalida(rs.getString(1), rs.getString(2), rs.getLong(3), rs.getLong(4),
+                rs.getLong(5), rs.getLong(6), rs.getLong(7)), p.toArray());
+    }
+
+    public record Partida(java.time.LocalDateTime fecha, String area, String receta, String paciente, String expediente, String clave,
+                          String descripcion, String lote, String fuente, long piezas) {
+    }
+
+    static final int MAXIMO_DESGLOSE = 5000;
+
+    /**
+     * HU63 CA2: cada entrega de Farmacia (menos lo devuelto) con su paciente, lote y fuente: qué consumió un paciente o a
+     * quién se le dio un lote. Hasta MAXIMO_DESGLOSE renglones, los más recientes.
+     */
+    public List<Partida> desglose(LocalDate desde, LocalDate hasta, String area, String clave, String lote, String fuente, String paciente) {
+        List<Object> p = new ArrayList<>(List.of(SIN_FUENTE, Date.valueOf(desde), Date.valueOf(hasta.plusDays(1))));
+        String filtros = filtro("x.area", area, p) + filtro("x.clave", clave, p) + filtro("x.lote", lote, p) + filtro("x.fuente", fuente, p);
+        if (paciente != null && !paciente.isBlank()) {
+            String t = "%" + paciente.strip().replace("[", "[[]").replace("%", "[%]").replace("_", "[_]") + "%";
+            p.add(t);
+            p.add(t);
+            filtros += " AND (x.paciente LIKE ? OR x.expediente LIKE ?)";
+        }
+        return jdbc.query("SELECT TOP " + MAXIMO_DESGLOSE + """
+                 x.fecha, x.area, x.folio, x.paciente, x.expediente, x.clave, m.nombre_generico, x.lote, x.fuente, x.piezas
+                FROM (SELECT e.fecha, r.folio, r.paciente_nombre AS paciente, r.paciente_expediente AS expediente,
+                             fl.medicamento_clave AS clave, fl.numero_lote AS lote, p.piezas - p.piezas_devueltas AS piezas,
+                             COALESCE(lf.fuente, ?) AS fuente,\s""" + AREA_SQL + """
+                       AS area
+                      FROM farmacia_entrega_partida p
+                      JOIN farmacia_entrega e ON e.id = p.entrega_id
+                      JOIN farmacia_receta r ON r.id = e.receta_id
+                      JOIN farmacia_lote fl ON fl.id = p.farmacia_lote_id
+                      LEFT JOIN lote_fuente lf ON lf.medicamento_clave = fl.medicamento_clave AND lf.numero_lote = fl.numero_lote
+                      WHERE e.fecha >= ? AND e.fecha < ?) x
+                JOIN medicamento m ON m.clave = x.clave
+                WHERE x.piezas > 0\s""" + filtros + """
+                ORDER BY x.fecha DESC, x.folio
+                """, (rs, n) -> new Partida(rs.getTimestamp(1).toLocalDateTime(), rs.getString(2), rs.getString(3), rs.getString(4),
+                rs.getString(5), rs.getString(6), rs.getString(7), rs.getString(8), rs.getString(9), rs.getLong(10)), p.toArray());
+    }
+
+    /** Periodo de los reportes: la fecha inicial no puede ser después de la final ni abarcar más de 3 años. */
+    public static void validarPeriodo(LocalDate desde, LocalDate hasta) {
+        if (desde.isAfter(hasta) || desde.plusYears(3).isBefore(hasta)) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,
+                    "Elige un periodo válido: la fecha inicial antes de la final y no más de 3 años.");
+        }
+    }
+
     static String filtro(String columna, String valor, List<Object> p) {
         if (valor == null || valor.isBlank()) return "";
         p.add(valor.strip());

@@ -27,6 +27,28 @@ public class AuditoriaController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
             @RequestParam(required = false) String area, @RequestParam(required = false) String clave,
             @RequestParam(required = false) String fuente) {
+        ServicioAuditoria.validarPeriodo(desde, hasta);
         return servicio.consumoPorFuente(desde, hasta, area, clave, fuente);
+    }
+
+    @GetMapping("/entradas-salidas")
+    public List<ServicioAuditoria.EntradaSalida> entradasSalidas(
+            @RequestParam String area,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
+            @RequestParam(required = false) String clave, @RequestParam(required = false) String fuente) {
+        ServicioAuditoria.validarPeriodo(desde, hasta);
+        return servicio.entradasSalidas(area, desde, hasta, clave, fuente);
+    }
+
+    @GetMapping("/pacientes/desglose")
+    public List<ServicioAuditoria.Partida> desglose(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
+            @RequestParam(required = false) String area, @RequestParam(required = false) String clave,
+            @RequestParam(required = false) String lote, @RequestParam(required = false) String fuente,
+            @RequestParam(required = false) String paciente) {
+        ServicioAuditoria.validarPeriodo(desde, hasta);
+        return servicio.desglose(desde, hasta, area, clave, lote, fuente, paciente);
     }
 }
