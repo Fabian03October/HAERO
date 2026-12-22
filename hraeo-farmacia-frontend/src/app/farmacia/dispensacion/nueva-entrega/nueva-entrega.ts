@@ -393,6 +393,7 @@ export class NuevaEntrega {
         if (receta.estado === 'SURTIDA') {
           this.porResurtir.set(receta);
           this.motivoResurtir.set('');
+          this.revisarLoQueFalto(receta.folio);
           return;
         }
         this.porResurtir.set(null);
@@ -409,6 +410,34 @@ export class NuevaEntrega {
 
   // Receta parcial encontrada por folio: "¿Surtir lo que falta?".
   readonly porCompletar = signal<Receta | null>(null);
+
+  /**
+   * Receta ya surtida: medicamentos de su receta de Intelisis que nunca se surtieron porque no quedaron guardados
+   * (el médico los escribió sin clave o con una que no existe y en la primera visita no se eligió la correcta, o se
+   * quitaron sin motivo). Se pueden surtir sin reabrir lo demás de la receta.
+   */
+  readonly loQueFalto = signal<{ noGuardadas: ClaveNoGuardada[]; sinClave: string[] }>({ noGuardadas: [], sinClave: [] });
+
+  private revisarLoQueFalto(folio: string): void {
+    this.loQueFalto.set({ noGuardadas: [], sinClave: [] });
+    this.api.clavesNoGuardadas(folio).subscribe({
+      next: (lista) => { if (this.porResurtir()?.folio === folio) this.loQueFalto.update((f) => ({ ...f, noGuardadas: lista })); },
+    });
+    this.api.recetaDeIntelisis(folio).subscribe({
+      next: (r) => {
+        if (this.porResurtir()?.folio !== folio) return;
+        this.loQueFalto.update((f) => ({ ...f, sinClave: r.partidas.filter((p) => !p.enCatalogo).map((p) => p.medicamento) }));
+      },
+    });
+  }
+
+  /** Desde una receta ya surtida: se abre solo para lo que nunca se surtió (lo demás no se reabre). */
+  surtirLoQueFalto(): void {
+    const receta = this.porResurtir();
+    if (!receta) return;
+    this.porResurtir.set(null);
+    this.completarReceta(receta);
+  }
 
   completarReceta(receta: Receta): void {
         this.porCompletar.set(null);
@@ -434,13 +463,24 @@ export class NuevaEntrega {
             })),
         );
         this.claves().forEach((clave) => this.cargarFefo(clave.clave));
-        this.mostrarMensaje(`Completando la receta ${receta.folio}: se muestran solo las piezas pendientes de cada clave.`, 'info');
+        this.mostrarMensaje(receta.estado === 'SURTIDA'
+          ? `Receta ${receta.folio}: ya se había surtido. Solo se surte lo que nunca se guardó (abajo); lo demás no se reabre.`
+          : `Completando la receta ${receta.folio}: se muestran solo las piezas pendientes de cada clave.`, 'info');
         // Claves de la receta de Intelisis que no quedaron guardadas (se quitaron en otra visita): se proponen.
         this.noGuardadas.set([]);
         this.quitadas.set([]);
         this.api.clavesNoGuardadas(receta.folio).subscribe({
           next: (lista) => this.noGuardadas.set(lista),
           error: () => this.noGuardadas.set([]),
+        });
+        // Lo que el médico escribió sin clave del catálogo y nunca se surtió: también aquí se elige su clave.
+        this.sinClave.set([]);
+        this.api.recetaDeIntelisis(receta.folio).subscribe({
+          next: (r) => {
+            this.sinClave.set(r.partidas.filter((p) => !p.enCatalogo).map((p) => ({ claveIndicada: p.claveIndicada, medicamento: p.medicamento, cantidad: p.cantidad })));
+            this.buscarSugerenciasClave();
+          },
+          error: () => this.sinClave.set([]),
         });
   }
 
@@ -641,6 +681,27 @@ export class NuevaEntrega {
     this.clavePara.set(null);
     if (!cambio) return;
     const anterior = cambio.claveActual;
+    const receta = this.recetaExistente();
+    if (receta && !anterior) {
+      // Receta ya guardada: el cambio quedó para este folio, así que Intelisis ya la manda con la clave elegida (y con
+      // sus piezas bien calculadas). Se agrega como las claves que no se guardaron.
+      this.sinClave.update((lista) => lista.filter((s) => !(s.claveIndicada === cambio.claveIndicada && s.medicamento === cambio.medicamento)));
+      this.api.clavesNoGuardadas(receta.folio).subscribe({
+        next: (lista) => {
+          const deIntelisis = lista.find((n) => n.clave === nueva.clave);
+          this.noGuardadas.set(lista.filter((n) => n.clave !== nueva.clave && !this.claves().some((c) => c.clave === n.clave)));
+          if (deIntelisis && !this.claves().some((c) => c.clave === nueva.clave)) {
+            this.agregarNoGuardada(deIntelisis);
+            this.buscarSugerenciasClave();
+            this.mostrarMensaje(`${cambio.medicamento}: se surte con ${nueva.clave} (${nueva.nombre}). Escanea sus cajas.`, 'info');
+          } else {
+            this.mostrarMensaje(`Se guardó ${nueva.clave} para ${cambio.medicamento}, pero no se pudo agregar a esta receta. Vuelve a cargar el folio.`, 'warn');
+          }
+        },
+        error: () => this.mostrarMensaje('No se pudo releer la receta de Intelisis. Vuelve a cargar el folio.', 'warn'),
+      });
+      return;
+    }
     if (anterior) {
       this.cajas.update((lista) => lista.map((caja) => (caja.clave === anterior ? { ...caja, clave: '' } : caja)));
     } else {
@@ -1091,6 +1152,7 @@ export class NuevaEntrega {
     this.justificacionRepetida.set('');
     this.permitirRepetida.set(false);
     this.porCompletar.set(null);
+    this.loQueFalto.set({ noGuardadas: [], sinClave: [] });
     this.claves.set([]);
     this.porQuitar.set(null);
     this.quitadas.set([]);

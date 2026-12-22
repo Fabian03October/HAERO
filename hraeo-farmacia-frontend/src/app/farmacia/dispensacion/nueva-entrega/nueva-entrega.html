@@ -35,6 +35,22 @@
               }
             </div>
             <input [ngModel]="motivoResurtir()" (ngModelChange)="motivoResurtir.set($event)" maxlength="300" placeholder="Motivo del resurtido (o escribe otro)" aria-label="Motivo del resurtido" />
+            @if (loQueFalto().noGuardadas.length || loQueFalto().sinClave.length) {
+              <!-- Medicamentos de la receta del médico que nunca se surtieron (sin clave, clave mal escrita o quitados sin motivo). -->
+              <div class="no-guardadas" role="alert">
+                <strong>⚠ La receta del médico trae medicamentos que nunca se surtieron</strong>
+                <ul>
+                  @for (n of loQueFalto().noGuardadas; track n.clave) {
+                    <li><span><b>{{ n.clave }}</b> {{ n.medicamento }} · {{ n.piezasIndicadas }} pz</span></li>
+                  }
+                  @for (s of loQueFalto().sinClave; track s) {
+                    <li><span><b>Sin clave del catálogo</b> {{ s }}</span></li>
+                  }
+                </ul>
+                <small>Se surten sin reabrir lo demás de la receta: a lo que vino sin clave se le elige la clave correcta.</small>
+                <span class="en-linea"><button class="btn chico" type="button" (click)="surtirLoQueFalto()">Surtir lo que no se surtió</button></span>
+              </div>
+            }
             <div class="acciones">
               <button class="btn" type="button" [disabled]="resurtiendo() || !motivoResurtir().trim()" (click)="resurtir()">{{ resurtiendo() ? 'Abriendo…' : 'Resurtir esta receta' }}</button>
               <button class="link" type="button" (click)="porResurtir.set(null)">Cancelar</button>
@@ -314,7 +330,7 @@
                 </button>
               }
             }
-            @if (!recetaExistente() && sinClave().length) {
+            @if (sinClave().length) {
               <ul class="claves">
                 @for (s of sinClave(); track (s.claveIndicada ?? '') + s.medicamento) {
                   <li>

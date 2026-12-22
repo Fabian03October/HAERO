@@ -139,8 +139,11 @@ public class ServicioEntregas {
         } else if (Receta.CANCELADA.equals(receta.getEstado())) {
             // Reabierta: vuelve a quedar con lo que le falta; el estado se recalcula al guardar esta entrega.
             receta.setEstado(estado(receta));
-        } else if (Receta.SURTIDA.equals(receta.getEstado())) {
-            // HU28 CA2: el folio no se registra dos veces; una receta surtida ya no recibe entregas.
+        } else if (Receta.SURTIDA.equals(receta.getEstado()) && !traeClavesNuevas(receta, clavesPedidas)) {
+            // HU28 CA2: el folio no se registra dos veces; una receta surtida ya no recibe entregas. Excepción: un
+            // medicamento de su receta de Intelisis que nunca quedó guardado (el médico lo escribió sin clave o con una
+            // que no existe y en la primera visita no se eligió la correcta). agregarClavesDeIntelisis revisa que de
+            // verdad venga en la receta de Intelisis; lo demás de la receta no se reabre.
             throw new ResponseStatusException(HttpStatus.CONFLICT, "La receta " + receta.getFolio() + " ya se surtió por completo");
         } else if (vencida(receta)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "La receta " + receta.getFolio() + " venció: se surtió por primera vez el "
@@ -382,6 +385,13 @@ public class ServicioEntregas {
                     p.getCantidad() + (antes == null ? 0 : antes.piezasIndicadas())));
         }
         return new ArrayList<>(porClave.values());
+    }
+
+    /** La entrega trae alguna clave que todavía no está guardada en la receta (se agrega de su receta de Intelisis). */
+    private static boolean traeClavesNuevas(Receta receta, List<ClaveRecetaRequest> pedidas) {
+        Set<String> yaEstan = new HashSet<>();
+        receta.getClaves().forEach(c -> yaEstan.add(c.getMedicamento().getClave()));
+        return pedidas.stream().map(p -> ServicioInventarioFarmacia.texto(p.getClave())).anyMatch(c -> c != null && !yaEstan.contains(c));
     }
 
     private void agregarClavesDeIntelisis(Receta receta, Map<String, ClaveReceta> porClave, List<ClaveRecetaRequest> pedidas) {

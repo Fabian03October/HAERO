@@ -188,6 +188,57 @@ class ServicioEntregasClavesQuitadasTest {
         verify(quitadas, never()).save(any());
     }
 
+    /** Receta surtida: todo lo guardado ya se entregó, pero en Intelisis venía un medicamento que nunca se guardó. */
+    private void surtida() {
+        espironolactona.setPiezasEntregadas(180);
+        receta.setEstado(Receta.SURTIDA);
+    }
+
+    @Test
+    void recetaSurtida_seSurteElMedicamentoQueNuncaSeGuardo_sinReabrirLoDemas() {
+        surtida();
+        when(lotes.findByMedicamentoClave(DILTIAZEM)).thenReturn(List.of(lote(DILTIAZEM, 8L)));
+        RegistrarEntregaRequest pedido = new RegistrarEntregaRequest();
+        pedido.setFolioReceta("400582");
+        pedido.setClaves(List.of(clave(DILTIAZEM, 180, null)));
+        pedido.setCajas(List.of(caja(DILTIAZEM, 180)));
+
+        servicio.registrar(pedido, "juan");
+
+        assertThat(receta.getClaves()).extracting(c -> c.getMedicamento().getClave()).containsExactly(ESPIRONOLACTONA, DILTIAZEM);
+        assertThat(espironolactona.getPiezasIndicadas()).isEqualTo(180);
+        assertThat(espironolactona.getPiezasEntregadas()).isEqualTo(180);
+        assertThat(receta.getClaves().get(1).getPiezasEntregadas()).isEqualTo(180);
+        assertThat(receta.getEstado()).isEqualTo(Receta.SURTIDA);
+    }
+
+    @Test
+    void recetaSurtida_sinMedicamentoNuevo_sigueBloqueada() {
+        surtida();
+        RegistrarEntregaRequest pedido = new RegistrarEntregaRequest();
+        pedido.setFolioReceta("400582");
+        pedido.setClaves(List.of());
+        pedido.setCajas(List.of(caja(ESPIRONOLACTONA, 30)));
+
+        assertThatThrownBy(() -> servicio.registrar(pedido, "juan"))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("ya se surtió por completo");
+    }
+
+    @Test
+    void recetaSurtida_unaClaveQueNoVieneEnIntelisis_seRechaza() {
+        surtida();
+        when(inventario.medicamento("010.000.9999.00")).thenReturn(medicamento("010.000.9999.00"));
+        RegistrarEntregaRequest pedido = new RegistrarEntregaRequest();
+        pedido.setFolioReceta("400582");
+        pedido.setClaves(List.of(clave("010.000.9999.00", 30, null)));
+        pedido.setCajas(List.of(caja("010.000.9999.00", 30)));
+
+        assertThatThrownBy(() -> servicio.registrar(pedido, "juan"))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("no está en la receta 400582");
+    }
+
     private static Medicamento medicamento(String clave) {
         Medicamento m = new Medicamento();
         m.setClave(clave);
