@@ -27,6 +27,7 @@ export const SUPERVISION_MENU: ItemMenu[] = [
       { etiqueta: 'Existencias de Farmacia', routerLink: '/supervision/farmacia/existencias' },
       { etiqueta: 'Surtidos y hojas de baja', routerLink: '/supervision/farmacia/hojas-baja' },
       { etiqueta: 'Trazabilidad', routerLink: '/supervision/farmacia/trazabilidad' },
+      { etiqueta: 'Responsables por clave', routerLink: '/supervision/farmacia/responsables' },
     ],
   },
   {

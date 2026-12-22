@@ -1,0 +1,86 @@
+<div class="panel">
+  <app-topbar
+    [nombreCompleto]="session.usuarioActual()?.nombreCompleto ?? ''"
+    [rol]="rolEtiqueta[session.usuarioActual()!.rol]"
+  />
+  <div class="shell">
+    <app-sidebar [items]="items" />
+    <main class="main">
+      <div class="page">
+        <header class="hero">
+          <div>
+            <p class="eyebrow">Responsables</p>
+            <h1>Químicos responsables por clave</h1>
+            <p class="hero-text">Cada clave tiene un químico a cargo: a él le llegan los avisos de caducidad de sus claves. {{ puedeAsignar ? 'Tú las asignas como jefa de área.' : 'Las asigna la jefa de área.' }}</p>
+          </div>
+        </header>
+
+        @if (error()) { <div class="banner error flota">{{ error() }} <button class="link" type="button" (click)="error.set('')">✕</button></div> }
+        @if (aviso()) { <div class="banner info flota">{{ aviso() }} <button class="link" type="button" (click)="aviso.set('')">✕</button></div> }
+
+        @if (puedeAsignar) {
+          <section class="card asignar">
+            <h2>Asignar claves</h2>
+            <div class="campos">
+              <label>Químico
+                <select [ngModel]="quimicoId()" (ngModelChange)="quimicoId.set($event)">
+                  <option [ngValue]="null">— Sin responsable (quitar) —</option>
+                  @for (q of quimicos(); track q.id) { <option [ngValue]="q.id">{{ q.nombre }}</option> }
+                </select>
+              </label>
+              <label>Claves (una por renglón o separadas por coma)
+                <textarea rows="4" [ngModel]="clavesTexto()" (ngModelChange)="clavesTexto.set($event)" placeholder="Ej. 010.000.0101.00"></textarea>
+              </label>
+              <label>Motivo (opcional)
+                <input type="text" maxlength="150" [ngModel]="motivo()" (ngModelChange)="motivo.set($event)" placeholder="Ej. Reparto de claves de diciembre" />
+              </label>
+            </div>
+            <button class="btn" type="button" [disabled]="guardando()" (click)="asignar()">{{ guardando() ? 'Guardando…' : 'Asignar ' + claves().length + (claves().length === 1 ? ' clave' : ' claves') }}</button>
+          </section>
+        }
+
+        <section class="card">
+          <div class="barra">
+            <input class="buscar" [ngModel]="filtro()" (ngModelChange)="filtro.set($event)" placeholder="Buscar químico, clave o medicamento" />
+          </div>
+          @if (cargando()) {
+            <p class="empty-box">Cargando…</p>
+          } @else {
+            <div class="columnas">
+              <div>
+                <h2>Por químico</h2>
+                @for (g of porQuimico(); track g.quimico) {
+                  <details class="grupo">
+                    <summary><strong>{{ g.quimico }}</strong> · {{ g.claves.length }} {{ g.claves.length === 1 ? 'clave' : 'claves' }}</summary>
+                    <ul>
+                      @for (a of g.claves; track a.clave) {
+                        <li><strong>{{ a.clave }}</strong> {{ a.medicamento }} <small class="sub">· {{ a.asignadoPor }}, {{ fecha(a.asignadoEn) }}</small>
+                          @if (puedeAsignar) { <button class="link" type="button" (click)="quitar(a)">Quitar</button> }
+                        </li>
+                      }
+                    </ul>
+                  </details>
+                } @empty {
+                  <p class="empty-box">Ninguna clave tiene responsable todavía.</p>
+                }
+              </div>
+              <div>
+                <h2>Sin responsable <span class="pill warning">{{ sinResponsableFiltradas().length }}</span></h2>
+                <p class="sub">Claves con existencia en Farmacia que nadie tiene a su cargo.</p>
+                <ul class="sin-responsable">
+                  @for (c of sinResponsableFiltradas(); track c.clave) {
+                    <li><strong>{{ c.clave }}</strong> {{ c.medicamento }} <small class="sub">· {{ c.piezas.toLocaleString('es-MX') }} pz</small>
+                      @if (puedeAsignar) { <button class="link" type="button" (click)="agregar(c.clave)">+ Agregar</button> }
+                    </li>
+                  } @empty {
+                    <li class="empty-box">Todas las claves tienen responsable.</li>
+                  }
+                </ul>
+              </div>
+            </div>
+          }
+        </section>
+      </div>
+    </main>
+  </div>
+</div>

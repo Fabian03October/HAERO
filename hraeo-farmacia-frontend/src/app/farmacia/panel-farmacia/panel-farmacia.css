@@ -22,3 +22,5 @@
 .card-foot .hu { margin-left: 6px; }
 
 .nota-minimo { margin: 10px 0 0; color: var(--color-text-muted); font-size: 12px; }
+.mis-claves ul { margin: 8px 0 0; padding-left: 18px; font-size: 13px; display: grid; gap: 2px; }
+.mis-claves summary { cursor: pointer; }

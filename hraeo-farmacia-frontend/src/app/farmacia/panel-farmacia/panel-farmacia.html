@@ -15,6 +15,17 @@
           </div>
         </header>
 
+        @if (misPorCaducar().length) {
+          <details class="banner warn mis-claves">
+            <summary><strong>Tus claves: {{ misPorCaducar().length }} {{ misPorCaducar().length === 1 ? 'lote por caducar' : 'lotes por caducar' }}</strong> (eres responsable de estas claves)</summary>
+            <ul>
+              @for (l of misPorCaducar(); track l.clave + l.lote) {
+                <li><strong>{{ l.clave }}</strong> {{ l.medicamento }} · lote {{ l.lote }} · caduca {{ l.caducidad }} · {{ l.piezas.toLocaleString('es-MX') }} pz</li>
+              }
+            </ul>
+          </details>
+        }
+
         @if (diaPendiente(); as dia) {
           <a class="aviso-baja" routerLink="/farmacia/baja-intelisis">
             <strong>Falta dar de baja en Intelisis el día {{ dia.fecha }}</strong>

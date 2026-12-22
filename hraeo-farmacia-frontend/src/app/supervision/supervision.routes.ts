@@ -14,6 +14,7 @@ import { roleGuard } from '../auth/role-guard';
 import { ExistenciasFarmacia } from '../farmacia/inventario/existencias/existencias-farmacia';
 import { HojasBaja } from '../farmacia/hojas-baja/hojas-baja';
 import { Trazabilidad } from '../farmacia/trazabilidad/trazabilidad';
+import { Responsables } from '../farmacia/responsables/responsables';
 
 export const SUPERVISION_ROUTES: Routes = [
   { path: '', component: PanelSupervision, canActivate: [roleGuard], data: { roles: ['SUPERVISION'] } },
@@ -39,6 +40,7 @@ export const SUPERVISION_ROUTES: Routes = [
   { path: 'farmacia/existencias', component: ExistenciasFarmacia, canActivate: [roleGuard], data: { roles: ['SUPERVISION'] } },
   { path: 'farmacia/hojas-baja', component: HojasBaja, canActivate: [roleGuard], data: { roles: ['SUPERVISION'] } },
   { path: 'farmacia/trazabilidad', component: Trazabilidad, canActivate: [roleGuard], data: { roles: ['SUPERVISION'] } },
+  { path: 'farmacia/responsables', component: Responsables, canActivate: [roleGuard], data: { roles: ['SUPERVISION'] } },
   // Reportes que el documento de la Iteración 2 deja anunciados (HU18, HU19, HU20).
   {
     path: 'reportes',

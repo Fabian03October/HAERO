@@ -41,6 +41,7 @@ export const FARMACIA_MENU: ItemMenu[] = [
       { etiqueta: 'Devolución de stock (alta)', routerLink: '/farmacia/inventario/altas' },
       { etiqueta: 'Existencias', routerLink: '/farmacia/inventario/existencias' },
       { etiqueta: 'Caducados y mermas', routerLink: '/farmacia/inventario/bajas' },
+      { etiqueta: 'Responsables por clave', routerLink: '/farmacia/responsables' },
       // Se hace una sola vez: después de guardarlo desaparece del menú.
       { etiqueta: 'Inventario inicial', routerLink: '/farmacia/inventario/alta-inicial', oculto: inventarioInicialCerrado },
     ],

@@ -1,0 +1,10 @@
+.asignar .campos { display: grid; grid-template-columns: 1fr 2fr 1.5fr; gap: 12px; margin: 10px 0; }
+.asignar label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
+.asignar textarea { font-family: inherit; resize: vertical; }
+.columnas { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 12px; }
+.columnas h2 { font-size: 16px; margin: 0 0 6px; }
+.grupo { border: 1px solid var(--color-border); border-radius: 10px; padding: 8px 12px; margin-bottom: 8px; }
+.grupo summary { cursor: pointer; }
+.grupo ul, .sin-responsable { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 4px; font-size: 13px; }
+.sin-responsable { max-height: 560px; overflow: auto; }
+@media (max-width: 900px) { .asignar .campos, .columnas { grid-template-columns: 1fr; } }

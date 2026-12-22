@@ -6,6 +6,7 @@ import { Sidebar } from '../../shared/sidebar/sidebar';
 import { folioSolicitud } from '../../almacen/almacen-api';
 import { FARMACIA_MENU } from '../farmacia-nav';
 import { FarmaciaApi, StockMinimoFarmacia } from '../farmacia-api';
+import { LotePorCaducar, ResponsablesApi } from '../responsables/responsables-api';
 
 // Renglones que se muestran en las tablas del Inicio; el resto se ve en su pantalla.
 const RENGLONES_EN_INICIO = 5;
@@ -76,7 +77,11 @@ export class PanelFarmacia {
   readonly bajoMinimo = signal<StockMinimoFarmacia | null>(null);
   readonly sinPedir = computed(() => this.bajoMinimo()?.claves.filter((c) => !c.pedidoAbierto) ?? []);
 
+  // HU59: aviso de caducidad de las claves a cargo de quien entró.
+  readonly misPorCaducar = signal<LotePorCaducar[]>([]);
+
   constructor() {
+    inject(ResponsablesApi).misPorCaducar().subscribe({ next: (l) => this.misPorCaducar.set(l), error: () => this.misPorCaducar.set([]) });
     this.api.bajoMinimo().subscribe({ next: (r) => this.bajoMinimo.set(r), error: () => this.bajoMinimo.set(null) });
     const hoy = this.diaIso(new Date());
     this.api.corte(hoy).subscribe({
