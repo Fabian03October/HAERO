@@ -11,6 +11,7 @@ import { ReporteCanjes } from './reportes/canjes/reporte-canjes';
 import { ReporteExternos } from './reportes/externos/reporte-externos';
 import { ComparacionIntelisis } from '../almacen/recepcion-almacen/intelisis/comparacion-intelisis';
 import { roleGuard } from '../auth/role-guard';
+import { DocumentosFirmados } from './documentos/documentos-firmados';
 import { ExistenciasFarmacia } from '../farmacia/inventario/existencias/existencias-farmacia';
 import { HojasBaja } from '../farmacia/hojas-baja/hojas-baja';
 import { Trazabilidad } from '../farmacia/trazabilidad/trazabilidad';
@@ -52,6 +53,7 @@ export const SUPERVISION_ROUTES: Routes = [
       { path: 'mermas', component: ReporteMermas },
       { path: 'canjes', component: ReporteCanjes },
       { path: 'instituciones', component: ReporteExternos },
+      { path: 'documentos', component: DocumentosFirmados },
     ],
   },
 ];

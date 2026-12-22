@@ -88,8 +88,9 @@ public class ServicioEntradasAlmacen {
                    l.cajas_red_fria, l.motivo_red_fria, l.movimiento_intelisis, l.observaciones,
                    (SELECT TOP 1 u.nombre_completo FROM existencia e JOIN movimiento mv ON mv.existencia_id = e.id
                       JOIN usuario u ON u.id = mv.usuario_id WHERE e.lote_id = l.id AND mv.tipo = 'ENTRADA' ORDER BY mv.id) AS usuario,
-                   (SELECT STRING_AGG(CONCAT(e.ubicacion, ': ', e.cantidad_cajas, CASE WHEN e.red_fria = 1 THEN ' en red fría' ELSE '' END), ', ')
-                      FROM existencia e WHERE e.lote_id = l.id) AS ubicaciones
+                   -- FOR XML PATH en lugar de STRING_AGG: producción es SQL Server 2012.
+                   STUFF((SELECT ', ' + e.ubicacion + ': ' + CAST(e.cantidad_cajas AS VARCHAR(10)) + CASE WHEN e.red_fria = 1 THEN ' en red fría' ELSE '' END
+                      FROM existencia e WHERE e.lote_id = l.id FOR XML PATH(''), TYPE).value('.', 'NVARCHAR(MAX)'), 1, 2, '') AS ubicaciones
             FROM lote l
             JOIN medicamento m ON m.clave = l.medicamento_clave
             LEFT JOIN pedido p ON p.id = l.pedido_id

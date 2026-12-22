@@ -136,6 +136,24 @@
             }
           </section>
         </div>
+        <section class="card">
+          <h2>Despachos recibidos</h2>
+          <p class="sub">Sube el vale de cada despacho firmado (PDF o foto). Mientras falte, al químico responsable de esas claves le sale el aviso.</p>
+          <table class="tabla-recibidos">
+            <thead><tr><th>Solicitud</th><th>Recibió</th><th>Fecha</th><th>Claves</th><th class="number">Cajas</th><th>Vale firmado</th></tr></thead>
+            <tbody>
+              @for (r of recibidos(); track r.id) {
+                <tr>
+                  <td><strong>{{ r.folio }}</strong></td><td>{{ r.usuario }}</td><td>{{ r.fecha | date: 'dd/MM/yyyy HH:mm' }}</td>
+                  <td><small>{{ r.claves.join(', ') }}</small></td><td class="number">{{ r.cajas }}</td>
+                  <td><app-documento-firmado tipo="DESPACHO" [referencia]="r.id" [doc]="firmados()[r.id]" [puedeSubir]="true" (subido)="ponerFirmado($event)" /></td>
+                </tr>
+              } @empty {
+                <tr><td colspan="6" class="empty-box">Todavía no se ha recibido ningún despacho.</td></tr>
+              }
+            </tbody>
+          </table>
+        </section>
       </div>
     </main>
   </div>

@@ -22,6 +22,20 @@
             <button class="link" type="button" (click)="noContarHoy()">Ahora no</button>
           </div>
         }
+        @if (docsPendientes().length) {
+          <details class="banner warn mis-claves">
+            <summary><strong>Faltan {{ docsPendientes().length }} {{ docsPendientes().length === 1 ? 'documento firmado' : 'documentos firmados' }}</strong> de tus claves</summary>
+            <ul>
+              @for (d of docsPendientes(); track d.tipo + d.referenciaId) {
+                <li>
+                  @if (d.tipo === 'ACTA') { Acta <strong>{{ d.folio }}</strong>: pídele a Almacén que suba el acta firmada. }
+                  @else { Despacho <strong>{{ d.folio }}</strong>: sube el vale firmado en <a routerLink="/farmacia/inventario/recepcion">Recepción de despachos</a>. }
+                  <small class="sub">{{ d.claves }}</small>
+                </li>
+              }
+            </ul>
+          </details>
+        }
         @if (misPorCaducar().length) {
           <details class="banner warn mis-claves">
             <summary><strong>Tus claves: {{ misPorCaducar().length }} {{ misPorCaducar().length === 1 ? 'lote por caducar' : 'lotes por caducar' }}</strong> (eres responsable de estas claves)</summary>

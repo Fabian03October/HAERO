@@ -7,6 +7,7 @@ import { folioSolicitud } from '../../almacen/almacen-api';
 import { FARMACIA_MENU } from '../farmacia-nav';
 import { FarmaciaApi, StockMinimoFarmacia } from '../farmacia-api';
 import { LotePorCaducar, ResponsablesApi } from '../responsables/responsables-api';
+import { DocumentosFirmadosApi, PendienteDocumento } from '../../shared/documento-firmado/documentos-firmados-api';
 
 // Renglones que se muestran en las tablas del Inicio; el resto se ve en su pantalla.
 const RENGLONES_EN_INICIO = 5;
@@ -79,6 +80,8 @@ export class PanelFarmacia {
 
   // HU59: aviso de caducidad de las claves a cargo de quien entró.
   readonly misPorCaducar = signal<LotePorCaducar[]>([]);
+  // HU61: actas y vales sin documento firmado de mis claves.
+  readonly docsPendientes = signal<PendienteDocumento[]>([]);
 
   // HU60: se pregunta una vez al día a quien tiene claves a su cargo; "Ahora no" lo guarda en esta computadora.
   private readonly hoyConteo = new Date().toDateString();
@@ -95,6 +98,7 @@ export class PanelFarmacia {
 
   constructor() {
     inject(ResponsablesApi).miConteo().subscribe({ next: (l) => this.tieneClaves.set(l.length > 0 && l.every((x) => x.conteo1 === null)), error: () => this.tieneClaves.set(false) });
+    inject(DocumentosFirmadosApi).pendientes().subscribe({ next: (l) => this.docsPendientes.set(l), error: () => this.docsPendientes.set([]) });
     inject(ResponsablesApi).misPorCaducar().subscribe({ next: (l) => this.misPorCaducar.set(l), error: () => this.misPorCaducar.set([]) });
     this.api.bajoMinimo().subscribe({ next: (r) => this.bajoMinimo.set(r), error: () => this.bajoMinimo.set(null) });
     const hoy = this.diaIso(new Date());

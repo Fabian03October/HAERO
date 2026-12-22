@@ -38,6 +38,7 @@ export const SUPERVISION_MENU: ItemMenu[] = [
       { etiqueta: 'Mermas por caducidad', routerLink: '/supervision/reportes/mermas' },
       { etiqueta: 'Trazabilidad de canjes', routerLink: '/supervision/reportes/canjes' },
       { etiqueta: 'Otras instituciones', routerLink: '/supervision/reportes/instituciones' },
+      { etiqueta: 'Documentos firmados', routerLink: '/supervision/reportes/documentos' },
     ],
   },
 ];

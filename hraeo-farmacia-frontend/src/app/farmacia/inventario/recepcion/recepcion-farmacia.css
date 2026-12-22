@@ -1,0 +1,3 @@
+.tabla-recibidos { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tabla-recibidos th, .tabla-recibidos td { padding: 6px 8px; border-bottom: 1px solid var(--color-border); text-align: left; }
+.tabla-recibidos .number { text-align: right; }

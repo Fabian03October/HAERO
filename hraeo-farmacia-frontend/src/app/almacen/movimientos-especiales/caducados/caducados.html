@@ -161,6 +161,9 @@
             <td class="acciones-acta">
               <button type="button" class="link-button" (click)="abrir(a)">{{ abierta() === a.id ? 'Cerrar' : a.estatus === 'ENVIADA' && puedeRecibir() ? 'Revisar y recibir' : 'Ver' }}</button>
               <button type="button" class="link-button" (click)="imprimirActa(a)">🖨 Acta</button>
+              @if (a.estatus === 'RECIBIDA') {
+                <app-documento-firmado tipo="ACTA" [referencia]="a.id" [doc]="firmados()[a.id]" [puedeSubir]="puedeRecibir()" (subido)="ponerFirmado($event)" />
+              }
             </td>
           </tr>
           @if (abierta() === a.id) {

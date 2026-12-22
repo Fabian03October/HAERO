@@ -1,3 +1,5 @@
+import { DocumentoFirmadoBoton } from '../../../shared/documento-firmado/documento-firmado';
+import { DocumentoFirmado, DocumentosFirmadosApi } from '../../../shared/documento-firmado/documentos-firmados-api';
 import { Paginacion, Paginador } from '../../../shared/paginador/paginador';
 import { Component, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
@@ -13,7 +15,7 @@ import { SolicitudesAlmacen, formatoCaducidad } from '../../solicitudes-almacen'
 // lo que quede pendiente se puede mover a mano.
 @Component({
   selector: 'app-caducados',
-  imports: [Paginador, DatePipe, FormsModule],
+  imports: [Paginador, DatePipe, FormsModule, DocumentoFirmadoBoton],
   templateUrl: './caducados.html',
   styleUrls: ['../../recepcion-almacen/recepcion-comun.css', '../../despacho/despacho-comun.css', '../movimientos-comun.css', './caducados.css'],
 })
@@ -63,6 +65,11 @@ export class Caducados {
   protected readonly motivoActa = MOTIVO_ACTA;
   protected readonly diasSinRecibir = diasSinRecibir;
   readonly actas = signal<ActaCaducos[]>([]);
+  // HU61: acta firmada de cada acta (por id).
+  readonly firmados = signal<Record<number, DocumentoFirmado>>({});
+  ponerFirmado(d: DocumentoFirmado): void {
+    this.firmados.set({ ...this.firmados(), [d.referenciaId]: d });
+  }
   readonly porRecibir = computed(() => this.actas().filter((a) => a.estatus === 'ENVIADA'));
   readonly abierta = signal<number | null>(null);
   // Lo recibido por partida (por omisión, lo enviado) y el motivo si llegó distinto.
@@ -71,12 +78,15 @@ export class Caducados {
   readonly recibiendo = signal(false);
   readonly puedeRecibir = computed(() => this.session.usuarioActual()?.rol === 'ALMACEN');
 
+  private readonly documentos = inject(DocumentosFirmadosApi);
+
   constructor() {
     this.cargarActas();
   }
 
   private cargarActas(): void {
     this.api.actasCaducos().subscribe({ next: (lista) => this.actas.set(lista), error: () => this.actas.set([]) });
+    this.documentos.deTipo('ACTA').subscribe({ next: (m) => this.firmados.set(m), error: () => this.firmados.set({}) });
   }
 
   abrir(acta: ActaCaducos): void {
