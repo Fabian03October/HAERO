@@ -15,6 +15,13 @@
           </div>
         </header>
 
+        @if (preguntarConteo()) {
+          <div class="banner info mis-claves">
+            <strong>¿Quieres contar tus claves hoy?</strong> Es opcional: tus movimientos se guardan igual.
+            <a class="btn chico" routerLink="/farmacia/responsables/mi-conteo">Contar mis claves</a>
+            <button class="link" type="button" (click)="noContarHoy()">Ahora no</button>
+          </div>
+        }
         @if (misPorCaducar().length) {
           <details class="banner warn mis-claves">
             <summary><strong>Tus claves: {{ misPorCaducar().length }} {{ misPorCaducar().length === 1 ? 'lote por caducar' : 'lotes por caducar' }}</strong> (eres responsable de estas claves)</summary>

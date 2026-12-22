@@ -37,10 +37,72 @@ public class ServicioResponsables {
     public record LotePorCaducar(String clave, String medicamento, String lote, LocalDate caducidad, int piezas) {
     }
 
-    private final JdbcTemplate haero;
+    /** HU60: un lote de mis claves con lo que dice el sistema y lo contado hoy (null = aún no). */
+    public record LoteAContar(long loteId, String clave, String medicamento, String lote, LocalDate caducidad, String estante,
+                              String folioEstante, int sistema, Integer conteo1, Integer conteo2, Integer conteo3) {
+    }
 
-    public ServicioResponsables(JdbcTemplate haero) {
+    /** HU60: un conteo registrado, para la jefa de área y Supervisión. */
+    public record ConteoRegistrado(LocalDate dia, String quimico, String clave, String lote, String estante, int numero,
+                                   int cantidad, int sistema, LocalDateTime registradoEn) {
+    }
+
+    private final JdbcTemplate haero;
+    private final ServicioFolioEstante folios;
+
+    public ServicioResponsables(JdbcTemplate haero, ServicioFolioEstante folios) {
         this.haero = haero;
+        this.folios = folios;
+    }
+
+    /** Lotes con existencia de las claves a cargo del químico, en orden de estante, con sus conteos de hoy. */
+    public List<LoteAContar> miConteo(String nombreUsuario) {
+        Map<String, String> folio = folios.folios(ServicioConteoInicial.FARMACIA);
+        List<LoteAContar> lista = haero.query("""
+                SELECT l.id, l.medicamento_clave, m.nombre_generico, l.numero_lote, l.caducidad, l.ubicacion, l.piezas,
+                       (SELECT cantidad FROM conteo_responsable c WHERE c.farmacia_lote_id = l.id AND c.usuario_id = u.id AND c.dia = :hoy AND c.numero = 1),
+                       (SELECT cantidad FROM conteo_responsable c WHERE c.farmacia_lote_id = l.id AND c.usuario_id = u.id AND c.dia = :hoy AND c.numero = 2),
+                       (SELECT cantidad FROM conteo_responsable c WHERE c.farmacia_lote_id = l.id AND c.usuario_id = u.id AND c.dia = :hoy AND c.numero = 3)
+                FROM farmacia_lote l JOIN medicamento m ON m.clave = l.medicamento_clave
+                JOIN clave_responsable r ON r.medicamento_clave = l.medicamento_clave JOIN usuario u ON u.id = r.usuario_id
+                WHERE u.nombre_usuario = ? AND l.piezas > 0""".replace(":hoy", "'" + LocalDate.now() + "'"),
+                (rs, i) -> new LoteAContar(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getDate(5).toLocalDate(),
+                        rs.getString(6), rs.getString(6) == null ? null : folio.get(rs.getString(6).trim()), rs.getInt(7),
+                        (Integer) rs.getObject(8), (Integer) rs.getObject(9), (Integer) rs.getObject(10)), nombreUsuario);
+        return lista.stream().sorted(java.util.Comparator
+                .comparing((LoteAContar l) -> l.estante() == null ? "\uffff" : l.estante().trim(), ServicioFolioEstante.ORDEN_ESTANTE)
+                .thenComparing(LoteAContar::clave).thenComparing(LoteAContar::lote)).toList();
+    }
+
+    /** Guarda (o corrige el mismo día) el conteo 1, 2 o 3 de un lote de sus claves. No mueve la existencia. */
+    @Transactional
+    public LoteAContar contar(String nombreUsuario, long loteId, int numero, int cantidad) {
+        if (numero < 1 || numero > 3) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El conteo es el 1, el 2 o el 3");
+        if (cantidad < 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La cantidad no puede ser negativa");
+        LoteAContar lote = miConteo(nombreUsuario).stream().filter(l -> l.loteId() == loteId).findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ese lote no es de tus claves"));
+        long usuarioId = haero.queryForObject("SELECT id FROM usuario WHERE nombre_usuario = ?", Long.class, nombreUsuario);
+        Timestamp ahora = Timestamp.valueOf(LocalDateTime.now());
+        int cambiados = haero.update("""
+                UPDATE conteo_responsable SET cantidad = ?, sistema = ?, registrado_en = ?
+                WHERE farmacia_lote_id = ? AND usuario_id = ? AND dia = ? AND numero = ?""",
+                cantidad, lote.sistema(), ahora, loteId, usuarioId, java.sql.Date.valueOf(LocalDate.now()), numero);
+        if (cambiados == 0) {
+            haero.update("""
+                    INSERT INTO conteo_responsable (farmacia_lote_id, usuario_id, dia, numero, cantidad, sistema, registrado_en)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)""", loteId, usuarioId, java.sql.Date.valueOf(LocalDate.now()), numero, cantidad, lote.sistema(), ahora);
+        }
+        return miConteo(nombreUsuario).stream().filter(l -> l.loteId() == loteId).findFirst().orElseThrow();
+    }
+
+    public List<ConteoRegistrado> conteos(LocalDate desde, LocalDate hasta) {
+        return haero.query("""
+                SELECT c.dia, u.nombre_completo, l.medicamento_clave, l.numero_lote, l.ubicacion, c.numero, c.cantidad, c.sistema, c.registrado_en
+                FROM conteo_responsable c JOIN farmacia_lote l ON l.id = c.farmacia_lote_id JOIN usuario u ON u.id = c.usuario_id
+                WHERE c.dia BETWEEN ? AND ? ORDER BY c.dia DESC, u.nombre_completo, l.medicamento_clave, l.numero_lote, c.numero""",
+                (rs, i) -> new ConteoRegistrado(rs.getDate(1).toLocalDate(), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5),
+                        rs.getInt(6), rs.getInt(7), rs.getInt(8), rs.getTimestamp(9).toLocalDateTime()),
+                java.sql.Date.valueOf(desde), java.sql.Date.valueOf(hasta));
     }
 
     public List<Asignacion> asignaciones() {

@@ -42,6 +42,7 @@ export const FARMACIA_MENU: ItemMenu[] = [
       { etiqueta: 'Existencias', routerLink: '/farmacia/inventario/existencias' },
       { etiqueta: 'Caducados y mermas', routerLink: '/farmacia/inventario/bajas' },
       { etiqueta: 'Responsables por clave', routerLink: '/farmacia/responsables' },
+      { etiqueta: 'Contar mis claves', routerLink: '/farmacia/responsables/mi-conteo' },
       // Se hace una sola vez: después de guardarlo desaparece del menú.
       { etiqueta: 'Inventario inicial', routerLink: '/farmacia/inventario/alta-inicial', oculto: inventarioInicialCerrado },
     ],

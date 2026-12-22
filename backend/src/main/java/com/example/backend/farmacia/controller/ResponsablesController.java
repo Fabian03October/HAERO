@@ -37,6 +37,28 @@ public class ResponsablesController {
         return servicio.misPorCaducar(authentication.getName());
     }
 
+    /** HU60: mis lotes para contar, con los conteos de hoy. */
+    @GetMapping("/mi-conteo")
+    public List<ServicioResponsables.LoteAContar> miConteo(Authentication authentication) {
+        return servicio.miConteo(authentication.getName());
+    }
+
+    public record Conteo(long loteId, int numero, int cantidad) {
+    }
+
+    @PutMapping("/mi-conteo")
+    public ServicioResponsables.LoteAContar contar(@RequestBody Conteo conteo, Authentication authentication) {
+        return servicio.contar(authentication.getName(), conteo.loteId(), conteo.numero(), conteo.cantidad());
+    }
+
+    @GetMapping("/conteos")
+    public List<ServicioResponsables.ConteoRegistrado> conteos(
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate desde,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate hasta) {
+        java.time.LocalDate fin = hasta == null ? java.time.LocalDate.now() : hasta;
+        return servicio.conteos(desde == null ? fin.minusDays(30) : desde, fin);
+    }
+
     /** usuarioId null = las claves quedan sin responsable. */
     public record Cambio(Long usuarioId, List<String> claves, String motivo) {
     }

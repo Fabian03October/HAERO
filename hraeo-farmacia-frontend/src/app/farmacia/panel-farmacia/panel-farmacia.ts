@@ -80,7 +80,21 @@ export class PanelFarmacia {
   // HU59: aviso de caducidad de las claves a cargo de quien entró.
   readonly misPorCaducar = signal<LotePorCaducar[]>([]);
 
+  // HU60: se pregunta una vez al día a quien tiene claves a su cargo; "Ahora no" lo guarda en esta computadora.
+  private readonly hoyConteo = new Date().toDateString();
+  readonly tieneClaves = signal(false);
+  readonly noHoy = signal(this.leerNoHoy());
+  readonly preguntarConteo = computed(() => this.tieneClaves() && !this.noHoy());
+  noContarHoy(): void {
+    try { localStorage.setItem('farmacia.noContar', `${this.session.usuarioActual()?.nombreUsuario}|${this.hoyConteo}`); } catch { /* solo no se recuerda */ }
+    this.noHoy.set(true);
+  }
+  private leerNoHoy(): boolean {
+    try { return localStorage.getItem('farmacia.noContar') === `${inject(Session).usuarioActual()?.nombreUsuario}|${new Date().toDateString()}`; } catch { return false; }
+  }
+
   constructor() {
+    inject(ResponsablesApi).miConteo().subscribe({ next: (l) => this.tieneClaves.set(l.length > 0 && l.every((x) => x.conteo1 === null)), error: () => this.tieneClaves.set(false) });
     inject(ResponsablesApi).misPorCaducar().subscribe({ next: (l) => this.misPorCaducar.set(l), error: () => this.misPorCaducar.set([]) });
     this.api.bajoMinimo().subscribe({ next: (r) => this.bajoMinimo.set(r), error: () => this.bajoMinimo.set(null) });
     const hoy = this.diaIso(new Date());

@@ -23,6 +23,7 @@ import { Quimioterapia } from './quimioterapia/quimioterapia';
 import { ImprimirVale } from './cajas-quirofano/imprimir-vale/imprimir-vale';
 import { roleGuard } from '../auth/role-guard';
 import { Responsables } from './responsables/responsables';
+import { MiConteo } from './responsables/mi-conteo';
 import { consultarInventarioInicial, inventarioInicialAbierto } from './inventario/alta-inicial/inventario-inicial-estado';
 
 const SOLO_FARMACIA = { canActivate: [roleGuard, consultarInventarioInicial], data: { roles: ['FARMACIA'] } };
@@ -54,6 +55,7 @@ export const FARMACIA_ROUTES: Routes = [
   { path: 'dispensacion/hojas-baja', redirectTo: 'hojas-baja' },
   { path: 'trazabilidad', component: Trazabilidad, ...SOLO_FARMACIA },
   { path: 'responsables', component: Responsables, ...SOLO_FARMACIA },
+  { path: 'responsables/mi-conteo', component: MiConteo, ...SOLO_FARMACIA },
   { path: 'hospitalizacion', component: Hospitalizacion, ...SOLO_FARMACIA },
   { path: 'quirofano/cajas', component: OperacionCaja, ...SOLO_FARMACIA },
   { path: 'quirofano/catalogo', component: CatalogoCajas, ...SOLO_FARMACIA },

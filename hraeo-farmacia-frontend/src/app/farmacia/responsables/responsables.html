@@ -80,6 +80,25 @@
             </div>
           }
         </section>
+        <section class="card">
+          <h2>Conteos de los químicos <small class="sub">(últimos 30 días)</small></h2>
+          @if (!conteos().length) {
+            <p class="empty-box">Ningún químico ha contado sus claves en estos días.</p>
+          } @else {
+            <table class="tabla-conteo">
+              <thead><tr><th>Día</th><th>Químico</th><th>Clave</th><th>Lote</th><th>Estante</th><th>Conteo</th><th class="number">Contó</th><th class="number">Sistema</th><th class="number">Diferencia</th></tr></thead>
+              <tbody>
+                @for (c of conteos(); track $index) {
+                  <tr>
+                    <td>{{ c.dia }}</td><td>{{ c.quimico }}</td><td><strong>{{ c.clave }}</strong></td><td>{{ c.lote }}</td><td>{{ c.estante ?? '—' }}</td>
+                    <td>{{ c.numero }}</td><td class="number">{{ c.cantidad }}</td><td class="number">{{ c.sistema }}</td>
+                    <td class="number"><strong [class.dif-mas]="c.cantidad > c.sistema" [class.dif-menos]="c.cantidad < c.sistema">{{ c.cantidad - c.sistema > 0 ? '+' : '' }}{{ c.cantidad - c.sistema }}</strong></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        </section>
       </div>
     </main>
   </div>

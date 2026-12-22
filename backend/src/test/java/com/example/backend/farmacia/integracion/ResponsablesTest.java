@@ -47,4 +47,30 @@ class ResponsablesTest {
         assertThat(servicio.asignar(null, List.of(clave), nombreJefa, null)).isEqualTo(1);
         assertThat(servicio.sinResponsable()).anyMatch(c -> c.clave().equals(clave));
     }
+
+    @Test
+    void elQuimicoCuentaSusClavesSinMoverLaExistencia() {
+        List<ServicioResponsables.Quimico> quimicos = servicio.quimicos();
+        var lote = haero.queryForList("SELECT TOP 1 id, medicamento_clave, piezas FROM farmacia_lote WHERE piezas > 0");
+        Assumptions.assumeTrue(quimicos.size() >= 2 && !lote.isEmpty(), "La base local no tiene químicos o existencias");
+        long loteId = ((Number) lote.get(0).get("id")).longValue();
+        String clave = (String) lote.get(0).get("medicamento_clave");
+        int piezas = ((Number) lote.get(0).get("piezas")).intValue();
+        haero.update("UPDATE usuario SET puesto = 'JEFA_AREA' WHERE id = ?", quimicos.get(0).id());
+        String jefa = haero.queryForObject("SELECT nombre_usuario FROM usuario WHERE id = ?", String.class, quimicos.get(0).id());
+        String quimico = haero.queryForObject("SELECT nombre_usuario FROM usuario WHERE id = ?", String.class, quimicos.get(1).id());
+
+        assertThatThrownBy(() -> servicio.contar(quimico, loteId, 1, 5)).isInstanceOf(ResponseStatusException.class);
+        servicio.asignar(quimicos.get(1).id(), List.of(clave), jefa, null);
+        servicio.contar(quimico, loteId, 1, piezas + 2);
+        var contado = servicio.contar(quimico, loteId, 1, piezas - 1);
+
+        assertThat(contado.conteo1()).isEqualTo(piezas - 1);
+        assertThat(contado.conteo2()).isNull();
+        assertThat(haero.queryForObject("SELECT piezas FROM farmacia_lote WHERE id = ?", Integer.class, loteId)).isEqualTo(piezas);
+        assertThat(servicio.conteos(java.time.LocalDate.now(), java.time.LocalDate.now()))
+                .filteredOn(c -> c.clave().equals(clave)).singleElement()
+                .satisfies(c -> assertThat(c.cantidad() - c.sistema()).isEqualTo(-1));
+        assertThatThrownBy(() -> servicio.contar(quimico, loteId, 4, 1)).isInstanceOf(ResponseStatusException.class);
+    }
 }

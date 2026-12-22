@@ -8,3 +8,9 @@
 .grupo ul, .sin-responsable { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 4px; font-size: 13px; }
 .sin-responsable { max-height: 560px; overflow: auto; }
 @media (max-width: 900px) { .asignar .campos, .columnas { grid-template-columns: 1fr; } }
+.tabla-conteo { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tabla-conteo th, .tabla-conteo td { padding: 6px 8px; border-bottom: 1px solid var(--color-border); text-align: left; }
+.tabla-conteo .number { text-align: right; }
+.tabla-conteo input { width: 80px; }
+.dif-mas { color: var(--color-warn-text); }
+.dif-menos { color: var(--color-danger-text); }

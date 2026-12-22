@@ -7,7 +7,7 @@ import { Sidebar } from '../../shared/sidebar/sidebar';
 import { mensajeDeError } from '../../almacen/almacen-api';
 import { FARMACIA_MENU } from '../farmacia-nav';
 import { SUPERVISION_MENU } from '../../supervision/supervision-nav';
-import { Asignacion, ClaveSinResponsable, Quimico, ResponsablesApi } from './responsables-api';
+import { Asignacion, ClaveSinResponsable, ConteoRegistrado, Quimico, ResponsablesApi } from './responsables-api';
 
 // HU59: la jefa de área asigna a cada químico las claves que tiene a su cargo; los demás solo consultan.
 @Component({
@@ -28,6 +28,8 @@ export class Responsables {
   readonly asignaciones = signal<Asignacion[]>([]);
   readonly sinResponsable = signal<ClaveSinResponsable[]>([]);
   readonly quimicos = signal<Quimico[]>([]);
+  // HU60: conteos de los químicos de los últimos 30 días.
+  readonly conteos = signal<ConteoRegistrado[]>([]);
   readonly cargando = signal(true);
   readonly guardando = signal(false);
   readonly error = signal('');
@@ -60,8 +62,9 @@ export class Responsables {
 
   cargar(): void {
     this.cargando.set(true);
-    forkJoin([this.api.asignaciones(), this.api.sinResponsable(), this.api.quimicos()]).subscribe({
-      next: ([a, s, q]) => {
+    forkJoin([this.api.asignaciones(), this.api.sinResponsable(), this.api.quimicos(), this.api.conteos()]).subscribe({
+      next: ([a, s, q, c]) => {
+        this.conteos.set(c);
         this.asignaciones.set(a);
         this.sinResponsable.set(s);
         this.quimicos.set(q);

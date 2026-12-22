@@ -1,0 +1,56 @@
+<div class="panel">
+  <app-topbar
+    [nombreCompleto]="session.usuarioActual()?.nombreCompleto ?? ''"
+    [rol]="rolEtiqueta[session.usuarioActual()!.rol]"
+  />
+  <div class="shell">
+    <app-sidebar [items]="items" />
+    <main class="main">
+      <div class="page">
+        <header class="hero">
+          <div>
+            <p class="eyebrow">Mis claves</p>
+            <h1>Contar mis claves</h1>
+            <p class="hero-text">Cuenta las piezas de cada lote de tus claves. Puedes hacer hasta 3 conteos por día. Solo se registra lo contado y la diferencia: la existencia no cambia (si hay que ajustarla, avisa a tu jefa).</p>
+          </div>
+          <a class="btn secondary" routerLink="/farmacia">Ahora no</a>
+        </header>
+
+        @if (error()) { <div class="banner error flota">{{ error() }} <button class="link" type="button" (click)="error.set('')">✕</button></div> }
+
+        <section class="card">
+          @if (cargando()) {
+            <p class="empty-box">Cargando…</p>
+          } @else if (!lotes().length) {
+            <p class="empty-box">No tienes claves a tu cargo con existencia. La jefa de área te las asigna en «Responsables por clave».</p>
+          } @else {
+            <p class="sub">{{ contados() }} de {{ lotes().length }} lotes con conteo 1 hoy. Se guarda al salir de cada casilla.</p>
+            <table class="tabla-conteo">
+              <thead><tr><th>Estante</th><th>Clave</th><th>Medicamento</th><th>Lote</th><th>Caducidad</th><th class="number">Sistema</th><th>Conteo 1</th><th>Conteo 2</th><th>Conteo 3</th><th class="number">Diferencia</th></tr></thead>
+              <tbody>
+                @for (l of lotes(); track l.loteId) {
+                  <tr>
+                    <td><strong>{{ l.estante ?? '—' }}</strong>@if (l.folioEstante) { <small class="sub"> {{ l.folioEstante }}</small> }</td>
+                    <td><strong>{{ l.clave }}</strong></td>
+                    <td><span class="med" [title]="l.medicamento">{{ l.medicamento }}</span></td>
+                    <td>{{ l.lote }}</td>
+                    <td>{{ l.caducidad }}</td>
+                    <td class="number">{{ l.sistema.toLocaleString('es-MX') }}</td>
+                    @for (n of [1, 2, 3]; track n) {
+                      <td><input class="celda corta" type="number" min="0" [attr.aria-label]="'Conteo ' + n + ' del lote ' + l.lote"
+                                 [value]="conteo(l, n) ?? ''" (change)="guardar(l, n, $any($event.target).value)" /></td>
+                    }
+                    <td class="number">
+                      @if (diferencia(l); as d) { <strong [class.dif-mas]="d > 0" [class.dif-menos]="d < 0">{{ d > 0 ? '+' : '' }}{{ d }}</strong> }
+                      @else if (diferencia(l) === 0) { <span class="pill success">Cuadra</span> }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
