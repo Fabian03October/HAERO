@@ -19,9 +19,12 @@ public class ConteoInicialController {
 
     private final com.example.backend.farmacia.service.ServicioCorreccionLotes correcciones;
     private final com.example.backend.farmacia.service.ServicioReporteInventario reporteInventario;
+    private final com.example.backend.farmacia.service.ServicioFolioEstante folios;
 
     public ConteoInicialController(ServicioConteoInicial servicio, com.example.backend.farmacia.service.ServicioCorreccionLotes correcciones,
-                                   com.example.backend.farmacia.service.ServicioReporteInventario reporteInventario) {
+                                   com.example.backend.farmacia.service.ServicioReporteInventario reporteInventario,
+                                   com.example.backend.farmacia.service.ServicioFolioEstante folios) {
+        this.folios = folios;
         this.reporteInventario = reporteInventario;
         this.correcciones = correcciones;
         this.servicio = servicio;
@@ -128,6 +131,12 @@ public class ConteoInicialController {
     @PostMapping("/cerrar")
     public ResponseEntity<ServicioConteoInicial.Estado> cerrar(HttpServletRequest request, Authentication authentication) {
         return ResponseEntity.ok(servicio.cerrar(area(request), authentication.getName()));
+    }
+
+    /** HU58: folio de inventario de cada estante (INV-001 = el primero). */
+    @GetMapping("/folios-estante")
+    public java.util.Map<String, String> foliosEstante(HttpServletRequest request) {
+        return folios.folios(area(request));
     }
 
     private static String area(HttpServletRequest request) {

@@ -109,7 +109,11 @@ export class ExistenciasFarmacia {
     }
   }
 
+  // HU58: folio de inventario de cada estante.
+  readonly folios = signal<Record<string, string>>({});
+
   constructor() {
+    this.api.foliosEstante('farmacia').subscribe({ next: (f) => this.folios.set(f), error: () => this.folios.set({}) });
     this.api.puedoCorregirLotes().subscribe({ next: (si) => this.puedeCorregir.set(si), error: () => this.puedeCorregir.set(false) });
     inject(CajasQuirofano).enCajas().subscribe({ next: (lista) => this.enCajas.set(lista), error: () => this.enCajas.set([]) });
     this.cargarExistencias();

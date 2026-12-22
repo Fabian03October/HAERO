@@ -171,7 +171,7 @@
           <section class="card">
             <div class="estante-cabeza">
               <button class="link volver" type="button" (click)="volver()">← Estantes</button>
-              <h2>{{ estante() ? 'Estante ' + estante() : 'Sin estante' }}</h2>
+              <h2>{{ estante() ? 'Estante ' + estante() : 'Sin estante' }}@if (estante() && folios()[estante()!]) { <small class="folio-estante"> · {{ folios()[estante()!] }}</small> }</h2>
               <button class="link" type="button" [hidden]="!estado()?.puedeEditar" (click)="abrirRenombrar()">{{ estante() ? 'Cambiar nombre' : 'Ponerle estante' }}</button>
               <span class="contador-estante">{{ contadosEstante() }} de {{ renglonesDelEstante().length }} contados</span>
             </div>
@@ -464,7 +464,7 @@
             <div class="estantes">
               @for (e of estantes(); track e.nombre) {
                 <button type="button" class="estante" [class]="estadoDe(e)" (click)="abrir(e.nombre)">
-                  <strong>{{ e.nombre || 'Sin estante' }}</strong>
+                  <strong>{{ e.nombre || 'Sin estante' }}</strong>@if (folios()[e.nombre]) { <small class="folio-estante">{{ folios()[e.nombre] }}</small> }
                   <span>{{ textoEstado(e) }}</span>
                   <small>{{ e.total ? e.contados + ' de ' + e.total : 'aún no se escanea' }}</small>
                 </button>

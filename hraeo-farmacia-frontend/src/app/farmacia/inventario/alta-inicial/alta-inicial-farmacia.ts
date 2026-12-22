@@ -259,11 +259,18 @@ export class AltaInicialFarmacia {
     this.guardarCantidad(r);
   }
 
+  // HU58: folio de inventario de cada estante.
+  readonly folios = signal<Record<string, string>>({});
+  private cargarFolios(): void {
+    this.api.foliosEstante(this.area).subscribe({ next: (f) => this.folios.set(f), error: () => this.folios.set({}) });
+  }
+
   constructor() {
+    this.cargarFolios();
     if (this.enAlmacen) this.api.sugeridasConteoAlmacen().subscribe({ next: (s) => this.sugeridas.set(s), error: () => this.sugeridas.set({}) });
     this.cargar();
     const reloj = setInterval(() => {
-      if (!document.hidden && !this.guardando() && !this.estado()?.cerrado) this.cargar(true);
+      if (!document.hidden && !this.guardando() && !this.estado()?.cerrado) { this.cargar(true); this.cargarFolios(); }
     }, RECARGA_MS);
     inject(DestroyRef).onDestroy(() => clearInterval(reloj));
   }

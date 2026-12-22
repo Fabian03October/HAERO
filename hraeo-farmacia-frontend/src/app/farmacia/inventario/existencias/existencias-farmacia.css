@@ -37,3 +37,4 @@ td.apilado > app-marca-seguridad, td.apilado > .pill { display: block; width: fi
   gap: 8px;
   align-items: center;
 }
+.folio-estante { display: block; font-size: 11px; color: var(--color-text-muted); font-weight: 600; }

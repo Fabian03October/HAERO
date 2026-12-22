@@ -1,3 +1,4 @@
+import { FarmaciaApi } from '../../farmacia/farmacia-api';
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -317,7 +318,11 @@ export class Existencias {
     });
   }
 
+  // HU58: folio de inventario de cada estante.
+  readonly folios = signal<Record<string, string>>({});
+
   constructor() {
+    inject(FarmaciaApi).foliosEstante('almacen').subscribe({ next: (f) => this.folios.set(f), error: () => this.folios.set({}) });
     this.cargarRecientes();
     this.cargarBajasDefinitivas();
   }

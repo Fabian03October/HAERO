@@ -40,7 +40,8 @@ public class ServicioReporteInventario {
                           String contadoPor, String fuente, BigDecimal precio, BigDecimal importe) {
     }
 
-    public record Reporte(String area, LocalDateTime generado, boolean cerrado, List<String> contaron, List<Renglon> renglones) {
+    public record Reporte(String area, LocalDateTime generado, boolean cerrado, List<String> contaron, List<Renglon> renglones,
+                          Map<String, String> folios) {
     }
 
     private final ConteoInicialRenglonRepository renglones;
@@ -48,9 +49,12 @@ public class ServicioReporteInventario {
     private final ServicioFinanciamientoIntelisis financiamiento;
     private final ServicioHojasCarrito hojas;
     private final ConexionIntelisis conexion;
+    private final ServicioFolioEstante folios;
 
     public ServicioReporteInventario(ConteoInicialRenglonRepository renglones, ServicioConteoInicial conteo,
-                                     ServicioFinanciamientoIntelisis financiamiento, ServicioHojasCarrito hojas, ConexionIntelisis conexion) {
+                                     ServicioFinanciamientoIntelisis financiamiento, ServicioHojasCarrito hojas, ConexionIntelisis conexion,
+                                     ServicioFolioEstante folios) {
+        this.folios = folios;
         this.renglones = renglones;
         this.conteo = conteo;
         this.financiamiento = financiamiento;
@@ -94,7 +98,7 @@ public class ServicioReporteInventario {
                     precio == null ? null : precio.multiply(BigDecimal.valueOf(r.getCantidad()))));
         }
         lista.sort(Comparator.comparing((Renglon x) -> x.estante() == null ? "" : x.estante()).thenComparing(Renglon::clave).thenComparing(Renglon::lote));
-        return new Reporte(area, LocalDateTime.now(), conteo.estado(area).cerrado(), new ArrayList<>(contaron), lista);
+        return new Reporte(area, LocalDateTime.now(), conteo.estado(area).cerrado(), new ArrayList<>(contaron), lista, folios.folios(area));
     }
 
     private String consultarYRecordar(String clave, String lote, boolean[] sinIntelisis) {

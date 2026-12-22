@@ -20,6 +20,8 @@ export interface ReporteInventario {
   cerrado: boolean;
   contaron: string[];
   renglones: RenglonInventario[];
+  // HU58: estante → folio de inventario.
+  folios?: Record<string, string>;
 }
 
 
@@ -126,10 +128,10 @@ export async function armarExcelInventario(r: ReporteInventario): Promise<ArrayB
     pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:1' },
   });
   med.columns = [{ width: 12 }, { width: 17 }, { width: 60 }, { width: 22 }, { width: 12 }, { width: 11 }, { width: 24 }, { width: 14 }, { width: 17 }];
-  encabezar(med.addRow(['Estante', 'Clave', 'Descripción', 'Lote', 'Caducidad', unidad, 'Fuente', 'Precio', 'Importe']));
+  encabezar(med.addRow(['Estante', 'Folio', 'Clave', 'Descripción', 'Lote', 'Caducidad', unidad, 'Fuente', 'Precio', 'Importe']));
   for (const x of r.renglones) {
     const [a, m, d] = x.caducidad.slice(0, 10).split('-').map(Number);
-    const fila = med.addRow([x.estante ?? '', x.clave, x.descripcion, x.lote, a ? new Date(Date.UTC(a, m - 1, d)) : x.caducidad, x.cantidad, x.fuente, x.precio, x.importe]);
+    const fila = med.addRow([x.estante ?? '', (x.estante && r.folios?.[x.estante]) || '', x.clave, x.descripcion, x.lote, a ? new Date(Date.UTC(a, m - 1, d)) : x.caducidad, x.cantidad, x.fuente, x.precio, x.importe]);
     fila.eachCell({ includeEmpty: true }, (c) => {
       c.border = bordes;
       c.alignment = { vertical: 'top' };
@@ -197,7 +199,7 @@ export async function armarReporteInventario(r: ReporteInventario): Promise<Blob
     startY: (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 10, margin: { top: 32, bottom: 14, left: 10, right: 10 },
     theme: 'grid', rowPageBreak: 'avoid', styles: { fontSize: 7, cellPadding: 1.2, valign: 'middle' }, headStyles: { fillColor: [64, 64, 64] },
     head: [['Estante', 'Clave', 'Descripción', 'Lote', 'Caducidad', unidad, 'Fuente', 'Importe']],
-    body: r.renglones.map((x) => [x.estante ?? '—', x.clave, x.descripcion, x.lote, fecha(x.caducidad), x.cantidad.toLocaleString('es-MX'), x.fuente, pesos(x.importe)]),
+    body: r.renglones.map((x) => [x.estante ? x.estante + (r.folios?.[x.estante] ? ' · ' + r.folios[x.estante] : '') : '—', x.clave, x.descripcion, x.lote, fecha(x.caducidad), x.cantidad.toLocaleString('es-MX'), x.fuente, pesos(x.importe)]),
     columnStyles: { 0: { cellWidth: 14 }, 1: { cellWidth: 25 }, 2: { cellWidth: 52 }, 3: { cellWidth: 26 }, 4: { cellWidth: 17 }, 5: { cellWidth: 14, halign: 'right' },
       6: { cellWidth: 26 }, 7: { cellWidth: 21.9, halign: 'right' } },
     willDrawPage: (d) => {

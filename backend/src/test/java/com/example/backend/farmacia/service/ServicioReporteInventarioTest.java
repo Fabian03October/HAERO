@@ -31,7 +31,8 @@ class ServicioReporteInventarioTest {
     private final ServicioFinanciamientoIntelisis financiamiento = mock(ServicioFinanciamientoIntelisis.class);
     private final ServicioHojasCarrito hojas = mock(ServicioHojasCarrito.class);
     private final ConexionIntelisis conexion = mock(ConexionIntelisis.class);
-    private final ServicioReporteInventario servicio = new ServicioReporteInventario(renglones, conteo, financiamiento, hojas, conexion);
+    private final ServicioFolioEstante folios = org.mockito.Mockito.mock(ServicioFolioEstante.class);
+    private final ServicioReporteInventario servicio = new ServicioReporteInventario(renglones, conteo, financiamiento, hojas, conexion, folios);
 
     @Test
     void lasFuentesPreparadasNoSeVuelvenAConsultarAlDarClic() {

@@ -911,6 +911,11 @@ export class FarmaciaApi {
   }
 
   /** Reporte "Inventario" del conteo (con correcciones, fuente e importe); tarda porque consulta Intelisis por lote. */
+  /** HU58: estante → folio de inventario (INV-001…). */
+  foliosEstante(area: AreaConteo = 'farmacia'): Observable<Record<string, string>> {
+    return this.http.get<Record<string, string>>(`${API_BASE_URL}/${area}/conteo-inicial/folios-estante`, this.cabeceras());
+  }
+
   reporteInventario(area: AreaConteo = 'farmacia'): Observable<import('./inventario/alta-inicial/reporte-inventario').ReporteInventario> {
     return this.http.get<import('./inventario/alta-inicial/reporte-inventario').ReporteInventario>(`${API_BASE_URL}/${area}/conteo-inicial/reporte`, this.cabeceras());
   }

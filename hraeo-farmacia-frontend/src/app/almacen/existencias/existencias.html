@@ -53,7 +53,7 @@
                 <td><strong>{{ grupo.clave }}</strong><small>{{ grupo.medicamento || 'Sin nombre en catálogo' }}</small></td>
                 <td>{{ grupo.lote }}</td>
                 <td>{{ formatoCaducidad(grupo.caducidad) }}</td>
-                <td>@for (u of grupo.ubicaciones; track $index) { <small>{{ u.ubicacion }} ({{ u.cajas }})</small> }</td>
+                <td>@for (u of grupo.ubicaciones; track $index) { <small>{{ u.ubicacion }}@if (folios()[u.ubicacion]) { · {{ folios()[u.ubicacion] }} } ({{ u.cajas }})</small> }</td>
                 <td class="number total">{{ grupo.total }}</td>
                 <td>
                   @if (!soloLectura) {
@@ -83,7 +83,7 @@
               <td>{{ c.numeroLote }}</td>
               <td>{{ formatoCaducidad(c.caducidad) }}</td>
               <td>{{ c.proveedor }}</td>
-              <td>@for (u of c.ubicaciones; track $index) { <small>{{ u.ubicacion }} ({{ u.cajas }})</small> }</td>
+              <td>@for (u of c.ubicaciones; track $index) { <small>{{ u.ubicacion }}@if (folios()[u.ubicacion]) { · {{ folios()[u.ubicacion] }} } ({{ u.cajas }})</small> }</td>
               <td class="number total">{{ c.cajas }}</td>
               <td>{{ c.fechaApartado | date: 'dd/MM/yyyy' }}<small>{{ c.usuario }}</small></td>
             </tr>

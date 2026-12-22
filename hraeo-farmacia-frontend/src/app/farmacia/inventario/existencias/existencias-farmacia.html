@@ -155,7 +155,7 @@
                         <button class="link" type="button" [disabled]="!estanteNuevo().trim()" (click)="guardarEstante(lote)">Guardar</button>
                         <button class="link" type="button" (click)="cambiandoEstante.set(null)">Cancelar</button>
                       } @else {
-                        <strong>{{ lote.ubicacion ?? '—' }}</strong>
+                        <strong>{{ lote.ubicacion ?? '—' }}</strong>@if (lote.ubicacion && folios()[lote.ubicacion]) { <small class="folio-estante">{{ folios()[lote.ubicacion] }}</small> }
                         @if (puedeDarDeBaja()) {
                           <button class="link" type="button" (click)="empezarCambioEstante(lote)">{{ lote.ubicacion ? 'Cambiar' : 'Ponerle estante' }}</button>
                         }
