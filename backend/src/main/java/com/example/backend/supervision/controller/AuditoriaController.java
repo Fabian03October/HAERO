@@ -51,4 +51,21 @@ public class AuditoriaController {
         ServicioAuditoria.validarPeriodo(desde, hasta);
         return servicio.desglose(desde, hasta, area, clave, lote, fuente, paciente);
     }
+
+    @GetMapping("/recetas")
+    public List<ServicioAuditoria.ConteoRecetas> conteoRecetas(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta) {
+        ServicioAuditoria.validarPeriodo(desde, hasta);
+        return servicio.conteoRecetas(desde, hasta);
+    }
+
+    @GetMapping("/pacientes/recetas")
+    public List<ServicioAuditoria.RecetaDetalle> recetas(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
+            @RequestParam(required = false) String area, @RequestParam(required = false) String tipo) {
+        ServicioAuditoria.validarPeriodo(desde, hasta);
+        return servicio.recetas(desde, hasta, area, tipo);
+    }
 }

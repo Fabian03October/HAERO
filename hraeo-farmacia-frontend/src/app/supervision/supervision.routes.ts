@@ -18,6 +18,7 @@ import { Trazabilidad } from '../farmacia/trazabilidad/trazabilidad';
 import { Responsables } from '../farmacia/responsables/responsables';
 import { ConsumoFuenteReporte } from './reportes/consumo-fuente';
 import { EntradasSalidasReporte } from './reportes/entradas-salidas';
+import { RecetasReporte } from './reportes/recetas-reporte';
 
 export const SUPERVISION_ROUTES: Routes = [
   { path: '', component: PanelSupervision, canActivate: [roleGuard], data: { roles: ['SUPERVISION'] } },
@@ -68,6 +69,7 @@ export const SUPERVISION_ROUTES: Routes = [
       { path: '', pathMatch: 'full', redirectTo: 'consumo-fuente' },
       { path: 'consumo-fuente', component: ConsumoFuenteReporte },
       { path: 'entradas-salidas', component: EntradasSalidasReporte },
+      { path: 'recetas', component: RecetasReporte },
     ],
   },
 ];

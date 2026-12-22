@@ -72,4 +72,17 @@ class SupervisionReportesTest {
         assertThat(partidas).allMatch(x -> x.clave().equals(clave) && x.lote().equals(lote) && x.receta() != null);
         assertThat(partidas.stream().mapToLong(ServicioAuditoria.Partida::piezas).sum()).isEqualTo(piezasDe(clave, lote));
     }
+
+    @Test
+    void hu64_cadaTotalDeRecetasTieneSusRecetas() {
+        var conteo = auditoria.conteoRecetas(DESDE, HASTA);
+        Assumptions.assumeFalse(conteo.isEmpty(), "La base local no tiene recetas");
+        var area = conteo.get(0);
+        assertThat(area.total()).isEqualTo(haero.queryForObject("SELECT COUNT(*) FROM farmacia_receta", Long.class)
+                - conteo.stream().skip(1).mapToLong(ServicioAuditoria.ConteoRecetas::total).sum());
+        assertThat(auditoria.recetas(DESDE, HASTA, area.area(), "SURTIDA")).hasSize((int) area.completas())
+                .allMatch(r -> r.estado().equals("SURTIDA") && r.area().equals(area.area()));
+        assertThat(auditoria.recetas(DESDE, HASTA, area.area(), "PARCIAL")).hasSize((int) area.parciales());
+        assertThat(auditoria.recetas(DESDE, HASTA, area.area(), "RESURTIMIENTO")).hasSize((int) area.resurtimiento()).allMatch(ServicioAuditoria.RecetaDetalle::resurtida);
+    }
 }

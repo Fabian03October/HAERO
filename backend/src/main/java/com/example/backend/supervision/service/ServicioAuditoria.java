@@ -151,6 +151,52 @@ public class ServicioAuditoria {
                 rs.getString(5), rs.getString(6), rs.getString(7), rs.getString(8), rs.getString(9), rs.getLong(10)), p.toArray());
     }
 
+    public record ConteoRecetas(String area, long completas, long parciales, long resurtimiento, long canceladas, long total) {
+    }
+
+    private static final String RECETAS_SQL = """
+            SELECT r.id, r.folio, r.fecha, r.estado, r.paciente_nombre, r.paciente_expediente, COALESCE(r.medico, r.medico_adscrito) AS medico,
+                   CASE WHEN EXISTS (SELECT 1 FROM farmacia_resurtimiento s WHERE s.receta_id = r.id) THEN 1 ELSE 0 END AS resurtida,\s""" + AREA_SQL + """
+             AS area
+            FROM farmacia_receta r
+            WHERE r.fecha >= ? AND r.fecha < ?""";
+
+    /**
+     * HU64 CA1: recetas del periodo por área: surtidas completas, parciales, con resurtimiento (puede ser completa o
+     * parcial a la vez) y canceladas. Sin datos de pacientes (también lo ve Transparencia, CA3).
+     */
+    public List<ConteoRecetas> conteoRecetas(LocalDate desde, LocalDate hasta) {
+        return jdbc.query("""
+                SELECT x.area, SUM(CASE WHEN x.estado = 'SURTIDA' THEN 1 ELSE 0 END), SUM(CASE WHEN x.estado = 'PARCIAL' THEN 1 ELSE 0 END),
+                       SUM(x.resurtida), SUM(CASE WHEN x.estado = 'CANCELADA' THEN 1 ELSE 0 END), COUNT(*)
+                FROM (""" + RECETAS_SQL + """
+                ) x GROUP BY x.area ORDER BY x.area
+                """, (rs, n) -> new ConteoRecetas(rs.getString(1), rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getLong(5), rs.getLong(6)),
+                Date.valueOf(desde), Date.valueOf(hasta.plusDays(1)));
+    }
+
+    public record RecetaDetalle(String folio, java.time.LocalDateTime fecha, String area, String estado, boolean resurtida,
+                                String paciente, String expediente, String medico, int claves, long indicadas, long entregadas) {
+    }
+
+    /** HU64 CA2: las recetas que forman un total (tipo SURTIDA, PARCIAL, RESURTIMIENTO o CANCELADA; vacío = todas). */
+    public List<RecetaDetalle> recetas(LocalDate desde, LocalDate hasta, String area, String tipo) {
+        List<Object> p = new ArrayList<>(List.of(Date.valueOf(desde), Date.valueOf(hasta.plusDays(1))));
+        String filtros = filtro("x.area", area, p);
+        if ("RESURTIMIENTO".equals(tipo)) filtros += " AND x.resurtida = 1";
+        else filtros += filtro("x.estado", tipo, p);
+        return jdbc.query("SELECT TOP " + MAXIMO_DESGLOSE + """
+                 x.folio, x.fecha, x.area, x.estado, x.resurtida, x.paciente_nombre, x.paciente_expediente, x.medico,
+                       (SELECT COUNT(*) FROM farmacia_receta_clave c WHERE c.receta_id = x.id),
+                       (SELECT COALESCE(SUM(c.piezas_indicadas), 0) FROM farmacia_receta_clave c WHERE c.receta_id = x.id),
+                       (SELECT COALESCE(SUM(c.piezas_entregadas), 0) FROM farmacia_receta_clave c WHERE c.receta_id = x.id)
+                FROM (""" + RECETAS_SQL + """
+                ) x WHERE 1 = 1""" + filtros + """
+                 ORDER BY x.fecha DESC
+                """, (rs, n) -> new RecetaDetalle(rs.getString(1), rs.getTimestamp(2).toLocalDateTime(), rs.getString(3), rs.getString(4),
+                rs.getInt(5) == 1, rs.getString(6), rs.getString(7), rs.getString(8), rs.getInt(9), rs.getLong(10), rs.getLong(11)), p.toArray());
+    }
+
     /** Periodo de los reportes: la fecha inicial no puede ser después de la final ni abarcar más de 3 años. */
     public static void validarPeriodo(LocalDate desde, LocalDate hasta) {
         if (desde.isAfter(hasta) || desde.plusYears(3).isBefore(hasta)) {

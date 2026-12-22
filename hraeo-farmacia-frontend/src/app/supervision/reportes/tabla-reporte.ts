@@ -8,6 +8,8 @@ export interface Columna {
   titulo: string;
   /** Se alinea a la derecha y se suma en el renglón de total. */
   numero?: boolean;
+  /** El valor se puede pulsar (p. ej. un total que abre su detalle): avisa con elegirCelda. */
+  clic?: boolean;
 }
 export type Fila = Record<string, string | number | null | undefined>;
 
@@ -44,7 +46,13 @@ export type Fila = Record<string, string | number | null | undefined>;
           @for (f of pag.visibles(); track $index) {
             <tr [class.clicable]="clicable()" [class.resaltada]="resaltar()(f)" (click)="clicable() && elegir.emit(f)">
               @for (c of visibles(); track c.id) {
-                <td [class.number]="c.numero">{{ texto(f[c.id], c) }}</td>
+                <td [class.number]="c.numero">
+                  @if (c.clic && f[c.id]) {
+                    <button type="button" class="link-button" (click)="$event.stopPropagation(); elegirCelda.emit({ fila: f, columna: c.id })">{{ texto(f[c.id], c) }}</button>
+                  } @else {
+                    {{ texto(f[c.id], c) }}
+                  }
+                </td>
               }
             </tr>
           } @empty {
@@ -76,6 +84,7 @@ export class TablaReporte {
   readonly resaltar = input<(f: Fila) => boolean>(() => false);
   readonly vacio = input('No hay datos con estos filtros.');
   readonly elegir = output<Fila>();
+  readonly elegirCelda = output<{ fila: Fila; columna: string }>();
 
   private readonly session = inject(Session);
   readonly ocultas = signal<Set<string>>(new Set());
