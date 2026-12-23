@@ -40,6 +40,7 @@ export const SUPERVISION_MENU: ItemMenu[] = [
       { etiqueta: 'Entradas y salidas', routerLink: '/supervision/auditoria/entradas-salidas' },
       { etiqueta: 'Recetas surtidas', routerLink: '/supervision/auditoria/recetas' },
       { etiqueta: 'Desabasto y sobreabasto', routerLink: '/supervision/auditoria/abasto' },
+      { etiqueta: 'Caducados', routerLink: '/supervision/auditoria/caducados' },
     ],
   },
   {

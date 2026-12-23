@@ -101,4 +101,14 @@ public class AuditoriaController {
                 .filter(r -> "SOBREABASTO".equals(r.getEstado()) || ("SIN_CONSUMO".equals(r.getEstado()) && r.getExistenciaActual() > 0))
                 .toList();
     }
+
+    @GetMapping("/caducados")
+    public List<ServicioAuditoria.Caducado> caducados(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
+            @RequestParam(required = false) String area, @RequestParam(required = false) String clave,
+            @RequestParam(required = false) String fuente) {
+        ServicioAuditoria.validarPeriodo(desde, hasta);
+        return servicio.caducados(desde, hasta, area, clave, fuente);
+    }
 }

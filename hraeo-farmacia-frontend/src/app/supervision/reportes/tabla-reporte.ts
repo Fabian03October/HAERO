@@ -10,6 +10,8 @@ export interface Columna {
   numero?: boolean;
   /** El valor se puede pulsar (p. ej. un total que abre su detalle): avisa con elegirCelda. */
   clic?: boolean;
+  /** Oculta mientras el usuario no elija sus columnas en esta computadora. */
+  oculta?: boolean;
 }
 export type Fila = Record<string, string | number | null | undefined>;
 
@@ -100,7 +102,8 @@ export class TablaReporte {
   constructor() {
     effect(() => {
       try {
-        this.ocultas.set(new Set(JSON.parse(localStorage.getItem(this.llave()) ?? '[]')));
+        const guardadas = localStorage.getItem(this.llave());
+        this.ocultas.set(new Set(guardadas ? JSON.parse(guardadas) : this.columnas().filter((c) => c.oculta).map((c) => c.id)));
       } catch {
         this.ocultas.set(new Set());
       }

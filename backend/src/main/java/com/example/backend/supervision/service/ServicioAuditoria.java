@@ -243,6 +243,55 @@ public class ServicioAuditoria {
                 rs.getString(4), rs.getString(5), rs.getLong(6), rs.getString(7), rs.getString(8)), p.toArray());
     }
 
+    public record Caducado(java.time.LocalDateTime fecha, String area, String clave, String descripcion, String lote,
+                           LocalDate caducidad, long cantidad, String unidad, String origen, String proveedor, String fuente,
+                           Long actaId, String actaEstatus, boolean firmada) {
+    }
+
+    /**
+     * HU66: lo que caducó en el periodo con su lote, de dónde venía (la entrada de Intelisis y el proveedor) y su fuente.
+     * Farmacia (piezas) con su acta de caducados y si ya tiene el documento firmado (HU61); Almacén (cajas).
+     */
+    public List<Caducado> caducados(LocalDate desde, LocalDate hasta, String area, String clave, String fuente) {
+        List<Object> p = new ArrayList<>();
+        Date d = Date.valueOf(desde), h = Date.valueOf(hasta.plusDays(1));
+        p.addAll(List.of(d, h, d, h));
+        String filtros = filtro("x.area", area, p) + filtro("x.clave", clave, p) + filtro("x.fuente", fuente, p);
+        String sinFuente = "'" + SIN_FUENTE + "'";
+        return jdbc.query("""
+                SELECT x.* FROM (
+                    SELECT b.fecha, 'FARMACIA' AS area, fl.medicamento_clave AS clave, m.nombre_generico, fl.numero_lote, fl.caducidad,
+                           b.piezas AS cantidad, 'piezas' AS unidad, l.movimiento_intelisis, l.proveedor,
+                           COALESCE(lf.fuente,\s""" + sinFuente + """
+                    ) AS fuente, a.acta_id, a.estatus,
+                           CASE WHEN EXISTS (SELECT 1 FROM documento_firmado df WHERE df.tipo = 'ACTA' AND df.referencia_id = a.acta_id) THEN 1 ELSE 0 END AS firmada
+                    FROM farmacia_baja b
+                    JOIN farmacia_lote fl ON fl.id = b.farmacia_lote_id
+                    JOIN medicamento m ON m.clave = fl.medicamento_clave
+                    LEFT JOIN lote l ON l.id = fl.lote_id
+                    LEFT JOIN lote_fuente lf ON lf.medicamento_clave = fl.medicamento_clave AND lf.numero_lote = fl.numero_lote
+                    OUTER APPLY (SELECT TOP 1 pa.acta_id, ac.estatus FROM farmacia_acta_caducos_partida pa
+                                 JOIN farmacia_acta_caducos ac ON ac.id = pa.acta_id
+                                 WHERE pa.baja_id = b.id AND pa.deshecha = 0 ORDER BY pa.id DESC) a
+                    WHERE b.motivo = 'CADUCIDAD' AND b.fecha >= ? AND b.fecha < ?
+                    UNION ALL
+                    SELECT mv.fecha, 'ALMACEN', l.medicamento_clave, m.nombre_generico, l.numero_lote, l.caducidad,
+                           mv.cantidad_cajas, 'cajas', l.movimiento_intelisis, l.proveedor,
+                           COALESCE(lf.fuente,\s""" + sinFuente + """
+                    ), NULL, NULL, 0
+                    FROM movimiento mv
+                    JOIN existencia e ON e.id = mv.existencia_id
+                    JOIN lote l ON l.id = e.lote_id
+                    JOIN medicamento m ON m.clave = l.medicamento_clave
+                    LEFT JOIN lote_fuente lf ON lf.medicamento_clave = l.medicamento_clave AND lf.numero_lote = l.numero_lote
+                    WHERE mv.tipo = 'BAJA_CADUCIDAD' AND mv.fecha >= ? AND mv.fecha < ?
+                ) x WHERE 1 = 1""" + filtros + """
+                 ORDER BY x.fecha DESC
+                """, (rs, n) -> new Caducado(rs.getTimestamp(1).toLocalDateTime(), rs.getString(2), rs.getString(3), rs.getString(4),
+                rs.getString(5), rs.getDate(6).toLocalDate(), rs.getLong(7), rs.getString(8), rs.getString(9), rs.getString(10),
+                rs.getString(11), rs.getObject(12) == null ? null : rs.getLong(12), rs.getString(13), rs.getInt(14) == 1), p.toArray());
+    }
+
     /** Periodo de los reportes: la fecha inicial no puede ser después de la final ni abarcar más de 3 años. */
     public static void validarPeriodo(LocalDate desde, LocalDate hasta) {
         if (desde.isAfter(hasta) || desde.plusYears(3).isBefore(hasta)) {

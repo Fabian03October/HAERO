@@ -20,6 +20,7 @@ import { ConsumoFuenteReporte } from './reportes/consumo-fuente';
 import { EntradasSalidasReporte } from './reportes/entradas-salidas';
 import { RecetasReporte } from './reportes/recetas-reporte';
 import { AbastoReporte } from './reportes/abasto-reporte';
+import { CaducadosReporte } from './reportes/caducados-reporte';
 
 export const SUPERVISION_ROUTES: Routes = [
   { path: '', component: PanelSupervision, canActivate: [roleGuard], data: { roles: ['SUPERVISION'] } },
@@ -72,6 +73,7 @@ export const SUPERVISION_ROUTES: Routes = [
       { path: 'entradas-salidas', component: EntradasSalidasReporte },
       { path: 'recetas', component: RecetasReporte },
       { path: 'abasto', component: AbastoReporte },
+      { path: 'caducados', component: CaducadosReporte },
     ],
   },
 ];

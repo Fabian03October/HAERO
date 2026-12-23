@@ -106,4 +106,14 @@ class SupervisionReportesTest {
         assertThat(auditoria.pacientesDesabasto(DESDE, HASTA, null, clave)).hasSize((int) (antes + 2))
                 .allMatch(x -> x.motivo().toLowerCase().contains("sin existencia"));
     }
+
+    @Test
+    void hu66_losCaducadosTraenSuLoteFuenteYActa() {
+        long bajas = haero.queryForObject("SELECT COUNT(*) FROM farmacia_baja WHERE motivo = 'CADUCIDAD'", Long.class);
+        long almacen = haero.queryForObject("SELECT COUNT(*) FROM movimiento WHERE tipo = 'BAJA_CADUCIDAD'", Long.class);
+        var caducados = auditoria.caducados(DESDE, HASTA, null, null, null);
+        assertThat(caducados).hasSize((int) (bajas + almacen)).allMatch(c -> c.lote() != null && c.fuente() != null);
+        assertThat(caducados).filteredOn(c -> c.area().equals("ALMACEN")).allMatch(c -> c.unidad().equals("cajas") && c.actaId() == null);
+        assertThat(auditoria.caducados(DESDE, HASTA, "FARMACIA", null, null)).hasSize((int) bajas);
+    }
 }

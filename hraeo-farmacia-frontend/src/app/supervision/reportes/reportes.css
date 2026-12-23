@@ -97,3 +97,4 @@ tr.resaltada td { background: #fdf3e1; }
 tfoot td { border-top: 2px solid var(--color-guinda-borde); }
 .tabla-reporte td { white-space: normal; max-width: 380px; vertical-align: top; }
 .tabla-reporte td.number, .tabla-reporte th.number { white-space: nowrap; text-align: right; }
+.tabla-reporte td button.link-button { white-space: nowrap; }
