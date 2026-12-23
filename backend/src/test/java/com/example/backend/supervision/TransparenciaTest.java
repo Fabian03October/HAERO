@@ -1,0 +1,79 @@
+package com.example.backend.supervision;
+
+import com.example.backend.intelisis.service.ServicioSincronizacionCompras;
+import com.example.backend.intelisis.service.ServicioSincronizacionCompras.Compra;
+import com.example.backend.intelisis.service.ServicioSincronizacionCompras.LoteCompra;
+import com.example.backend.intelisis.service.ServicioSincronizacionCompras.Partida;
+import com.example.backend.supervision.service.ServicioTransparencia;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** HU67–HU71 contra la base local con compras de Intelisis inventadas; todo se deshace al terminar. */
+@SpringBootTest
+@Transactional
+class TransparenciaTest {
+
+    @Autowired private ServicioSincronizacionCompras compras;
+    @Autowired private ServicioTransparencia transparencia;
+    @Autowired private JdbcTemplate haero;
+
+    static Compra compra(int id, String mov, String movId, String contratoMovId, String clave, String lote, BigDecimal minimo, BigDecimal maximo,
+                         String correo, LocalDate fecha, BigDecimal cantidad, BigDecimal costo) {
+        List<LoteCompra> lotes = new ArrayList<>();
+        if (lote != null) lotes.add(new LoteCompra(clave + "-1", lote, cantidad));
+        return new Compra(id, mov, movId, "CONCLUIDO", fecha, "25301", "P001", "Proveedor de prueba", correo, "F-" + id,
+                "LA-12-NEF-PRUEBA", "Licitación", contratoMovId, contratoMovId == null ? null : "HRAEO/LP/" + contratoMovId, "Licitación Pública Nacional",
+                "HRAEO", minimo, maximo, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31), "VIGENTE",
+                new ArrayList<>(List.of(new Partida(1, clave, cantidad, BigDecimal.ONE, BigDecimal.TEN.multiply(BigDecimal.TEN), costo, "2533-PRUEBA"))), lotes);
+    }
+
+    private Map<String, Object> loteFarmacia() {
+        var l = haero.queryForList("SELECT TOP 1 medicamento_clave AS clave, numero_lote AS lote FROM farmacia_lote WHERE piezas > 0 ORDER BY id");
+        Assumptions.assumeFalse(l.isEmpty(), "La base local no tiene existencias en Farmacia");
+        return l.get(0);
+    }
+
+    @Test
+    void hu67_soloSeReescribeLoQueCambiaYElLoteTraeSusDatosDeCompra() {
+        Map<String, Object> l = loteFarmacia();
+        String clave = (String) l.get("clave"), lote = (String) l.get("lote");
+        haero.update("DELETE FROM intelisis_compra_lote");
+        haero.update("DELETE FROM intelisis_compra_partida");
+        haero.update("DELETE FROM intelisis_compra");
+        Compra entrada = compra(-1, "Ent. Compra Farmacia", "900", "C-1", clave, lote, new BigDecimal("1000"), new BigDecimal("500"), null,
+                LocalDate.of(2026, 6, 1), new BigDecimal("50"), new BigDecimal("12.5"));
+        Compra contrato = compra(-2, "Contrato Abierto", "C-1", "C-1", clave, null, null, null, "ventas@prueba.mx",
+                LocalDate.of(2026, 1, 2), new BigDecimal("100"), new BigDecimal("12.5"));
+
+        assertThat(compras.guardar(List.of(entrada, contrato))).isEqualTo(new ServicioSincronizacionCompras.Resultado(2, 2, 0));
+        // Sin cambios no se escribe nada; si una cambia, solo esa; si una ya no viene, se quita.
+        assertThat(compras.guardar(List.of(entrada, contrato))).isEqualTo(new ServicioSincronizacionCompras.Resultado(2, 0, 0));
+        Compra contratoCambiado = compra(-2, "Contrato Abierto", "C-1", "C-1", clave, null, null, null, "otro@prueba.mx",
+                LocalDate.of(2026, 1, 2), new BigDecimal("100"), new BigDecimal("12.5"));
+        assertThat(compras.guardar(List.of(entrada, contratoCambiado))).isEqualTo(new ServicioSincronizacionCompras.Resultado(2, 1, 0));
+        assertThat(compras.guardar(List.of(entrada))).isEqualTo(new ServicioSincronizacionCompras.Resultado(1, 0, 1));
+        assertThat(haero.queryForObject("SELECT COUNT(*) FROM intelisis_compra_partida WHERE compra_id = -2", Integer.class)).isZero();
+
+        var datos = transparencia.datosCompraPorLote(clave);
+        assertThat(datos).filteredOn(d -> d.lote().equals(lote)).singleElement().satisfies(d -> {
+            assertThat(d.entrada()).isEqualTo("Ent. Compra Farmacia 900");
+            assertThat(d.factura()).isEqualTo("F--1");
+            assertThat(d.contrato()).isEqualTo("HRAEO/LP/C-1");
+            assertThat(d.tipoCompra()).isEqualTo("Del hospital");
+            assertThat(d.clavePresupuestal()).isEqualTo("2533-PRUEBA");
+            assertThat(d.revisar()).contains("Monto máximo menor que el mínimo").contains("Proveedor sin correo");
+        });
+    }
+}

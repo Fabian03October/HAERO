@@ -44,6 +44,15 @@ export const SUPERVISION_MENU: ItemMenu[] = [
     ],
   },
   {
+    // HU67–HU71: Transparencia y carta canje.
+    etiqueta: 'Transparencia',
+    icono: 'reportes',
+    routerLink: '/supervision/transparencia',
+    hijos: [
+      { etiqueta: 'Datos de compra por lote', routerLink: '/supervision/transparencia/datos-compra' },
+    ],
+  },
+  {
     etiqueta: 'Reportes',
     icono: 'reportes',
     routerLink: '/supervision/reportes',
