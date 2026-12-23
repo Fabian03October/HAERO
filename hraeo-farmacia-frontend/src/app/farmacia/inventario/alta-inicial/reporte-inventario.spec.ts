@@ -22,9 +22,10 @@ describe('reporte de inventario', () => {
     await libro.xlsx.load(buffer);
     expect(libro.worksheets.map((h) => h.name)).toEqual(['Resumen', 'Medicamentos']);
     const med = libro.getWorksheet('Medicamentos')!;
-    expect(med.getRow(1).getCell(7).value).toBe('Fuente');
-    expect(med.getRow(2).getCell(6).value).toBe(10);
-    expect(med.getRow(3).getCell(7).value).toBe('Compra del hospital');
+    // Columnas: Estante, Folio (HU58), Clave, Descripción, Lote, Caducidad, Piezas, Fuente...
+    expect(med.getRow(1).getCell(8).value).toBe('Fuente');
+    expect(med.getRow(2).getCell(7).value).toBe(10);
+    expect(med.getRow(3).getCell(8).value).toBe('Compra del hospital');
     const todo = libro.worksheets.flatMap((h) => h.getSheetValues().flat().map(String)).join(' ');
     expect(todo).not.toContain('Ana');
     expect(todo).not.toContain('Luis');
