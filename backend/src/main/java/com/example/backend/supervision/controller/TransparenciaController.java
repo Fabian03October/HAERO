@@ -44,4 +44,14 @@ public class TransparenciaController {
         }
         return servicio.comprasDelMes(anio, mes, grupo);
     }
+
+    @GetMapping("/inventario")
+    public List<ServicioTransparencia.InventarioClave> inventario(@RequestParam(required = false) String clave) {
+        return servicio.inventarioGenerico(clave);
+    }
+
+    @GetMapping("/inventario/lotes")
+    public List<ServicioTransparencia.LoteInventario> lotes(@RequestParam String clave) {
+        return servicio.lotesDeClave(clave);
+    }
 }

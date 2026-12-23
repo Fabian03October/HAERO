@@ -112,4 +112,17 @@ class TransparenciaTest {
         });
         assertThat(transparencia.comprasDelMes(2026, 6, null)).extracting(ServicioTransparencia.CompraDelMes::clave).allMatch(k -> k.matches("0[1234]0\\..*"));
     }
+
+    @Test
+    void hu69_elInventarioGenericoSumaLosLotesDeAlmacenYFarmacia() {
+        String clave = (String) loteFarmacia().get("clave");
+        long farmacia = haero.queryForObject("SELECT SUM(piezas) FROM farmacia_lote WHERE medicamento_clave = ? AND piezas > 0", Long.class, clave);
+        Long almacen = haero.queryForObject("SELECT SUM(e.cantidad_cajas) FROM existencia e JOIN lote l ON l.id = e.lote_id WHERE l.medicamento_clave = ? AND e.cantidad_cajas > 0", Long.class, clave);
+        assertThat(transparencia.inventarioGenerico(clave)).singleElement().satisfies(i -> {
+            assertThat(i.piezasFarmacia()).isEqualTo(farmacia);
+            assertThat(i.cajasAlmacen()).isEqualTo(almacen == null ? 0 : almacen);
+        });
+        var lotes = transparencia.lotesDeClave(clave);
+        assertThat(lotes.stream().mapToLong(ServicioTransparencia.LoteInventario::piezasFarmacia).sum()).isEqualTo(farmacia);
+    }
 }

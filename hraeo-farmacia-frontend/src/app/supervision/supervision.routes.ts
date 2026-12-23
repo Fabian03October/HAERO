@@ -23,6 +23,7 @@ import { AbastoReporte } from './reportes/abasto-reporte';
 import { CaducadosReporte } from './reportes/caducados-reporte';
 import { DatosCompra } from './reportes/datos-compra';
 import { ReportesInstituto } from './reportes/reportes-instituto';
+import { InventarioGenerico } from './reportes/inventario-generico';
 
 export const SUPERVISION_ROUTES: Routes = [
   { path: '', component: PanelSupervision, canActivate: [roleGuard], data: { roles: ['SUPERVISION'] } },
@@ -88,6 +89,7 @@ export const SUPERVISION_ROUTES: Routes = [
       { path: '', pathMatch: 'full', redirectTo: 'datos-compra' },
       { path: 'datos-compra', component: DatosCompra },
       { path: 'instituto', component: ReportesInstituto },
+      { path: 'inventario', component: InventarioGenerico },
     ],
   },
 ];

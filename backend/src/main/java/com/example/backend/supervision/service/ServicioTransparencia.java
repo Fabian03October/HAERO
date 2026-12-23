@@ -194,6 +194,47 @@ public class ServicioTransparencia {
                 rs.getString(6), rs.getString(7), rs.getString(8), null, rs.getBigDecimal(9), rs.getBigDecimal(10), rs.getBigDecimal(11)), p.toArray());
     }
 
+    public record InventarioClave(String clave, String descripcion, long cajasAlmacen, long piezasFarmacia, Integer piezasPorCaja,
+                                  Long totalPiezas, int lotes) {
+    }
+
+    private static final String LOTES_SQL = """
+            SELECT l.medicamento_clave AS clave, l.numero_lote AS lote, MIN(l.caducidad) AS caducidad, SUM(e.cantidad_cajas) AS cajas, 0 AS piezas
+            FROM lote l JOIN existencia e ON e.lote_id = l.id WHERE e.cantidad_cajas > 0 GROUP BY l.medicamento_clave, l.numero_lote
+            UNION ALL
+            SELECT medicamento_clave, numero_lote, MIN(caducidad), 0, SUM(piezas) FROM farmacia_lote WHERE piezas > 0 GROUP BY medicamento_clave, numero_lote""";
+
+    /** HU69 CA1: por clave, la existencia de Almacén (cajas) y de Farmacia (piezas), y el total en piezas si se sabe cuántas trae la caja. */
+    public List<InventarioClave> inventarioGenerico(String clave) {
+        List<Object> p = new ArrayList<>();
+        String filtro = ServicioAuditoria.filtro("x.clave", clave, p);
+        return jdbc.query("""
+                SELECT x.clave, MAX(m.nombre_generico), SUM(x.cajas), SUM(x.piezas), MAX(m.piezas_por_caja), COUNT(DISTINCT x.lote)
+                FROM (""" + LOTES_SQL + """
+                ) x JOIN medicamento m ON m.clave = x.clave WHERE 1 = 1""" + filtro + """
+                 GROUP BY x.clave ORDER BY x.clave
+                """, (rs, n) -> {
+            long cajas = rs.getLong(3), piezas = rs.getLong(4);
+            Integer porCaja = rs.getObject(5) == null ? null : rs.getInt(5);
+            Long total = cajas == 0 ? Long.valueOf(piezas) : porCaja == null || porCaja <= 0 ? null : cajas * porCaja + piezas;
+            return new InventarioClave(rs.getString(1), rs.getString(2), cajas, piezas, porCaja, total, rs.getInt(6));
+        }, p.toArray());
+    }
+
+    public record LoteInventario(String lote, LocalDate caducidad, long cajasAlmacen, long piezasFarmacia, String fuente) {
+    }
+
+    /** HU69 CA1: los lotes de una clave. */
+    public List<LoteInventario> lotesDeClave(String clave) {
+        return jdbc.query("""
+                SELECT x.lote, MIN(x.caducidad), SUM(x.cajas), SUM(x.piezas), MAX(lf.fuente)
+                FROM (""" + LOTES_SQL + """
+                ) x LEFT JOIN lote_fuente lf ON lf.medicamento_clave = x.clave AND lf.numero_lote = x.lote
+                WHERE x.clave = ? GROUP BY x.lote ORDER BY MIN(x.caducidad), x.lote
+                """, (rs, n) -> new LoteInventario(rs.getString(1), rs.getDate(2).toLocalDate(), rs.getLong(3), rs.getLong(4),
+                rs.getString(5) == null ? ServicioAuditoria.SIN_FUENTE : rs.getString(5)), clave);
+    }
+
     /** "HRAEO" en Intelisis = compra del hospital; "Consolidadas" = compra consolidada. */
     static String tipoCompra(String tipoDeProcedimiento) {
         if (tipoDeProcedimiento == null) return null;
