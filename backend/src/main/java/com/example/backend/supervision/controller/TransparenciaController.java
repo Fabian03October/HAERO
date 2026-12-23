@@ -28,4 +28,20 @@ public class TransparenciaController {
     public ServicioTransparencia.Estado estado() {
         return servicio.estado();
     }
+
+    @GetMapping("/avance-contratos")
+    public List<ServicioTransparencia.AvanceContrato> avanceContratos(
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate corte,
+            @RequestParam(required = false) String grupo) {
+        return servicio.avanceContratos(corte, grupo);
+    }
+
+    @GetMapping("/compras-mes")
+    public List<ServicioTransparencia.CompraDelMes> comprasDelMes(@RequestParam int anio, @RequestParam int mes,
+                                                                  @RequestParam(required = false) String grupo) {
+        if (mes < 1 || mes > 12 || anio < 2020 || anio > 2100) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "Elige un mes válido");
+        }
+        return servicio.comprasDelMes(anio, mes, grupo);
+    }
 }

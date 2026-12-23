@@ -49,6 +49,7 @@ export const SUPERVISION_MENU: ItemMenu[] = [
     icono: 'reportes',
     routerLink: '/supervision/transparencia',
     hijos: [
+      { etiqueta: 'Reportes del instituto', routerLink: '/supervision/transparencia/instituto' },
       { etiqueta: 'Datos de compra por lote', routerLink: '/supervision/transparencia/datos-compra' },
     ],
   },

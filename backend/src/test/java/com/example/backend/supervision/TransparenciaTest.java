@@ -76,4 +76,40 @@ class TransparenciaTest {
             assertThat(d.revisar()).contains("Monto máximo menor que el mínimo").contains("Proveedor sin correo");
         });
     }
+
+    @Test
+    void hu68_avanceDelContratoYComprasDelMes() {
+        Map<String, Object> l = loteFarmacia();
+        String clave = (String) l.get("clave"), lote = (String) l.get("lote");
+        haero.update("DELETE FROM intelisis_compra_lote");
+        haero.update("DELETE FROM intelisis_compra_partida");
+        haero.update("DELETE FROM intelisis_compra");
+        // Contrato de 100 (máx.), un pedido de 60 y una entrada de 25 en junio; otra entrada de 10 después del corte.
+        Compra contrato = compra(-10, "Contrato Abierto", "C-9", null, clave, null, null, null, "a@prueba.mx", LocalDate.of(2026, 1, 2), new BigDecimal("0"), new BigDecimal("8"));
+        Compra pedido = compra(-11, "Pedido Proveedor", "P-1", "C-9", clave, null, null, null, "a@prueba.mx", LocalDate.of(2026, 3, 1), new BigDecimal("60"), new BigDecimal("8"));
+        Compra entrada = compra(-12, "Entrada Compra", "E-1", "C-9", clave, lote, null, null, "a@prueba.mx", LocalDate.of(2026, 6, 15), new BigDecimal("25"), new BigDecimal("8"));
+        Compra despues = compra(-13, "Entrada Compra", "E-2", "C-9", clave, lote, null, null, "a@prueba.mx", LocalDate.of(2026, 9, 1), new BigDecimal("10"), new BigDecimal("8"));
+        compras.guardar(List.of(contrato, pedido, entrada, despues));
+        String grupo = clave.substring(0, 3);
+
+        var avance = transparencia.avanceContratos(LocalDate.of(2026, 7, 1), grupo);
+        assertThat(avance).singleElement().satisfies(a -> {
+            assertThat(a.clave()).isEqualTo(clave);
+            assertThat(a.maxima()).isEqualByComparingTo("100");
+            assertThat(a.solicitada()).isEqualByComparingTo("60");
+            assertThat(a.atendida()).isEqualByComparingTo("25");
+            assertThat(a.avance()).isEqualByComparingTo("25.0");
+            assertThat(a.estado()).isEqualTo("Vigente");
+            assertThat(a.evento()).isEqualTo("LA-12-NEF-PRUEBA");
+        });
+
+        var junio = transparencia.comprasDelMes(2026, 6, grupo);
+        assertThat(junio).filteredOn(x -> "F--12".equals(x.facturaOContrato())).singleElement().satisfies(x -> {
+            assertThat(x.unidad()).isEqualTo("Almacén de medicamentos");
+            assertThat(x.mes()).isEqualTo("junio 2026");
+            assertThat(x.importe()).isEqualByComparingTo("200");
+            assertThat(x.clave()).isEqualTo(clave);
+        });
+        assertThat(transparencia.comprasDelMes(2026, 6, null)).extracting(ServicioTransparencia.CompraDelMes::clave).allMatch(k -> k.matches("0[1234]0\\..*"));
+    }
 }
