@@ -7,6 +7,21 @@ import { Columna, Fila, TablaReporte } from './tabla-reporte';
 interface Caducado {
   fecha: string; area: string; clave: string; descripcion: string; lote: string; caducidad: string; cantidad: number; unidad: string;
   origen: string | null; proveedor: string | null; fuente: string; actaId: number | null; actaEstatus: string | null; firmada: boolean;
+  bajaPor: string | null; capturadaEn: string | null; motivo: string | null; entrego: string | null; actaEn: string | null;
+  recibio: string | null; recibidaEn: string | null; piezasEnviadas: number | null; piezasRecibidas: number | null;
+  motivoDiferencia: string | null; firmadaPor: string | null; firmadaEn: string | null; deshizo: string | null;
+  deshechaEn: string | null; motivoDeshacer: string | null;
+}
+
+const fechaHora = (f: string | null) => (f ? new Date(f).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' }) : null);
+
+/** En qué paso va el caduco: de la baja en Farmacia hasta el acta firmada en Almacén. */
+function paso(c: Caducado): string {
+  if (c.area === 'ALMACEN') return 'Baja en Almacén';
+  if (!c.actaId) return 'Dado de baja; falta mandarlo a Almacén en un acta';
+  if (c.actaEstatus === 'DESHECHA') return 'El acta se deshizo; falta mandarlo en otra';
+  if (c.actaEstatus === 'ENVIADA') return 'Enviado a Almacén; falta que lo reciba';
+  return c.firmada ? 'Entregado a Almacén con acta firmada' : 'Recibido en Almacén; falta subir el acta firmada';
 }
 
 const dia = (f: string) => f.slice(0, 10).split('-').reverse().join('/');
@@ -21,13 +36,17 @@ const dia = (f: string) => f.slice(0, 10).split('-').reverse().join('/');
       <p class="eyebrow">Auditoría · Solo lectura</p>
       <h1>Caducados con trazabilidad</h1>
       <p>Lo que caducó en el periodo: de qué lote, de qué entrada de Intelisis y proveedor venía, y de qué fuente. Farmacia en
-        piezas, con su acta de caducados (da clic en el folio para abrir el acta firmada); Almacén en cajas.</p>
+        piezas, con toda su cadena: quién lo dio de baja y cuándo lo capturó, quién entregó el acta, quién la recibió en Almacén
+        y si llegaron todas las piezas, quién subió el acta firmada (da clic en el folio para abrirla) y si el acta se deshizo,
+        quién y por qué. Almacén en cajas. En "Columnas" puedes mostrar los pasos que necesites.</p>
     </header>
 
     <div class="counters-row">
       <span>Farmacia: <strong>{{ totales().farmacia.toLocaleString('es-MX') }}</strong> piezas</span>
       <span>Almacén: <strong>{{ totales().almacen.toLocaleString('es-MX') }}</strong> cajas</span>
       <span>Actas sin documento firmado: <strong>{{ totales().sinFirma }}</strong></span>
+      <span>Falta mandar a Almacén: <strong>{{ totales().sinActa }}</strong></span>
+      <span>Capturadas otro día: <strong>{{ totales().otroDia }}</strong></span>
     </div>
 
     <section class="card">
@@ -61,26 +80,43 @@ export class CaducadosReporte {
   readonly cargando = signal(false);
   readonly error = signal('');
   readonly periodo = signal('');
-  readonly marcar = (f: Fila) => f['firmada'] === 'Falta';
+  readonly marcar = (f: Fila) => f['firmada'] === 'Falta' || !!f['diferencia'] || String(f['paso']).startsWith('El acta se deshizo');
 
   readonly columnas: Columna[] = [
     { id: 'fecha', titulo: 'Fecha de baja' }, { id: 'area', titulo: 'Área' }, { id: 'clave', titulo: 'Clave' },
-    { id: 'descripcion', titulo: 'Medicamento' }, { id: 'lote', titulo: 'Lote' }, { id: 'caducidad', titulo: 'Caducidad' },
-    { id: 'cantidad', titulo: 'Cantidad', numero: true }, { id: 'unidad', titulo: 'Unidad', oculta: true }, { id: 'origen', titulo: 'Entrada (Intelisis)' },
-    { id: 'proveedor', titulo: 'Proveedor' }, { id: 'fuente', titulo: 'Fuente' }, { id: 'acta', titulo: 'Acta', clic: true },
-    { id: 'firmada', titulo: 'Firmada' },
+    { id: 'descripcion', titulo: 'Medicamento', oculta: true }, { id: 'lote', titulo: 'Lote' }, { id: 'caducidad', titulo: 'Caducidad' },
+    { id: 'cantidad', titulo: 'Cantidad', numero: true }, { id: 'unidad', titulo: 'Unidad', oculta: true },
+    { id: 'bajaPor', titulo: 'Dio de baja' }, { id: 'capturadaEn', titulo: 'Capturada el', oculta: true }, { id: 'motivo', titulo: 'Motivo', oculta: true },
+    { id: 'origen', titulo: 'Entrada (Intelisis)', oculta: true }, { id: 'proveedor', titulo: 'Proveedor', oculta: true }, { id: 'fuente', titulo: 'Fuente' },
+    { id: 'acta', titulo: 'Acta', clic: true }, { id: 'entrego', titulo: 'Entregó el acta' }, { id: 'actaEn', titulo: 'Acta del', oculta: true },
+    { id: 'recibio', titulo: 'Recibió en Almacén' }, { id: 'recibidaEn', titulo: 'Recibida el' },
+    { id: 'piezasEnviadas', titulo: 'Piezas enviadas', numero: true, oculta: true }, { id: 'piezasRecibidas', titulo: 'Piezas recibidas', numero: true, oculta: true },
+    { id: 'diferencia', titulo: 'Diferencia' }, { id: 'firmada', titulo: 'Firmada' }, { id: 'firmadaPor', titulo: 'Subió el acta firmada', oculta: true },
+    { id: 'deshizo', titulo: 'Acta deshecha por', oculta: true }, { id: 'paso', titulo: 'En qué paso va' },
   ];
 
-  readonly filas = computed<Fila[]>(() => this.datos().map((c) => ({
-    ...c, fecha: dia(c.fecha), caducidad: dia(c.caducidad), area: c.area === 'ALMACEN' ? 'Almacén' : 'Farmacia',
-    acta: c.actaId ? `CAD-${String(c.actaId).padStart(4, '0')}` : null,
-    firmada: c.area === 'ALMACEN' ? 'No aplica' : !c.actaId ? 'Sin acta' : c.firmada ? 'Sí' : 'Falta',
-    fuente: c.fuente ?? SIN_FUENTE,
-  })));
+  readonly filas = computed<Fila[]>(() => this.datos().map((c) => {
+    const otroDia = !!c.capturadaEn && c.capturadaEn.slice(0, 10) !== c.fecha.slice(0, 10);
+    const faltan = c.piezasEnviadas !== null && c.piezasRecibidas !== null ? c.piezasEnviadas - c.piezasRecibidas : 0;
+    return {
+      ...c, fecha: dia(c.fecha), caducidad: dia(c.caducidad), area: c.area === 'ALMACEN' ? 'Almacén' : 'Farmacia',
+      acta: c.actaId ? `CAD-${String(c.actaId).padStart(4, '0')}` : null,
+      firmada: c.area === 'ALMACEN' ? 'No aplica' : !c.actaId ? 'Sin acta' : c.actaEstatus === 'DESHECHA' ? 'Deshecha' : c.firmada ? 'Sí' : 'Falta',
+      fuente: c.fuente ?? SIN_FUENTE,
+      capturadaEn: c.area === 'ALMACEN' ? null : `${fechaHora(c.capturadaEn)}${otroDia ? ' (otro día)' : ''}`,
+      actaEn: fechaHora(c.actaEn), recibidaEn: fechaHora(c.recibidaEn),
+      diferencia: faltan > 0 ? `Faltaron ${faltan} pzs: ${c.motivoDiferencia ?? ''}` : null,
+      firmadaPor: c.firmadaPor ? `${c.firmadaPor}, ${fechaHora(c.firmadaEn)}` : null,
+      deshizo: c.deshizo ? `${c.deshizo}, ${fechaHora(c.deshechaEn)}: ${c.motivoDeshacer ?? ''}` : null,
+      paso: paso(c),
+    };
+  }));
   readonly totales = computed(() => ({
     farmacia: this.datos().filter((c) => c.area === 'FARMACIA').reduce((t, c) => t + c.cantidad, 0),
     almacen: this.datos().filter((c) => c.area === 'ALMACEN').reduce((t, c) => t + c.cantidad, 0),
-    sinFirma: new Set(this.datos().filter((c) => c.actaId && !c.firmada).map((c) => c.actaId)).size,
+    sinFirma: new Set(this.datos().filter((c) => c.actaId && c.actaEstatus === 'RECIBIDA' && !c.firmada).map((c) => c.actaId)).size,
+    sinActa: this.datos().filter((c) => c.area === 'FARMACIA' && (!c.actaId || c.actaEstatus === 'DESHECHA')).length,
+    otroDia: this.datos().filter((c) => c.area === 'FARMACIA' && c.capturadaEn && c.capturadaEn.slice(0, 10) !== c.fecha.slice(0, 10)).length,
   }));
 
   constructor() {

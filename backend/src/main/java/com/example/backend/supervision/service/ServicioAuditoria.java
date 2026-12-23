@@ -245,12 +245,21 @@ public class ServicioAuditoria {
 
     public record Caducado(java.time.LocalDateTime fecha, String area, String clave, String descripcion, String lote,
                            LocalDate caducidad, long cantidad, String unidad, String origen, String proveedor, String fuente,
-                           Long actaId, String actaEstatus, boolean firmada) {
+                           Long actaId, String actaEstatus, boolean firmada,
+                           // Toda la cadena (quién y cuándo en cada paso):
+                           String bajaPor, java.time.LocalDateTime capturadaEn, String motivo,
+                           String entrego, java.time.LocalDateTime actaEn, String recibio, java.time.LocalDateTime recibidaEn,
+                           Long piezasEnviadas, Long piezasRecibidas, String motivoDiferencia,
+                           String firmadaPor, java.time.LocalDateTime firmadaEn,
+                           String deshizo, java.time.LocalDateTime deshechaEn, String motivoDeshacer) {
     }
 
     /**
      * HU66: lo que caducó en el periodo con su lote, de dónde venía (la entrada de Intelisis y el proveedor) y su fuente.
-     * Farmacia (piezas) con su acta de caducados y si ya tiene el documento firmado (HU61); Almacén (cajas).
+     * Farmacia (piezas) con toda su cadena: quién la dio de baja y cuándo lo capturó, el acta (quién la entregó), la
+     * recepción en Almacén (quién, cuándo y si llegaron todas las piezas), el acta firmada (quién la subió) y, si el acta
+     * se deshizo, quién, cuándo y por qué. Si la baja pasó por varias actas se muestra la vigente (o la última deshecha).
+     * Almacén (cajas) con quién la dio de baja.
      */
     public List<Caducado> caducados(LocalDate desde, LocalDate hasta, String area, String clave, String fuente) {
         List<Object> p = new ArrayList<>();
@@ -263,33 +272,55 @@ public class ServicioAuditoria {
                     SELECT b.fecha, 'FARMACIA' AS area, fl.medicamento_clave AS clave, m.nombre_generico, fl.numero_lote, fl.caducidad,
                            b.piezas AS cantidad, 'piezas' AS unidad, l.movimiento_intelisis, l.proveedor,
                            COALESCE(lf.fuente,\s""" + sinFuente + """
-                    ) AS fuente, a.acta_id, a.estatus,
-                           CASE WHEN EXISTS (SELECT 1 FROM documento_firmado df WHERE df.tipo = 'ACTA' AND df.referencia_id = a.acta_id) THEN 1 ELSE 0 END AS firmada
+                    ) AS fuente, a.acta_id, a.estatus, CASE WHEN df.id IS NULL THEN 0 ELSE 1 END AS firmada,
+                           ub.nombre_completo AS baja_por, b.registrado_en, b.detalle,
+                           ue.nombre_completo AS entrego, a.fecha AS acta_en, ur.nombre_completo AS recibio, a.fecha_recepcion,
+                           a.piezas_enviadas, a.piezas_recibidas, a.motivo_diferencia,
+                           uf.nombre_completo AS firmada_por, df.subido_en,
+                           ud.nombre_completo AS deshizo, a.fecha_deshecha, a.motivo_deshacer
                     FROM farmacia_baja b
                     JOIN farmacia_lote fl ON fl.id = b.farmacia_lote_id
                     JOIN medicamento m ON m.clave = fl.medicamento_clave
+                    LEFT JOIN usuario ub ON ub.id = b.usuario_id
                     LEFT JOIN lote l ON l.id = fl.lote_id
                     LEFT JOIN lote_fuente lf ON lf.medicamento_clave = fl.medicamento_clave AND lf.numero_lote = fl.numero_lote
-                    OUTER APPLY (SELECT TOP 1 pa.acta_id, ac.estatus FROM farmacia_acta_caducos_partida pa
-                                 JOIN farmacia_acta_caducos ac ON ac.id = pa.acta_id
-                                 WHERE pa.baja_id = b.id AND pa.deshecha = 0 ORDER BY pa.id DESC) a
+                    OUTER APPLY (SELECT TOP 1 pa.acta_id, ac.estatus, ac.fecha, ac.entrego_id, ac.recibio_id, ac.fecha_recepcion,
+                                        pa.piezas_enviadas, pa.piezas_recibidas, pa.motivo_diferencia, ac.deshizo_id, ac.fecha_deshecha, ac.motivo_deshacer
+                                 FROM farmacia_acta_caducos_partida pa JOIN farmacia_acta_caducos ac ON ac.id = pa.acta_id
+                                 WHERE pa.baja_id = b.id ORDER BY pa.deshecha, pa.id DESC) a
+                    LEFT JOIN usuario ue ON ue.id = a.entrego_id
+                    LEFT JOIN usuario ur ON ur.id = a.recibio_id
+                    LEFT JOIN usuario ud ON ud.id = a.deshizo_id
+                    OUTER APPLY (SELECT TOP 1 x.id, x.usuario_id, x.subido_en FROM documento_firmado x
+                                 WHERE x.tipo = 'ACTA' AND x.referencia_id = a.acta_id ORDER BY x.subido_en DESC) df
+                    LEFT JOIN usuario uf ON uf.id = df.usuario_id
                     WHERE b.motivo = 'CADUCIDAD' AND b.fecha >= ? AND b.fecha < ?
                     UNION ALL
                     SELECT mv.fecha, 'ALMACEN', l.medicamento_clave, m.nombre_generico, l.numero_lote, l.caducidad,
                            mv.cantidad_cajas, 'cajas', l.movimiento_intelisis, l.proveedor,
                            COALESCE(lf.fuente,\s""" + sinFuente + """
-                    ), NULL, NULL, 0
+                    ), NULL, NULL, 0,
+                           u.nombre_completo, mv.fecha, mv.motivo, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
                     FROM movimiento mv
                     JOIN existencia e ON e.id = mv.existencia_id
                     JOIN lote l ON l.id = e.lote_id
                     JOIN medicamento m ON m.clave = l.medicamento_clave
+                    LEFT JOIN usuario u ON u.id = mv.usuario_id
                     LEFT JOIN lote_fuente lf ON lf.medicamento_clave = l.medicamento_clave AND lf.numero_lote = l.numero_lote
                     WHERE mv.tipo = 'BAJA_CADUCIDAD' AND mv.fecha >= ? AND mv.fecha < ?
                 ) x WHERE 1 = 1""" + filtros + """
                  ORDER BY x.fecha DESC
                 """, (rs, n) -> new Caducado(rs.getTimestamp(1).toLocalDateTime(), rs.getString(2), rs.getString(3), rs.getString(4),
                 rs.getString(5), rs.getDate(6).toLocalDate(), rs.getLong(7), rs.getString(8), rs.getString(9), rs.getString(10),
-                rs.getString(11), rs.getObject(12) == null ? null : rs.getLong(12), rs.getString(13), rs.getInt(14) == 1), p.toArray());
+                rs.getString(11), rs.getObject(12) == null ? null : rs.getLong(12), rs.getString(13), rs.getInt(14) == 1,
+                rs.getString(15), fechaHora(rs, 16), rs.getString(17), rs.getString(18), fechaHora(rs, 19), rs.getString(20), fechaHora(rs, 21),
+                rs.getObject(22) == null ? null : rs.getLong(22), rs.getObject(23) == null ? null : rs.getLong(23), rs.getString(24),
+                rs.getString(25), fechaHora(rs, 26), rs.getString(27), fechaHora(rs, 28), rs.getString(29)), p.toArray());
+    }
+
+    private static java.time.LocalDateTime fechaHora(java.sql.ResultSet rs, int i) throws java.sql.SQLException {
+        java.sql.Timestamp t = rs.getTimestamp(i);
+        return t == null ? null : t.toLocalDateTime();
     }
 
     /** Periodo de los reportes: la fecha inicial no puede ser después de la final ni abarcar más de 3 años. */

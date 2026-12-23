@@ -1,6 +1,9 @@
 package com.example.backend.supervision;
 
+import com.example.backend.farmacia.service.ServicioActasCaducos;
+import com.example.backend.farmacia.service.ServicioDocumentosFirmados;
 import com.example.backend.supervision.service.ServicioAuditoria;
+import org.springframework.mock.web.MockMultipartFile;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,6 +24,8 @@ class SupervisionReportesTest {
 
     @Autowired private ServicioAuditoria auditoria;
     @Autowired private JdbcTemplate haero;
+    @Autowired private ServicioActasCaducos actas;
+    @Autowired private ServicioDocumentosFirmados documentos;
 
     private static final LocalDate DESDE = LocalDate.of(2020, 1, 1);
     private static final LocalDate HASTA = LocalDate.now().plusDays(1);
@@ -115,5 +120,39 @@ class SupervisionReportesTest {
         assertThat(caducados).hasSize((int) (bajas + almacen)).allMatch(c -> c.lote() != null && c.fuente() != null);
         assertThat(caducados).filteredOn(c -> c.area().equals("ALMACEN")).allMatch(c -> c.unidad().equals("cajas") && c.actaId() == null);
         assertThat(auditoria.caducados(DESDE, HASTA, "FARMACIA", null, null)).hasSize((int) bajas);
+    }
+
+    @Test
+    void hu66_elCaducadoTraeTodaSuCadenaDeQuienYCuando() {
+        var lotes = haero.queryForList("SELECT TOP 1 id FROM farmacia_lote WHERE piezas > 0 ORDER BY id");
+        var usuarios = haero.queryForList("SELECT TOP 2 id, nombre_usuario, nombre_completo FROM usuario ORDER BY id");
+        Assumptions.assumeTrue(!lotes.isEmpty() && usuarios.size() == 2, "Faltan lotes o usuarios en la base local");
+        String farmacia = (String) usuarios.get(0).get("nombre_usuario"), almacen = (String) usuarios.get(1).get("nombre_usuario");
+        // Baja de caducidad de ayer, capturada hoy.
+        Long bajaId = haero.queryForObject("""
+                INSERT INTO farmacia_baja (farmacia_lote_id, piezas, motivo, detalle, fecha, usuario_id, registrado_en)
+                OUTPUT INSERTED.id VALUES (?, 5, 'CADUCIDAD', 'Caducó en estante', ?, ?, SYSDATETIME())""", Long.class,
+                lotes.get(0).get("id"), java.sql.Timestamp.valueOf(LocalDate.now().minusDays(1).atTime(9, 0)), usuarios.get(0).get("id"));
+
+        var acta = actas.crear(new ServicioActasCaducos.CrearActaRequest(List.of(bajaId), null), farmacia);
+        long partida = acta.partidas().get(0).id();
+        actas.recibir(acta.id(), new ServicioActasCaducos.RecibirActaRequest(List.of(new ServicioActasCaducos.RecibirPartida(partida, 4, "Una caja rota"))), almacen);
+        documentos.subir("ACTA", acta.id(), new MockMultipartFile("documento", "acta.pdf", "application/pdf", "%PDF-1.4 prueba".getBytes()), almacen);
+
+        var fila = auditoria.caducados(LocalDate.now().minusDays(2), LocalDate.now(), "FARMACIA", null, null).stream()
+                .filter(c -> acta.id() == (c.actaId() == null ? -1 : c.actaId())).findFirst().orElseThrow();
+        assertThat(fila.bajaPor()).isEqualTo(usuarios.get(0).get("nombre_completo"));
+        assertThat(fila.capturadaEn().toLocalDate()).isEqualTo(LocalDate.now());
+        assertThat(fila.motivo()).isEqualTo("Caducó en estante");
+        assertThat(fila.entrego()).isEqualTo(usuarios.get(0).get("nombre_completo"));
+        assertThat(fila.recibio()).isEqualTo(usuarios.get(1).get("nombre_completo"));
+        assertThat(fila.recibidaEn()).isNotNull();
+        assertThat(fila.piezasEnviadas()).isEqualTo(5);
+        assertThat(fila.piezasRecibidas()).isEqualTo(4);
+        assertThat(fila.motivoDiferencia()).isEqualTo("Una caja rota");
+        assertThat(fila.firmada()).isTrue();
+        assertThat(fila.firmadaPor()).isEqualTo(usuarios.get(1).get("nombre_completo"));
+        assertThat(fila.actaEstatus()).isEqualTo("RECIBIDA");
+        assertThat(fila.deshizo()).isNull();
     }
 }
