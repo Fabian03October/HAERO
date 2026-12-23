@@ -52,6 +52,7 @@ public class DocumentosFirmadosController {
                                                                       HttpServletRequest request, Authentication authentication) {
         // Cada área sube lo suyo: el acta la firma Almacén al recibirla; el vale, Farmacia al recibir el despacho.
         boolean almacen = request.getRequestURI().startsWith("/api/almacen/");
+        if ("CANJE".equals(tipo)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Los documentos del canje se suben desde su expediente");
         if (almacen != "ACTA".equals(tipo)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, almacen ? "Almacén sube las actas firmadas" : "Farmacia sube los vales de despacho firmados");
         }

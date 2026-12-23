@@ -247,6 +247,10 @@ class ServicioUsuariosTest {
         assertThatThrownBy(() -> servicioUsuarios.editarUsuario(5L, request, "admin")).isInstanceOf(ResponseStatusException.class);
         assertThat(ServicioPermisos.soloConsulta("AUXILIAR_AUDITORIA")).isTrue();
         assertThat(ServicioPermisos.soloConsulta("JEFE_GENERAL")).isFalse();
+        // Transparencia solo registra la carta canje; las demás rutas siguen siendo de consulta.
+        assertThat(ServicioPermisos.escrituraPropia("AUXILIAR_TRANSPARENCIA", "/api/supervision/transparencia/carta-canje/proveedores/P1")).isTrue();
+        assertThat(ServicioPermisos.escrituraPropia("AUXILIAR_AUDITORIA", "/api/supervision/transparencia/carta-canje/proveedores/P1")).isFalse();
+        assertThat(ServicioPermisos.escrituraPropia("AUXILIAR_TRANSPARENCIA", "/api/farmacia/entregas")).isFalse();
     }
 
     @Test

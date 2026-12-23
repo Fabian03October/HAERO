@@ -15,7 +15,7 @@ export const SIN_FUENTE = 'Sin fuente identificada';
 
 export interface ConsumoFuente { clave: string; descripcion: string; area: string; fuente: string; piezas: number; lotes: number }
 
-/** Reportes de Supervisión (/api/supervision): solo consultas (GET). */
+/** Reportes de Supervisión (/api/supervision). Lo único que se escribe es la carta canje (HU70, HU71). */
 @Injectable({ providedIn: 'root' })
 export class AuditoriaApi {
   private readonly http = inject(HttpClient);
@@ -26,6 +26,19 @@ export class AuditoriaApi {
     return this.http.get<T>(`${API_BASE_URL}/supervision/${ruta}`, {
       headers: { Authorization: `Bearer ${this.session.obtenerToken()}` },
       params: limpios,
+    });
+  }
+
+  /** POST o PUT con JSON, o con un archivo (campo "documento"). */
+  enviar<T>(metodo: 'POST' | 'PUT', ruta: string, cuerpo: object | File): Observable<T> {
+    let datos: object | FormData = cuerpo;
+    if (cuerpo instanceof File) {
+      datos = new FormData();
+      (datos as FormData).append('documento', cuerpo);
+    }
+    return this.http.request<T>(metodo, `${API_BASE_URL}/supervision/${ruta}`, {
+      headers: { Authorization: `Bearer ${this.session.obtenerToken()}` },
+      body: datos,
     });
   }
 }

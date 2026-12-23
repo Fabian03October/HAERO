@@ -60,7 +60,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     rechazarPorPendiente(response, pendiente);
                     return;
                 }
-                if (usuario != null && ServicioPermisos.soloConsulta(usuario.getPuesto()) && cambiaDatos(request)) {
+                if (usuario != null && ServicioPermisos.soloConsulta(usuario.getPuesto()) && cambiaDatos(request)
+                        && !ServicioPermisos.escrituraPropia(usuario.getPuesto(), request.getRequestURI())) {
                     rechazar(response, "Tu puesto solo permite consultar y generar reportes");
                     return;
                 }

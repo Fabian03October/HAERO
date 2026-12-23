@@ -37,7 +37,7 @@ class ServicioReporteInventarioTest {
     private final List<String[]> lotes = new java.util.ArrayList<>();
     private final ServicioFuentesLote guardadas = new ServicioFuentesLote(null) {
         @Override public Map<String, String> todas() { return new java.util.HashMap<>(tabla); }
-        @Override public void guardar(String clave, String lote, String fuente) { tabla.put(llave(clave, lote), fuente); }
+        @Override public void guardar(String clave, String lote, String fuente, String cartaCanje) { tabla.put(llave(clave, lote), fuente); }
         @Override public List<String[]> lotesConocidos() { return lotes; }
     };
     private final ServicioReporteInventario servicio = new ServicioReporteInventario(renglones, conteo, financiamiento, hojas, conexion, folios, guardadas);

@@ -1,15 +1,16 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { MESES_PARA_CANJE, MovimientosEspecialesAlmacen } from '../../movimientos-especiales-almacen';
 import { SolicitudesAlmacen, formatoCaducidad } from '../../solicitudes-almacen';
+import { CanjesPorCarta } from './canjes-por-carta';
 
 // Movimientos especiales · Canje de lote (HU18). El lote próximo a caducar sale
 // del inventario y el nuevo entra ligado a él, como la carta de canje.
 @Component({
   selector: 'app-canje-lote',
-  imports: [FormsModule, DatePipe, RouterLink],
+  imports: [FormsModule, DatePipe, RouterLink, CanjesPorCarta],
   templateUrl: './canje-lote.html',
   styleUrls: ['../../recepcion-almacen/recepcion-comun.css', '../../despacho/despacho-comun.css', '../movimientos-comun.css'],
 })
@@ -24,6 +25,7 @@ export class CanjeLote {
   readonly origenSeleccionado = signal('');
   readonly origen = computed(() => this.movimientos.lotesParaCanje().find((lote) => String(lote.loteId) === this.origenSeleccionado()));
   readonly guardando = signal(false);
+  private readonly porCarta = viewChild(CanjesPorCarta);
 
   nuevo = { lote: '', caducidad: '', cajas: 0, ubicacion: '' };
   // Se activa al intentar confirmar, para marcar en rojo los campos vacíos.
@@ -47,6 +49,13 @@ export class CanjeLote {
       const primero = this.movimientos.lotesParaCanje()[0];
       if (primero && !untracked(() => this.origen())) untracked(() => this.elegirOrigen(String(primero.loteId)));
     });
+  }
+
+  /** Desde el aviso de Transparencia: elige ese lote para registrar su canje. */
+  canjearDeCarta(e: { clave: string; lote: string }): void {
+    const lote = this.movimientos.lotesParaCanje().find((l) => l.clave === e.clave && l.lote === e.lote);
+    if (lote) this.elegirOrigen(String(lote.loteId));
+    else this.mostrarMensaje(`El lote ${e.lote} no está disponible para canje en Almacén (debe tener menos de ${MESES_PARA_CANJE} meses de vida).`, 'error');
   }
 
   medicamento(clave: string): string {
@@ -84,6 +93,7 @@ export class CanjeLote {
     }
     this.mostrarMensaje(`Canje registrado: ${origen.lote} salió del inventario y ${nuevo.lote.trim()} quedó disponible en ${nuevo.ubicacion.trim()}.`, 'success');
     this.intentado = false;
+    this.porCarta()?.cargar();
     // El inventario se vuelve a leer y el effect propone el siguiente lote canjeable.
     this.origenSeleccionado.set('');
   }

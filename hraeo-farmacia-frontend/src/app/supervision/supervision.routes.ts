@@ -1,3 +1,4 @@
+import { CartaCanje } from './reportes/carta-canje';
 import { Routes } from '@angular/router';
 import { PanelSupervision } from './panel-supervision/panel-supervision';
 import { AlertasSupervision } from './alertas/alertas-supervision';
@@ -90,6 +91,7 @@ export const SUPERVISION_ROUTES: Routes = [
       { path: 'datos-compra', component: DatosCompra },
       { path: 'instituto', component: ReportesInstituto },
       { path: 'inventario', component: InventarioGenerico },
+      { path: 'carta-canje', component: CartaCanje },
     ],
   },
 ];

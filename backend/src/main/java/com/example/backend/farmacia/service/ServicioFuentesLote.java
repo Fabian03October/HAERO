@@ -32,12 +32,17 @@ public class ServicioFuentesLote {
     }
 
     public void guardar(String clave, String lote, String fuente) {
+        guardar(clave, lote, fuente, null);
+    }
+
+    /** cartaCanje: CCC o SCC según Intelisis (HU70); null = no se sabe. */
+    public void guardar(String clave, String lote, String fuente, String cartaCanje) {
         Timestamp ahora = Timestamp.valueOf(LocalDateTime.now());
-        int cambiadas = jdbc.update("UPDATE lote_fuente SET fuente = ?, refrescado_en = ? WHERE medicamento_clave = ? AND numero_lote = ?",
-                fuente, ahora, clave, lote);
+        int cambiadas = jdbc.update("UPDATE lote_fuente SET fuente = ?, carta_canje = ?, refrescado_en = ? WHERE medicamento_clave = ? AND numero_lote = ?",
+                fuente, cartaCanje, ahora, clave, lote);
         if (cambiadas == 0) {
-            jdbc.update("INSERT INTO lote_fuente (medicamento_clave, numero_lote, fuente, refrescado_en) VALUES (?, ?, ?, ?)",
-                    clave, lote, fuente, ahora);
+            jdbc.update("INSERT INTO lote_fuente (medicamento_clave, numero_lote, fuente, carta_canje, refrescado_en) VALUES (?, ?, ?, ?, ?)",
+                    clave, lote, fuente, cartaCanje, ahora);
         }
     }
 

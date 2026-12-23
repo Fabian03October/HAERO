@@ -4,7 +4,13 @@ import com.example.backend.intelisis.service.ServicioSincronizacionCompras;
 import com.example.backend.intelisis.service.ServicioSincronizacionCompras.Compra;
 import com.example.backend.intelisis.service.ServicioSincronizacionCompras.LoteCompra;
 import com.example.backend.intelisis.service.ServicioSincronizacionCompras.Partida;
+import com.example.backend.almacen.dto.CanjeRequest;
+import com.example.backend.almacen.dto.UbicacionCantidad;
+import com.example.backend.almacen.service.ServicioMovimientosEspeciales;
+import com.example.backend.supervision.service.ServicioCartaCanje;
 import com.example.backend.supervision.service.ServicioTransparencia;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** HU67–HU71 contra la base local con compras de Intelisis inventadas; todo se deshace al terminar. */
 @SpringBootTest
@@ -28,6 +35,9 @@ class TransparenciaTest {
     @Autowired private ServicioSincronizacionCompras compras;
     @Autowired private ServicioTransparencia transparencia;
     @Autowired private JdbcTemplate haero;
+    @Autowired private ServicioCartaCanje cartaCanje;
+    @Autowired private ServicioMovimientosEspeciales especiales;
+    @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager em;
 
     static Compra compra(int id, String mov, String movId, String contratoMovId, String clave, String lote, BigDecimal minimo, BigDecimal maximo,
                          String correo, LocalDate fecha, BigDecimal cantidad, BigDecimal costo) {
@@ -124,5 +134,86 @@ class TransparenciaTest {
         });
         var lotes = transparencia.lotesDeClave(clave);
         assertThat(lotes.stream().mapToLong(ServicioTransparencia.LoteInventario::piezasFarmacia).sum()).isEqualTo(farmacia);
+    }
+
+    private static final byte[] PDF = "%PDF-1.4 prueba".getBytes();
+
+    /** Un lote de Almacén con existencia que queda con carta canje, entrada de compra sin correo y a 3 meses de caducar. */
+    private Map<String, Object> loteAlmacenConCartaCanje() {
+        var l = haero.queryForList("SELECT TOP 1 l.id, l.medicamento_clave AS clave, l.numero_lote AS lote FROM lote l JOIN existencia e ON e.lote_id = l.id "
+                + "WHERE e.cantidad_cajas > 0 AND l.estatus = 'DISPONIBLE' ORDER BY l.id");
+        Assumptions.assumeFalse(l.isEmpty(), "La base local no tiene existencias en Almacén");
+        Map<String, Object> lote = l.get(0);
+        haero.update("UPDATE lote SET carta_canje = 'CCC', caducidad = ? WHERE id = ?", java.sql.Date.valueOf(LocalDate.now().plusMonths(3)), lote.get("id"));
+        haero.update("DELETE FROM intelisis_compra_lote");
+        haero.update("DELETE FROM intelisis_compra_partida");
+        haero.update("DELETE FROM intelisis_compra");
+        compras.guardar(List.of(compra(-20, "Entrada Compra", "E-20", "C-20", (String) lote.get("clave"), (String) lote.get("lote"), null, null, null,
+                LocalDate.of(2026, 5, 1), new BigDecimal("10"), new BigDecimal("8"))));
+        return lote;
+    }
+
+    private String usuarioCon(String puesto) {
+        String u = haero.queryForObject("SELECT TOP 1 nombre_usuario FROM usuario ORDER BY id", String.class);
+        haero.update("UPDATE usuario SET puesto = ? WHERE nombre_usuario = ?", puesto, u);
+        return u;
+    }
+
+    @Test
+    void hu71_proveedorSinCorreoSeCapturaConSuHistorial() {
+        Map<String, Object> l = loteAlmacenConCartaCanje();
+        assertThat(cartaCanje.proveedoresSinCorreo()).filteredOn(p -> p.proveedor().equals("P001")).singleElement()
+                .satisfies(p -> assertThat(p.lotes()).isEqualTo(1));
+        String transp = usuarioCon("AUXILIAR_TRANSPARENCIA");
+        assertThatThrownBy(() -> cartaCanje.capturarContacto("P001", "no-es-correo", null, null, null, transp)).isInstanceOf(ResponseStatusException.class);
+        cartaCanje.capturarContacto("P001", " ventas@prov.mx ", "Lic. Pérez", "951 000 0000", "Del contrato", transp);
+        cartaCanje.capturarContacto("P001", "ventas2@prov.mx", "Lic. Pérez", null, null, transp);
+        // La sincronización vuelve a escribir la compra sin correo: lo capturado se queda.
+        compras.guardar(List.of(compra(-20, "Entrada Compra", "E-20", "C-21", (String) l.get("clave"), (String) l.get("lote"), null, null, null,
+                LocalDate.of(2026, 5, 1), new BigDecimal("10"), new BigDecimal("8"))));
+        assertThat(cartaCanje.proveedoresSinCorreo()).filteredOn(p -> p.proveedor().equals("P001")).singleElement()
+                .satisfies(p -> assertThat(p.correoCapturado()).isEqualTo("ventas2@prov.mx"));
+        assertThat(cartaCanje.lotesConCartaCanje(null)).filteredOn(x -> x.lote().equals(l.get("lote"))).singleElement()
+                .satisfies(x -> assertThat(x.correo()).isEqualTo("ventas2@prov.mx"));
+        assertThat(cartaCanje.historialContacto("P001")).hasSize(2).first().satisfies(h -> assertThat(h.correo()).isEqualTo("ventas2@prov.mx"));
+        // Otros puestos solo consultan.
+        String contador = usuarioCon("AUXILIAR_CONTABILIDAD");
+        assertThatThrownBy(() -> cartaCanje.capturarContacto("P001", "x@y.mx", null, null, null, contador)).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void hu70_expedientePorEtapasSeCierraConElCanjeYLaFacturaDeAlmacen() {
+        Map<String, Object> l = loteAlmacenConCartaCanje();
+        String clave = (String) l.get("clave"), lote = (String) l.get("lote");
+        String transp = usuarioCon("AUXILIAR_TRANSPARENCIA");
+        var x = cartaCanje.abrir(clave, lote, "Se le escribió al proveedor", transp);
+        assertThat(x.etapa()).isEqualTo("EN_GESTION");
+        assertThatThrownBy(() -> cartaCanje.abrir(clave, lote, null, transp)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> cartaCanje.avanzar(x.id(), "RECEPCION_ACTIVADA", null, null, transp)).isInstanceOf(ResponseStatusException.class);
+        cartaCanje.avanzar(x.id(), "FECHA_PACTADA", LocalDate.now(), "Por correo", transp);
+        var activa = cartaCanje.avanzar(x.id(), "RECEPCION_ACTIVADA", null, null, transp);
+        cartaCanje.subirDocumento(activa.etapas().get(0).id(), new MockMultipartFile("documento", "oficio.pdf", "application/pdf", PDF), transp);
+        assertThat(cartaCanje.porRecibirEnAlmacen()).extracting(ServicioCartaCanje.Expediente::id).contains(x.id());
+
+        // Sin el canje registrado no se puede cerrar; Almacén lo registra como siempre (HU18) y sube la factura en 0.
+        assertThatThrownBy(() -> cartaCanje.facturaEnCero(x.id(), new MockMultipartFile("documento", "f.pdf", "application/pdf", PDF), transp))
+                .isInstanceOf(ResponseStatusException.class);
+        CanjeRequest canje = new CanjeRequest();
+        canje.setLoteOrigenId(((Number) l.get("id")).longValue());
+        canje.setNumeroLote(lote + "-CANJE");
+        canje.setCaducidad(LocalDate.now().plusYears(2));
+        UbicacionCantidad u = new UbicacionCantidad();
+        u.setUbicacion("R1-A");
+        u.setCajas(3);
+        canje.setUbicaciones(List.of(u));
+        especiales.registrarCanje(canje, transp);
+        em.flush(); // en la vida real el canje y la factura son dos peticiones
+        var cerrado = cartaCanje.facturaEnCero(x.id(), new MockMultipartFile("documento", "factura-0.pdf", "application/pdf", PDF), transp);
+        assertThat(cerrado.etapa()).isEqualTo("CERRADO");
+        assertThat(cerrado.canje().loteNuevo()).isEqualTo(lote + "-CANJE");
+        assertThat(cerrado.canje().cajas()).isEqualTo(3);
+        assertThat(cerrado.etapas()).extracting(ServicioCartaCanje.Etapa::etapa).containsExactly("EN_GESTION", "FECHA_PACTADA", "RECEPCION_ACTIVADA", "CERRADO");
+        assertThat(cerrado.etapas().get(3).documentos()).extracting(ServicioCartaCanje.Documento::nombre).containsExactly("factura-0.pdf");
+        assertThat(cartaCanje.porRecibirEnAlmacen()).extracting(ServicioCartaCanje.Expediente::id).doesNotContain(x.id());
     }
 }

@@ -13,6 +13,8 @@
   </div>
 }
 
+<app-canjes-por-carta (canjear)="canjearDeCarta($event)" />
+
 @if (movimientos.conCartaCanje().length) {
   <section class="card aviso-canje">
     <div class="card-heading">

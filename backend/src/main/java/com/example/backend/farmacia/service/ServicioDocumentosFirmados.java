@@ -61,10 +61,15 @@ public class ServicioDocumentosFirmados {
         String tabla = switch (tipo) {
             case "ACTA" -> "farmacia_acta_caducos";
             case "DESPACHO" -> "farmacia_recepcion";
+            case "CANJE" -> "carta_canje_etapa";
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tipo de documento inválido");
         };
         if (haero.queryForObject("SELECT COUNT(*) FROM " + tabla + " WHERE id = ?", Integer.class, referenciaId) == 0) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "ACTA".equals(tipo) ? "No existe esa acta" : "No existe esa recepción");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, switch (tipo) {
+                case "ACTA" -> "No existe esa acta";
+                case "CANJE" -> "No existe ese paso del expediente";
+                default -> "No existe esa recepción";
+            });
         }
         if (archivo == null || archivo.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Adjunta el documento firmado");
         if (archivo.getSize() > TAMANO_MAXIMO) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El archivo no puede pesar más de 10 MB");
