@@ -197,6 +197,52 @@ public class ServicioAuditoria {
                 rs.getInt(5) == 1, rs.getString(6), rs.getString(7), rs.getString(8), rs.getInt(9), rs.getLong(10), rs.getLong(11)), p.toArray());
     }
 
+    /** Faltantes de Ventanilla, Quimio y Hospitalización por falta de existencia ("Sin existencia", "… suficiente"). */
+    private static final String DESABASTO_SQL = """
+            SELECT f.fecha, c.medicamento_clave AS clave, f.piezas, f.motivo, r.folio, r.paciente_nombre, r.paciente_expediente,
+                   u.nombre_completo AS registro,\s""" + AREA_SQL + """
+             AS area
+            FROM farmacia_receta_faltante f
+            JOIN farmacia_receta_clave c ON c.id = f.receta_clave_id
+            JOIN farmacia_receta r ON r.id = c.receta_id
+            LEFT JOIN usuario u ON u.id = f.usuario_id
+            WHERE f.fecha >= ? AND f.fecha < ? AND f.motivo LIKE '%sin existencia%'""";
+
+    public record Desabasto(String clave, String descripcion, long veces, long pacientes, long piezas,
+                            java.time.LocalDateTime primera, java.time.LocalDateTime ultima) {
+    }
+
+    /** HU65 CA1–CA2: por clave, cuántas veces faltó en el periodo, a cuántos pacientes afectó y cuántas piezas. */
+    public List<Desabasto> desabasto(LocalDate desde, LocalDate hasta, String area, String clave) {
+        List<Object> p = new ArrayList<>(List.of(Date.valueOf(desde), Date.valueOf(hasta.plusDays(1))));
+        String filtros = filtro("x.area", area, p) + filtro("x.clave", clave, p);
+        return jdbc.query("""
+                SELECT x.clave, MAX(m.nombre_generico), COUNT(*), COUNT(DISTINCT COALESCE(x.paciente_expediente, x.paciente_nombre)),
+                       SUM(x.piezas), MIN(x.fecha), MAX(x.fecha)
+                FROM (""" + DESABASTO_SQL + """
+                ) x JOIN medicamento m ON m.clave = x.clave WHERE 1 = 1""" + filtros + """
+                 GROUP BY x.clave ORDER BY COUNT(*) DESC, x.clave
+                """, (rs, n) -> new Desabasto(rs.getString(1), rs.getString(2), rs.getLong(3), rs.getLong(4), rs.getLong(5),
+                rs.getTimestamp(6).toLocalDateTime(), rs.getTimestamp(7).toLocalDateTime()), p.toArray());
+    }
+
+    public record PacienteDesabasto(java.time.LocalDateTime fecha, String area, String receta, String paciente, String expediente,
+                                    long piezas, String motivo, String registro) {
+    }
+
+    /** HU65 CA2: los pacientes a los que les faltó una clave. */
+    public List<PacienteDesabasto> pacientesDesabasto(LocalDate desde, LocalDate hasta, String area, String clave) {
+        List<Object> p = new ArrayList<>(List.of(Date.valueOf(desde), Date.valueOf(hasta.plusDays(1))));
+        String filtros = filtro("x.area", area, p) + filtro("x.clave", clave, p);
+        return jdbc.query("SELECT TOP " + MAXIMO_DESGLOSE + """
+                 x.fecha, x.area, x.folio, x.paciente_nombre, x.paciente_expediente, x.piezas, x.motivo, x.registro
+                FROM (""" + DESABASTO_SQL + """
+                ) x WHERE 1 = 1""" + filtros + """
+                 ORDER BY x.fecha DESC
+                """, (rs, n) -> new PacienteDesabasto(rs.getTimestamp(1).toLocalDateTime(), rs.getString(2), rs.getString(3),
+                rs.getString(4), rs.getString(5), rs.getLong(6), rs.getString(7), rs.getString(8)), p.toArray());
+    }
+
     /** Periodo de los reportes: la fecha inicial no puede ser después de la final ni abarcar más de 3 años. */
     public static void validarPeriodo(LocalDate desde, LocalDate hasta) {
         if (desde.isAfter(hasta) || desde.plusYears(3).isBefore(hasta)) {

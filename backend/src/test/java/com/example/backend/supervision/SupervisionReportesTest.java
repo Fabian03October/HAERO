@@ -85,4 +85,25 @@ class SupervisionReportesTest {
         assertThat(auditoria.recetas(DESDE, HASTA, area.area(), "PARCIAL")).hasSize((int) area.parciales());
         assertThat(auditoria.recetas(DESDE, HASTA, area.area(), "RESURTIMIENTO")).hasSize((int) area.resurtimiento()).allMatch(ServicioAuditoria.RecetaDetalle::resurtida);
     }
+
+    @Test
+    void hu65_elDesabastoCuentaVecesYPacientesDeLosFaltantesSinExistencia() {
+        var receta = haero.queryForList("SELECT TOP 1 c.id, c.medicamento_clave FROM farmacia_receta_clave c JOIN farmacia_receta r ON r.id = c.receta_id");
+        Long usuario = haero.queryForList("SELECT TOP 1 id FROM usuario", Long.class).stream().findFirst().orElse(null);
+        Assumptions.assumeTrue(!receta.isEmpty() && usuario != null, "La base local no tiene recetas");
+        long claveId = ((Number) receta.get(0).get("id")).longValue();
+        String clave = (String) receta.get(0).get("medicamento_clave");
+        long antes = auditoria.desabasto(DESDE, HASTA, null, clave).stream().mapToLong(ServicioAuditoria.Desabasto::veces).sum();
+        for (String motivo : List.of("Sin existencia", "Sin existencia suficiente", "El paciente no quiso")) {
+            haero.update("INSERT INTO farmacia_receta_faltante (receta_clave_id, tipo, piezas, motivo, usuario_id, fecha) VALUES (?, 'NO_DISPENSADA', 3, ?, ?, SYSDATETIME())",
+                    claveId, motivo, usuario);
+        }
+        var d = auditoria.desabasto(DESDE, HASTA, null, clave);
+        assertThat(d).singleElement().satisfies(x -> {
+            assertThat(x.veces()).isEqualTo(antes + 2);
+            assertThat(x.pacientes()).isPositive();
+        });
+        assertThat(auditoria.pacientesDesabasto(DESDE, HASTA, null, clave)).hasSize((int) (antes + 2))
+                .allMatch(x -> x.motivo().toLowerCase().contains("sin existencia"));
+    }
 }

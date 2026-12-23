@@ -1,5 +1,7 @@
 package com.example.backend.supervision.controller;
 
+import com.example.backend.almacen.dto.RotacionResponse;
+import com.example.backend.almacen.service.ServicioRotacion;
 import com.example.backend.supervision.service.ServicioAuditoria;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -16,9 +18,11 @@ import java.util.List;
 public class AuditoriaController {
 
     private final ServicioAuditoria servicio;
+    private final ServicioRotacion rotacion;
 
-    public AuditoriaController(ServicioAuditoria servicio) {
+    public AuditoriaController(ServicioAuditoria servicio, ServicioRotacion rotacion) {
         this.servicio = servicio;
+        this.rotacion = rotacion;
     }
 
     @GetMapping("/consumo-fuente")
@@ -67,5 +71,34 @@ public class AuditoriaController {
             @RequestParam(required = false) String area, @RequestParam(required = false) String tipo) {
         ServicioAuditoria.validarPeriodo(desde, hasta);
         return servicio.recetas(desde, hasta, area, tipo);
+    }
+
+    @GetMapping("/desabasto")
+    public List<ServicioAuditoria.Desabasto> desabasto(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
+            @RequestParam(required = false) String area, @RequestParam(required = false) String clave) {
+        ServicioAuditoria.validarPeriodo(desde, hasta);
+        return servicio.desabasto(desde, hasta, area, clave);
+    }
+
+    @GetMapping("/pacientes/desabasto")
+    public List<ServicioAuditoria.PacienteDesabasto> pacientesDesabasto(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
+            @RequestParam(required = false) String area, @RequestParam String clave) {
+        ServicioAuditoria.validarPeriodo(desde, hasta);
+        return servicio.pacientesDesabasto(desde, hasta, area, clave);
+    }
+
+    /**
+     * HU65 CA3: claves de Almacén cuya existencia alcanza para 6 meses o más de su CPM (mismo cálculo que "CPM por
+     * clave"), y las que tienen existencia pero ningún consumo.
+     */
+    @GetMapping("/sobreabasto")
+    public List<RotacionResponse> sobreabasto() {
+        return rotacion.listar().stream()
+                .filter(r -> "SOBREABASTO".equals(r.getEstado()) || ("SIN_CONSUMO".equals(r.getEstado()) && r.getExistenciaActual() > 0))
+                .toList();
     }
 }
