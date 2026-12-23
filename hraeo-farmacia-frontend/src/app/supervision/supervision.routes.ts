@@ -27,6 +27,7 @@ import { AlertasAuditoria, ErroresQuimicos, InventarioAuditoria, ResponsablesAud
 import { DatosCompra } from './reportes/datos-compra';
 import { ReportesInstituto } from './reportes/reportes-instituto';
 import { InventarioGenerico } from './reportes/inventario-generico';
+import { RecetasClaveReporte } from './reportes/recetas-clave';
 
 export const SUPERVISION_ROUTES: Routes = [
   { path: '', component: PanelSupervision, canActivate: [roleGuard], data: { roles: ['SUPERVISION'] } },
@@ -99,6 +100,7 @@ export const SUPERVISION_ROUTES: Routes = [
       { path: 'datos-compra', component: DatosCompra },
       { path: 'instituto', component: ReportesInstituto },
       { path: 'inventario', component: InventarioGenerico },
+      { path: 'recetas', component: RecetasClaveReporte },
       { path: 'carta-canje', component: CartaCanje },
     ],
   },

@@ -21,7 +21,9 @@ const numero = (n: number | null, decimales = 2) => (n === null || n === undefin
       <p class="eyebrow">Transparencia · Solo lectura</p>
       <h1>Reportes para el instituto de transparencia</h1>
       <p>Los dos formatos de las solicitudes de información pública. Si un dato no existe para un renglón, la celda va vacía y el
-        reporte se genera de todos modos. El fabricante todavía no se captura en SICOMED (Intelisis no lo trae): va vacío.</p>
+        reporte se genera de todos modos. El tipo de procedimiento sale del número de contrato (AD, I3P, LP). El fabricante sale del que
+        Transparencia captura por lote en «Datos de compra» (Intelisis no lo trae); si no se ha capturado, va vacío. «Del hospital» son
+        las compras que Intelisis marca como HRAEO (Ramo 56).</p>
     </header>
     <app-transparencia-estado />
 
@@ -35,6 +37,11 @@ const numero = (n: number | null, decimales = 2) => (n === null || n === undefin
           <label>Fecha de corte <input type="date" [ngModel]="corte()" (ngModelChange)="corte.set($event)" /></label>
         } @else {
           <label>Mes <input type="month" [ngModel]="mes()" (ngModelChange)="mes.set($event)" /></label>
+          <select [ngModel]="tipoCompra()" (ngModelChange)="tipoCompra.set($event)" aria-label="Tipo de compra">
+            <option value="">Compras, entradas y donaciones</option>
+            <option value="HOSPITAL">Solo compras del hospital (Ramo 56)</option>
+            <option value="CONSOLIDADA">Solo compras consolidadas</option>
+          </select>
         }
         <select [ngModel]="grupo()" (ngModelChange)="grupo.set($event)" aria-label="Grupo">
           @for (g of grupos; track g[0]) { <option [value]="g[0]">{{ g[1] }}</option> }
@@ -53,6 +60,7 @@ export class ReportesInstituto {
   readonly corte = signal(new Date().toLocaleDateString('en-CA'));
   readonly mes = signal(new Date().toLocaleDateString('en-CA').slice(0, 7));
   readonly grupo = filtroGuardado('reportes-instituto', 'grupo', '');
+  readonly tipoCompra = filtroGuardado('reportes-instituto', 'tipoCompra', '');
   readonly filas = signal<Fila[]>([]);
   readonly cargando = signal(false);
   readonly error = signal('');
@@ -60,18 +68,21 @@ export class ReportesInstituto {
 
   readonly titulo = computed(() => this.reporte() === 'AVANCE' ? 'Avance de contratos vigentes' : 'Compras, entradas y donaciones del mes');
   readonly columnas = computed<Columna[]>(() => this.reporte() === 'AVANCE'
-    ? [{ id: 'contrato', titulo: 'Número de contrato' }, { id: 'evento', titulo: 'Número de evento' }, { id: 'proveedor', titulo: 'Razón social del proveedor' },
+    ? [{ id: 'contrato', titulo: 'Número de contrato' }, { id: 'evento', titulo: 'Número de evento' },
+      { id: 'tipoProcedimiento', titulo: 'Tipo de procedimiento' }, { id: 'tipoCompra', titulo: 'Compra', oculta: true },
+      { id: 'proveedor', titulo: 'Razón social del proveedor' },
       { id: 'fabricante', titulo: 'Fabricante' }, { id: 'inicio', titulo: 'Fecha de inicio' }, { id: 'termino', titulo: 'Fecha de término' },
       { id: 'avance', titulo: '% de avance' }, { id: 'estado', titulo: 'Estado' }, { id: 'precio', titulo: 'Precio' },
       { id: 'maxima', titulo: 'Cantidad máxima', numero: true }, { id: 'minima', titulo: 'Cantidad mínima', numero: true },
       { id: 'solicitada', titulo: 'Cantidad solicitada', numero: true }, { id: 'atendida', titulo: 'Cantidad atendida', numero: true },
-      { id: 'clave', titulo: 'Clave CNIS' }, { id: 'descripcion', titulo: 'Descripción CNIS' }]
+      { id: 'clave', titulo: 'Clave CNIS' }, { id: 'descripcion', titulo: 'Descripción CNIS' },
+      { id: 'montoMinimo', titulo: 'Monto mínimo del contrato', oculta: true }, { id: 'montoMaximo', titulo: 'Monto máximo del contrato', oculta: true }]
     : [{ id: 'unidad', titulo: 'Unidad médica o servicio' }, { id: 'mes', titulo: 'Mes de compra o recepción' },
       { id: 'tipoProcedimiento', titulo: 'Tipo de procedimiento' }, { id: 'evento', titulo: 'Número de evento o procedimiento (Compranet)' },
       { id: 'facturaOContrato', titulo: 'Factura o contrato' }, { id: 'proveedor', titulo: 'Proveedor o donante' },
       { id: 'descripcion', titulo: 'Descripción del insumo' }, { id: 'clave', titulo: 'Clave de cuadro básico' }, { id: 'marca', titulo: 'Marca o fabricante' },
       { id: 'piezas', titulo: 'Cantidad de piezas', numero: true }, { id: 'precioUnitario', titulo: 'Precio unitario' },
-      { id: 'importe', titulo: 'Importe total', numero: true }]);
+      { id: 'importe', titulo: 'Importe total', numero: true }, { id: 'tipoCompra', titulo: 'Compra', oculta: true }]);
 
   constructor() {
     this.consultar();
@@ -93,12 +104,13 @@ export class ReportesInstituto {
         next: (l) => fin(l.map((a) => ({
           ...(a as Fila), inicio: dia(a['inicio'] as string), termino: dia(a['termino'] as string),
           avance: a['avance'] === null ? null : `${a['avance']} %`, precio: numero(a['precio'] as number),
+          montoMinimo: numero(a['montoMinimo'] as number), montoMaximo: numero(a['montoMaximo'] as number),
         })), `Corte al ${dia(this.corte())}`),
         error: fallo,
       });
     } else {
       const [anio, mes] = this.mes().split('-');
-      this.api.get<Record<string, unknown>[]>('transparencia/compras-mes', { anio, mes: String(Number(mes)), grupo: this.grupo() }).subscribe({
+      this.api.get<Record<string, unknown>[]>('transparencia/compras-mes', { anio, mes: String(Number(mes)), grupo: this.grupo(), tipoCompra: this.tipoCompra() }).subscribe({
         next: (l) => fin(l.map((c) => ({
           ...(c as Fila), piezas: numero(c['piezas'] as number, 0), precioUnitario: numero(c['precioUnitario'] as number, 4),
           importe: numero(c['importe'] as number),

@@ -111,16 +111,36 @@ class TransparenciaTest {
             assertThat(a.avance()).isEqualByComparingTo("25.0");
             assertThat(a.estado()).isEqualTo("Vigente");
             assertThat(a.evento()).isEqualTo("LA-12-NEF-PRUEBA");
+            // El contrato "C-9" no dice el tipo: sale del número de Compranet (LA- = licitación).
+            assertThat(a.tipoProcedimiento()).isEqualTo("Licitación pública");
+            assertThat(a.tipoCompra()).isEqualTo("Del hospital");
+            assertThat(a.fabricante()).isNull();
         });
 
-        var junio = transparencia.comprasDelMes(2026, 6, grupo);
+        // HU68 CA7: el fabricante que captura Transparencia sale en los dos reportes y queda en el historial.
+        String transp = usuarioCon("AUXILIAR_TRANSPARENCIA");
+        cartaCanje.capturarFabricante(clave, lote, "Laboratorio de prueba", "Viene en la caja", transp);
+        assertThat(transparencia.avanceContratos(LocalDate.of(2026, 7, 1), grupo)).singleElement()
+                .satisfies(a -> assertThat(a.fabricante()).isEqualTo("Laboratorio de prueba"));
+        assertThat(cartaCanje.historialFabricante(clave, lote)).singleElement().satisfies(h -> {
+            assertThat(h.fabricante()).isEqualTo("Laboratorio de prueba");
+            assertThat(h.motivo()).isEqualTo("Viene en la caja");
+        });
+        assertThatThrownBy(() -> cartaCanje.capturarFabricante(clave, lote, "X", null, usuarioCon("AUXILIAR_CONTABILIDAD")))
+                .isInstanceOf(ResponseStatusException.class);
+
+        var junio = transparencia.comprasDelMes(2026, 6, grupo, null);
         assertThat(junio).filteredOn(x -> "F--12".equals(x.facturaOContrato())).singleElement().satisfies(x -> {
             assertThat(x.unidad()).isEqualTo("Almacén de medicamentos");
             assertThat(x.mes()).isEqualTo("junio 2026");
             assertThat(x.importe()).isEqualByComparingTo("200");
             assertThat(x.clave()).isEqualTo(clave);
+            assertThat(x.marca()).isEqualTo("Laboratorio de prueba");
+            assertThat(x.tipoCompra()).isEqualTo("Del hospital");
         });
-        assertThat(transparencia.comprasDelMes(2026, 6, null)).extracting(ServicioTransparencia.CompraDelMes::clave).allMatch(k -> k.matches("0[1234]0\\..*"));
+        assertThat(transparencia.comprasDelMes(2026, 6, grupo, "HOSPITAL")).anyMatch(x -> "F--12".equals(x.facturaOContrato()));
+        assertThat(transparencia.comprasDelMes(2026, 6, grupo, "CONSOLIDADA")).noneMatch(x -> "F--12".equals(x.facturaOContrato()));
+        assertThat(transparencia.comprasDelMes(2026, 6, null, null)).extracting(ServicioTransparencia.CompraDelMes::clave).allMatch(k -> k.matches("0[1234]0\\..*"));
     }
 
     @Test
@@ -134,6 +154,29 @@ class TransparenciaTest {
         });
         var lotes = transparencia.lotesDeClave(clave);
         assertThat(lotes.stream().mapToLong(ServicioTransparencia.LoteInventario::piezasFarmacia).sum()).isEqualTo(farmacia);
+    }
+
+    @Test
+    void tipoDeProcedimientoSaleDelNumeroDeContrato() {
+        assertThat(ServicioTransparencia.tipoProcedimiento("IB-HRAEO-AD-B-C-100-2025", "Licitación Internacional", null)).isEqualTo("Adjudicación directa");
+        assertThat(ServicioTransparencia.tipoProcedimiento("IB-HRAEO-I3P-C-B-2025/348", null, null)).isEqualTo("Invitación a cuando menos tres personas");
+        assertThat(ServicioTransparencia.tipoProcedimiento("HRAEO-LPI-P-B-2022/99", null, null)).isEqualTo("Licitación pública internacional");
+        assertThat(ServicioTransparencia.tipoProcedimiento("IB-HRAEOAD-B-C-495-205", null, null)).isEqualTo("Adjudicación directa");
+        // El número no lo dice: Compranet (AA- = adjudicación) y si no, Intelisis.
+        assertThat(ServicioTransparencia.tipoProcedimiento("IB-HRAEO-C-B-2025/212", "LA-12-NEF-012NEF001-I-97-2025", null)).isEqualTo("Licitación pública");
+        assertThat(ServicioTransparencia.tipoProcedimiento("IB-HRAEO-C-B-2026/059", "Licitación Internacional", "0")).isEqualTo("Licitación pública internacional");
+        assertThat(ServicioTransparencia.tipoProcedimiento(null, null, null)).isNull();
+        assertThat(ServicioTransparencia.tipoDiferente("IB-HRAEO-AD-B-C-100-2025", "Licitación Internacional", null)).contains("Adjudicación directa");
+        assertThat(ServicioTransparencia.tipoDiferente("IB-HRAEO-AD-B-C-014/2025", "Adjudicación Directa", null)).isNull();
+    }
+
+    @Test
+    void recetasPorClaveSinPacientes() {
+        var r = transparencia.recetasPorClave(LocalDate.now().minusYears(1), LocalDate.now(), null);
+        r.stream().findFirst().ifPresent(x -> {
+            assertThat(x.recetas()).isPositive();
+            assertThat(transparencia.lotesEntregados(LocalDate.now().minusYears(1), LocalDate.now(), x.clave())).isNotNull();
+        });
     }
 
     private static final byte[] PDF = "%PDF-1.4 prueba".getBytes();

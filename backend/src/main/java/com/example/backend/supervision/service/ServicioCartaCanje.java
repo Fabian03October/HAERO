@@ -135,6 +135,45 @@ public class ServicioCartaCanje {
                 rs.getString(6), rs.getTimestamp(7).toLocalDateTime()), proveedor);
     }
 
+    // ---------- HU68 CA7: marca o fabricante del lote ----------
+
+    /** Guarda (o quita, si viene vacío) el fabricante de un lote. Queda en el historial con el anterior. */
+    public void capturarFabricante(String clave, String lote, String fabricante, String motivo, String nombreUsuario) {
+        long usuario = usuarioQuePuede(nombreUsuario);
+        String c = limpio(clave, 20), l = limpio(lote, 50), f = limpio(fabricante, 150), m = limpio(motivo, 300);
+        if (c == null || l == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Falta la clave o el lote");
+        Integer existe = jdbc.queryForObject("""
+                SELECT (SELECT COUNT(*) FROM farmacia_lote WHERE medicamento_clave = ? AND numero_lote = ?)
+                     + (SELECT COUNT(*) FROM lote WHERE medicamento_clave = ? AND numero_lote = ?)""", Integer.class, c, l, c, l);
+        if (existe == null || existe == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Ese lote no existe en SICOMED");
+        List<String> antes = jdbc.queryForList("SELECT fabricante FROM lote_fabricante WHERE medicamento_clave = ? AND numero_lote = ?", String.class, c, l);
+        String anterior = antes.isEmpty() ? null : antes.get(0);
+        if (java.util.Objects.equals(anterior, f)) return;
+        Timestamp ahora = Timestamp.valueOf(LocalDateTime.now());
+        if (f == null) {
+            jdbc.update("DELETE FROM lote_fabricante WHERE medicamento_clave = ? AND numero_lote = ?", c, l);
+        } else if (jdbc.update("UPDATE lote_fabricante SET fabricante = ?, actualizado_por = ?, actualizado_en = ? WHERE medicamento_clave = ? AND numero_lote = ?",
+                f, usuario, ahora, c, l) == 0) {
+            jdbc.update("INSERT INTO lote_fabricante (medicamento_clave, numero_lote, fabricante, actualizado_por, actualizado_en) VALUES (?, ?, ?, ?, ?)",
+                    c, l, f, usuario, ahora);
+        }
+        jdbc.update("""
+                INSERT INTO lote_fabricante_historial (medicamento_clave, numero_lote, fabricante, anterior, motivo, usuario_id, fecha)
+                VALUES (?, ?, ?, ?, ?, ?, ?)""", c, l, f, anterior, m, usuario, ahora);
+    }
+
+    public record CambioFabricante(String fabricante, String anterior, String motivo, String usuario, LocalDateTime fecha) {
+    }
+
+    public List<CambioFabricante> historialFabricante(String clave, String lote) {
+        return jdbc.query("""
+                SELECT h.fabricante, h.anterior, h.motivo, u.nombre_completo, h.fecha
+                FROM lote_fabricante_historial h JOIN usuario u ON u.id = h.usuario_id
+                WHERE h.medicamento_clave = ? AND h.numero_lote = ? ORDER BY h.fecha DESC, h.id DESC
+                """, (rs, n) -> new CambioFabricante(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
+                rs.getTimestamp(5).toLocalDateTime()), clave, lote);
+    }
+
     // ---------- HU70: expediente de carta canje ----------
 
     static final Set<String> ABIERTAS = Set.of("EN_GESTION", "FECHA_PACTADA", "RECEPCION_ACTIVADA");
