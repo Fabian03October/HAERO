@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Session } from '../../auth/session';
-import { AREAS_ENTREGA, AuditoriaApi, SIN_FUENTE, mesActual, periodoTexto } from './auditoria-api';
+import { AREAS_ENTREGA, AuditoriaApi, SIN_FUENTE, mesActual, periodoTexto, filtroGuardado } from './auditoria-api';
 import { Columna, Fila, TablaReporte } from './tabla-reporte';
 
 interface EntradaSalida { clave: string; descripcion: string; entradas: number; salidas: number; bajas: number; ajustes: number; existencia: number }
@@ -64,12 +64,12 @@ export class EntradasSalidasReporte {
   readonly areas = Object.entries(AREAS_ENTREGA);
   readonly fuentesConocidas = ['FONSABI · SAEAC', 'FONSABI · SADMI', 'FONSABI · SAEPGC', 'FONSABI · SFAS', 'Entrada UNOPS',
     'Compra del hospital', 'Traspaso IMSS', 'Otra donación', SIN_FUENTE];
-  readonly modo = signal<'ALMACEN' | 'FARMACIA' | 'DESGLOSE'>('FARMACIA');
+  readonly modo = filtroGuardado<'ALMACEN' | 'FARMACIA' | 'DESGLOSE'>('entradas-salidas', 'modo', 'FARMACIA');
   readonly desde = signal(mesActual().desde);
   readonly hasta = signal(mesActual().hasta);
   readonly clave = signal('');
-  readonly fuente = signal('');
-  readonly area = signal('');
+  readonly fuente = filtroGuardado('entradas-salidas', 'fuente', '');
+  readonly area = filtroGuardado('entradas-salidas', 'area', '');
   readonly lote = signal('');
   readonly paciente = signal('');
   readonly filas = signal<Fila[]>([]);

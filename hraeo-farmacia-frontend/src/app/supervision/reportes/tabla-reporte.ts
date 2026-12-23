@@ -34,11 +34,13 @@ export type Fila = Record<string, string | number | null | undefined>;
           }
         </div>
       </details>
+      <button type="button" class="link-button" (click)="alternarTabla()">{{ tablaOculta() ? 'Mostrar tabla' : 'Ocultar tabla' }}</button>
       <span class="tabla-reporte-cuenta">{{ filas().length }} renglones</span>
       <button type="button" class="export-button" [disabled]="!filas().length" (click)="excel()">Excel</button>
       <button type="button" class="export-button" [disabled]="!filas().length" (click)="pdf()">PDF</button>
       <button type="button" class="export-button" [disabled]="!filas().length" (click)="csv()">CSV</button>
     </div>
+    @if (!tablaOculta()) {
     <div class="table-wrap">
       <table class="tabla-reporte">
         <thead>
@@ -73,6 +75,7 @@ export type Fila = Record<string, string | number | null | undefined>;
       </table>
     </div>
     <app-paginador [control]="pag" />
+    }
   `,
 })
 export class TablaReporte {
@@ -90,6 +93,8 @@ export class TablaReporte {
 
   private readonly session = inject(Session);
   readonly ocultas = signal<Set<string>>(new Set());
+  // HU72 CA1: la tabla completa se puede ocultar (sigue descargándose); también se recuerda.
+  readonly tablaOculta = signal(false);
   readonly visibles = computed(() => this.columnas().filter((c) => !this.ocultas().has(c.id)));
   readonly hayNumeros = computed(() => this.visibles().some((c) => c.numero));
   readonly totales = computed(() => {
@@ -104,6 +109,7 @@ export class TablaReporte {
       try {
         const guardadas = localStorage.getItem(this.llave());
         this.ocultas.set(new Set(guardadas ? JSON.parse(guardadas) : this.columnas().filter((c) => c.oculta).map((c) => c.id)));
+        this.tablaOculta.set(localStorage.getItem(`reporte.${this.id()}.tablaOculta`) === 'true');
       } catch {
         this.ocultas.set(new Set());
       }
@@ -122,6 +128,11 @@ export class TablaReporte {
     if (nuevas.size >= this.columnas().length) return;
     this.ocultas.set(nuevas);
     localStorage.setItem(this.llave(), JSON.stringify([...nuevas]));
+  }
+
+  alternarTabla(): void {
+    this.tablaOculta.set(!this.tablaOculta());
+    localStorage.setItem(`reporte.${this.id()}.tablaOculta`, String(this.tablaOculta()));
   }
 
   texto(valor: Fila[string], c: Columna): string {

@@ -1,7 +1,7 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Session } from '../../auth/session';
-import { AREAS_ENTREGA, AuditoriaApi, mesActual, periodoTexto } from './auditoria-api';
+import { AREAS_ENTREGA, AuditoriaApi, mesActual, periodoTexto, filtroGuardado } from './auditoria-api';
 import { veePacientes } from './entradas-salidas';
 import { Columna, Fila, TablaReporte } from './tabla-reporte';
 
@@ -65,7 +65,7 @@ export class AbastoReporte {
   readonly areas = Object.entries(AREAS_ENTREGA);
   readonly desde = signal(mesActual().desde);
   readonly hasta = signal(mesActual().hasta);
-  readonly area = signal('');
+  readonly area = filtroGuardado('abasto-reporte', 'area', '');
   readonly clave = signal('');
   readonly desabasto = signal<Fila[]>([]);
   readonly detalle = signal<Fila[]>([]);

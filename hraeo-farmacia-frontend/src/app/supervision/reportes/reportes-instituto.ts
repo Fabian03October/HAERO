@@ -1,6 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { AuditoriaApi } from './auditoria-api';
+import { AuditoriaApi, filtroGuardado } from './auditoria-api';
 import { Columna, Fila, TablaReporte } from './tabla-reporte';
 import { TransparenciaEstado } from './transparencia-estado';
 
@@ -49,10 +49,10 @@ const numero = (n: number | null, decimales = 2) => (n === null || n === undefin
 export class ReportesInstituto {
   private readonly api = inject(AuditoriaApi);
   readonly grupos = GRUPOS;
-  readonly reporte = signal<Reporte>('AVANCE');
+  readonly reporte = filtroGuardado<Reporte>('reportes-instituto', 'reporte', 'AVANCE');
   readonly corte = signal(new Date().toLocaleDateString('en-CA'));
   readonly mes = signal(new Date().toLocaleDateString('en-CA').slice(0, 7));
-  readonly grupo = signal('');
+  readonly grupo = filtroGuardado('reportes-instituto', 'grupo', '');
   readonly filas = signal<Fila[]>([]);
   readonly cargando = signal(false);
   readonly error = signal('');

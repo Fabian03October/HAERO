@@ -1,6 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { AREAS_ENTREGA, AuditoriaApi, ConsumoFuente, mesActual, periodoTexto } from './auditoria-api';
+import { AREAS_ENTREGA, AuditoriaApi, ConsumoFuente, mesActual, periodoTexto, filtroGuardado } from './auditoria-api';
 import { Columna, Fila, TablaReporte } from './tabla-reporte';
 
 interface InventarioClave { clave: string; descripcion: string; cajasAlmacen: number; piezasFarmacia: number; piezasPorCaja: number | null; totalPiezas: number | null; lotes: number }
@@ -52,7 +52,7 @@ interface LoteInventario { lote: string; caducidad: string; cajasAlmacen: number
 export class InventarioGenerico {
   private readonly api = inject(AuditoriaApi);
   readonly hoy = `Al ${new Date().toLocaleDateString('es-MX')}`;
-  readonly vista = signal<'INVENTARIO' | 'CONSUMO'>('INVENTARIO');
+  readonly vista = filtroGuardado<'INVENTARIO' | 'CONSUMO'>('inventario-generico', 'vista', 'INVENTARIO');
   readonly desde = signal(mesActual().desde);
   readonly hasta = signal(mesActual().hasta);
   readonly clave = signal('');

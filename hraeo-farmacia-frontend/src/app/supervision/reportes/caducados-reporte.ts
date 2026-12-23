@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DocumentoFirmado, DocumentosFirmadosApi } from '../../shared/documento-firmado/documentos-firmados-api';
-import { AuditoriaApi, SIN_FUENTE, mesActual, periodoTexto } from './auditoria-api';
+import { AuditoriaApi, SIN_FUENTE, mesActual, periodoTexto, filtroGuardado } from './auditoria-api';
 import { Columna, Fila, TablaReporte } from './tabla-reporte';
 
 interface Caducado {
@@ -54,7 +54,7 @@ export class CaducadosReporte {
   private readonly documentos = inject(DocumentosFirmadosApi);
   readonly desde = signal(mesActual().desde);
   readonly hasta = signal(mesActual().hasta);
-  readonly area = signal('');
+  readonly area = filtroGuardado('caducados-reporte', 'area', '');
   readonly clave = signal('');
   readonly datos = signal<Caducado[]>([]);
   readonly firmadas = signal<Record<number, DocumentoFirmado>>({});

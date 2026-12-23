@@ -1,6 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { AuditoriaApi } from './auditoria-api';
+import { AuditoriaApi, filtroGuardado } from './auditoria-api';
 import { Columna, Fila, TablaReporte } from './tabla-reporte';
 import { TransparenciaEstado } from './transparencia-estado';
 
@@ -42,7 +42,7 @@ const pesos = (n: number | null) => (n === null || n === undefined ? null : n.to
 export class DatosCompra {
   private readonly api = inject(AuditoriaApi);
   readonly clave = signal('');
-  readonly soloRevisar = signal(false);
+  readonly soloRevisar = filtroGuardado('datos-compra', 'soloRevisar', false);
   readonly datos = signal<DatosCompraLote[]>([]);
   readonly cargando = signal(false);
   readonly error = signal('');

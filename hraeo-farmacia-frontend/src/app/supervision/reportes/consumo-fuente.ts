@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { AREAS_ENTREGA, AuditoriaApi, ConsumoFuente, SIN_FUENTE, mesActual, periodoTexto } from './auditoria-api';
+import { AREAS_ENTREGA, AuditoriaApi, ConsumoFuente, SIN_FUENTE, mesActual, periodoTexto, filtroGuardado } from './auditoria-api';
 import { Columna, Fila, TablaReporte } from './tabla-reporte';
 
 type Agrupar = 'DETALLE' | 'FUENTE' | 'CLAVE' | 'AREA';
@@ -59,10 +59,10 @@ export class ConsumoFuenteReporte {
   readonly areas = Object.entries(AREAS_ENTREGA);
   readonly desde = signal(mesActual().desde);
   readonly hasta = signal(mesActual().hasta);
-  readonly area = signal('');
+  readonly area = filtroGuardado('consumo-fuente', 'area', '');
   readonly clave = signal('');
-  readonly fuente = signal('');
-  readonly agrupar = signal<Agrupar>('DETALLE');
+  readonly fuente = filtroGuardado('consumo-fuente', 'fuente', '');
+  readonly agrupar = filtroGuardado<Agrupar>('consumo-fuente', 'agrupar', 'DETALLE');
   readonly datos = signal<ConsumoFuente[]>([]);
   readonly cargando = signal(false);
   readonly error = signal('');

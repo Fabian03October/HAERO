@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Injectable, inject } from '@angular/core';
+import { Injectable, WritableSignal, effect, inject, signal } from '@angular/core';
 import { Observable } from 'rxjs';
 import { API_BASE_URL } from '../../api-config';
 import { Session } from '../../auth/session';
@@ -53,4 +53,20 @@ export function mesActual(): { desde: string; hasta: string } {
 export function periodoTexto(desde: string, hasta: string): string {
   const f = (d: string) => d.split('-').reverse().join('/');
   return `Del ${f(desde)} al ${f(hasta)}`;
+}
+
+/**
+ * HU72: un filtro del reporte que se recuerda para la próxima vez (en esta computadora y para este usuario).
+ * Las fechas y las claves no se guardan: cada consulta las cambia.
+ */
+export function filtroGuardado<T>(reporte: string, filtro: string, inicial: T): WritableSignal<T> {
+  const clave = `reporte.${inject(Session).usuarioActual()?.nombreUsuario ?? ''}.${reporte}.${filtro}`;
+  let valor = inicial;
+  try {
+    const leido = localStorage.getItem(clave);
+    if (leido !== null) valor = JSON.parse(leido) as T;
+  } catch { /* si no se puede leer, el valor de siempre */ }
+  const s = signal<T>(valor);
+  effect(() => localStorage.setItem(clave, JSON.stringify(s())));
+  return s;
 }
