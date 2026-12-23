@@ -160,6 +160,9 @@ export class TablaReporte {
       body: this.filas().map((f) => cols.map((c) => (typeof f[c.id] === 'number' ? f[c.id] : this.texto(f[c.id], c)))) as never,
       foot: this.hayNumeros() ? [cols.map((c, i) => (c.numero ? this.totales()[c.id] : i === 0 ? 'Total' : ''))] as never : undefined,
       ...base.ESTILO_TABLA,
+      // Con muchas columnas la letra se achica para que quepan sin cortar las palabras.
+      styles: { ...base.ESTILO_TABLA.styles, fontSize: cols.length <= 8 ? 8.5 : cols.length <= 12 ? 7 : cols.length <= 16 ? 6 : 5.2,
+        cellPadding: cols.length <= 12 ? 2 : 1.2 },
       footStyles: { fillColor: [246, 233, 237], textColor: [97, 18, 50], fontStyle: 'bold' },
       columnStyles: Object.fromEntries(cols.map((c, i) => [i, c.numero ? { halign: 'right' } : {}])),
     });

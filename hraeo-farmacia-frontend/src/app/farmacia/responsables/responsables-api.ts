@@ -9,7 +9,7 @@ export interface ClaveSinResponsable { clave: string; medicamento: string; pieza
 export interface Quimico { id: number; nombre: string }
 export interface LoteAContar {
   loteId: number; clave: string; medicamento: string; lote: string; caducidad: string; estante: string | null; folioEstante: string | null;
-  sistema: number; conteo1: number | null; conteo2: number | null; conteo3: number | null;
+  conteo1: number | null; conteo2: number | null; conteo3: number | null;
 }
 export interface ConteoRegistrado {
   dia: string; quimico: string; clave: string; lote: string; estante: string | null; numero: number; cantidad: number; sistema: number; registradoEn: string;

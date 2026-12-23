@@ -22,6 +22,8 @@ import { EntradasSalidasReporte } from './reportes/entradas-salidas';
 import { RecetasReporte } from './reportes/recetas-reporte';
 import { AbastoReporte } from './reportes/abasto-reporte';
 import { CaducadosReporte } from './reportes/caducados-reporte';
+import { Bitacora } from './reportes/bitacora';
+import { AlertasAuditoria, ErroresQuimicos, InventarioAuditoria, ResponsablesAuditoria } from './reportes/auditoria-quimicos';
 import { DatosCompra } from './reportes/datos-compra';
 import { ReportesInstituto } from './reportes/reportes-instituto';
 import { InventarioGenerico } from './reportes/inventario-generico';
@@ -66,6 +68,7 @@ export const SUPERVISION_ROUTES: Routes = [
     ],
   },
   // HU62–HU69: reportes de auditoría.
+  { path: 'auditoria/trazabilidad', component: Trazabilidad, canActivate: [roleGuard], data: { roles: ['SUPERVISION'] } },
   {
     path: 'auditoria',
     component: SeccionSupervision,
@@ -78,6 +81,11 @@ export const SUPERVISION_ROUTES: Routes = [
       { path: 'recetas', component: RecetasReporte },
       { path: 'abasto', component: AbastoReporte },
       { path: 'caducados', component: CaducadosReporte },
+      { path: 'bitacora', component: Bitacora },
+      { path: 'alertas', component: AlertasAuditoria },
+      { path: 'errores', component: ErroresQuimicos },
+      { path: 'responsables', component: ResponsablesAuditoria },
+      { path: 'inventario', component: InventarioAuditoria },
     ],
   },
   // HU67–HU71: Transparencia y carta canje.

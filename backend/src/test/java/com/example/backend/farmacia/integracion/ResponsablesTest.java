@@ -21,6 +21,7 @@ class ResponsablesTest {
 
     @Autowired private ServicioResponsables servicio;
     @Autowired private JdbcTemplate haero;
+    @Autowired private tools.jackson.databind.ObjectMapper json;
 
     @Test
     void laJefaAsignaYReasignaYQuedaEnLaBitacora() {
@@ -67,6 +68,8 @@ class ResponsablesTest {
 
         assertThat(contado.conteo1()).isEqualTo(piezas - 1);
         assertThat(contado.conteo2()).isNull();
+        // Conteo a ciegas: al químico no le llega lo que dice el sistema.
+        assertThat(json.valueToTree(contado).has("sistema")).isFalse();
         assertThat(haero.queryForObject("SELECT piezas FROM farmacia_lote WHERE id = ?", Integer.class, loteId)).isEqualTo(piezas);
         assertThat(servicio.conteos(java.time.LocalDate.now(), java.time.LocalDate.now()))
                 .filteredOn(c -> c.clave().equals(clave)).singleElement()

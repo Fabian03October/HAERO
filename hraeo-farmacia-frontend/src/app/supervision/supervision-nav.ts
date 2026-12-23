@@ -19,15 +19,13 @@ export const SUPERVISION_MENU: ItemMenu[] = [
   },
   {
     // HU57: lo de Farmacia, de solo consulta.
-    // shortcut: Transparencia y Contabilidad ven aquí Surtidos y Trazabilidad aunque el servidor les niega los pacientes (403); ocultarlos si estorba.
+    // shortcut: Transparencia y Contabilidad ven aquí Surtidos aunque el servidor les niega los pacientes (403); ocultarlos si estorba.
     etiqueta: 'Farmacia',
     icono: 'ventanilla',
     routerLink: '/supervision/farmacia',
     hijos: [
       { etiqueta: 'Existencias de Farmacia', routerLink: '/supervision/farmacia/existencias' },
       { etiqueta: 'Surtidos y hojas de baja', routerLink: '/supervision/farmacia/hojas-baja' },
-      { etiqueta: 'Trazabilidad', routerLink: '/supervision/farmacia/trazabilidad' },
-      { etiqueta: 'Responsables por clave', routerLink: '/supervision/farmacia/responsables' },
     ],
   },
   {
@@ -36,11 +34,17 @@ export const SUPERVISION_MENU: ItemMenu[] = [
     icono: 'grafica',
     routerLink: '/supervision/auditoria',
     hijos: [
+      { etiqueta: 'Alertas de auditoría', routerLink: '/supervision/auditoria/alertas' },
+      { etiqueta: 'Errores por químico', routerLink: '/supervision/auditoria/errores' },
+      { etiqueta: 'Bitácoras', routerLink: '/supervision/auditoria/bitacora' },
+      { etiqueta: 'Trazabilidad del medicamento', routerLink: '/supervision/auditoria/trazabilidad' },
+      { etiqueta: 'Caducados', routerLink: '/supervision/auditoria/caducados' },
+      { etiqueta: 'Responsables por clave', routerLink: '/supervision/auditoria/responsables' },
+      { etiqueta: 'Inventario', routerLink: '/supervision/auditoria/inventario' },
       { etiqueta: 'Consumo por fuente', routerLink: '/supervision/auditoria/consumo-fuente' },
       { etiqueta: 'Entradas y salidas', routerLink: '/supervision/auditoria/entradas-salidas' },
       { etiqueta: 'Recetas surtidas', routerLink: '/supervision/auditoria/recetas' },
       { etiqueta: 'Desabasto y sobreabasto', routerLink: '/supervision/auditoria/abasto' },
-      { etiqueta: 'Caducados', routerLink: '/supervision/auditoria/caducados' },
     ],
   },
   {

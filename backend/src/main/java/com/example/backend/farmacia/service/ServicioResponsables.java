@@ -37,9 +37,9 @@ public class ServicioResponsables {
     public record LotePorCaducar(String clave, String medicamento, String lote, LocalDate caducidad, int piezas) {
     }
 
-    /** HU60: un lote de mis claves con lo que dice el sistema y lo contado hoy (null = aún no). */
+    /** HU60: un lote de mis claves con lo contado hoy (null = aún no). Conteo a ciegas: lo que dice el sistema no se le manda al químico. */
     public record LoteAContar(long loteId, String clave, String medicamento, String lote, LocalDate caducidad, String estante,
-                              String folioEstante, int sistema, Integer conteo1, Integer conteo2, Integer conteo3) {
+                              String folioEstante, @com.fasterxml.jackson.annotation.JsonIgnore int sistema, Integer conteo1, Integer conteo2, Integer conteo3) {
     }
 
     /** HU60: un conteo registrado, para la jefa de área y Supervisión. */
@@ -156,9 +156,15 @@ public class ServicioResponsables {
             Long antes = haero.queryForList("SELECT usuario_id FROM clave_responsable WHERE medicamento_clave = ?", Long.class, clave).stream().findFirst().orElse(null);
             if (java.util.Objects.equals(antes, usuarioId)) continue;
             haero.update("DELETE FROM clave_responsable WHERE medicamento_clave = ?", clave);
+            // Historial para Auditoría: se cierra el periodo del anterior y se abre el del nuevo.
+            String motivoTexto = motivo == null || motivo.isBlank() ? null : motivo.trim();
+            haero.update("UPDATE clave_responsable_historial SET hasta = ?, quitado_por = ?, motivo_quitado = ? WHERE medicamento_clave = ? AND hasta IS NULL",
+                    Timestamp.valueOf(ahora), quien, motivoTexto, clave);
             if (usuarioId != null) {
                 haero.update("INSERT INTO clave_responsable (medicamento_clave, usuario_id, asignado_por, asignado_en) VALUES (?, ?, ?, ?)",
                         clave, usuarioId, quien, Timestamp.valueOf(ahora));
+                haero.update("INSERT INTO clave_responsable_historial (medicamento_clave, usuario_id, desde, asignado_por, motivo) VALUES (?, ?, ?, ?, ?)",
+                        clave, usuarioId, Timestamp.valueOf(ahora), quien, motivoTexto);
                 ganan.computeIfAbsent(usuarioId, k -> new ArrayList<>()).add(clave);
             }
             if (antes != null) pierden.computeIfAbsent(antes, k -> new ArrayList<>()).add(clave);

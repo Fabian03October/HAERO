@@ -11,7 +11,7 @@
           <div>
             <p class="eyebrow">Mis claves</p>
             <h1>Contar mis claves</h1>
-            <p class="hero-text">Cuenta las piezas de cada lote de tus claves. Puedes hacer hasta 3 conteos por día. Solo se registra lo contado y la diferencia: la existencia no cambia (si hay que ajustarla, avisa a tu jefa).</p>
+            <p class="hero-text">Cuenta las piezas de cada lote de tus claves. Puedes hacer hasta 3 conteos por día. Escribe lo que cuentas y listo: se guarda al salir de cada casilla. La existencia no cambia.</p>
           </div>
           <a class="btn secondary" routerLink="/farmacia">Ahora no</a>
         </header>
@@ -26,7 +26,7 @@
           } @else {
             <p class="sub">{{ contados() }} de {{ lotes().length }} lotes con conteo 1 hoy. Se guarda al salir de cada casilla.</p>
             <table class="tabla-conteo">
-              <thead><tr><th>Estante</th><th>Clave</th><th>Medicamento</th><th>Lote</th><th>Caducidad</th><th class="number">Sistema</th><th>Conteo 1</th><th>Conteo 2</th><th>Conteo 3</th><th class="number">Diferencia</th></tr></thead>
+              <thead><tr><th>Estante</th><th>Clave</th><th>Medicamento</th><th>Lote</th><th>Caducidad</th><th>Conteo 1</th><th>Conteo 2</th><th>Conteo 3</th></tr></thead>
               <tbody>
                 @for (l of lotes(); track l.loteId) {
                   <tr>
@@ -35,15 +35,10 @@
                     <td><span class="med" [title]="l.medicamento">{{ l.medicamento }}</span></td>
                     <td>{{ l.lote }}</td>
                     <td>{{ l.caducidad }}</td>
-                    <td class="number">{{ l.sistema.toLocaleString('es-MX') }}</td>
                     @for (n of [1, 2, 3]; track n) {
                       <td><input class="celda corta" type="number" min="0" [attr.aria-label]="'Conteo ' + n + ' del lote ' + l.lote"
                                  [value]="conteo(l, n) ?? ''" (change)="guardar(l, n, $any($event.target).value)" /></td>
                     }
-                    <td class="number">
-                      @if (diferencia(l); as d) { <strong [class.dif-mas]="d > 0" [class.dif-menos]="d < 0">{{ d > 0 ? '+' : '' }}{{ d }}</strong> }
-                      @else if (diferencia(l) === 0) { <span class="pill success">Cuadra</span> }
-                    </td>
                   </tr>
                 }
               </tbody>

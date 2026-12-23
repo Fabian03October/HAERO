@@ -7,7 +7,7 @@ import { mensajeDeError } from '../../almacen/almacen-api';
 import { FARMACIA_MENU } from '../farmacia-nav';
 import { LoteAContar, ResponsablesApi } from './responsables-api';
 
-// HU60: el químico cuenta sus claves (conteo 1, 2 y 3). Solo registra: la existencia no cambia.
+// HU60: el químico cuenta sus claves (conteo 1, 2 y 3) a ciegas: no ve lo que dice el sistema ni la diferencia; eso lo ve Auditoría.
 @Component({
   selector: 'app-mi-conteo',
   imports: [RouterLink, Topbar, Sidebar],
@@ -34,12 +34,6 @@ export class MiConteo {
 
   conteo(l: LoteAContar, n: number): number | null {
     return n === 1 ? l.conteo1 : n === 2 ? l.conteo2 : l.conteo3;
-  }
-
-  /** El último conteo capturado contra lo que dice el sistema. */
-  diferencia(l: LoteAContar): number | null {
-    const ultimo = l.conteo3 ?? l.conteo2 ?? l.conteo1;
-    return ultimo === null ? null : ultimo - l.sistema;
   }
 
   guardar(l: LoteAContar, n: number, valor: string): void {

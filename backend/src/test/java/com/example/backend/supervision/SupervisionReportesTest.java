@@ -26,6 +26,9 @@ class SupervisionReportesTest {
     @Autowired private JdbcTemplate haero;
     @Autowired private ServicioActasCaducos actas;
     @Autowired private ServicioDocumentosFirmados documentos;
+    @Autowired private com.example.backend.supervision.service.ServicioBitacora bitacora;
+    @Autowired private com.example.backend.supervision.service.ServicioAlertasAuditoria alertas;
+    @Autowired private com.example.backend.farmacia.service.ServicioResponsables responsables;
 
     private static final LocalDate DESDE = LocalDate.of(2020, 1, 1);
     private static final LocalDate HASTA = LocalDate.now().plusDays(1);
@@ -154,5 +157,113 @@ class SupervisionReportesTest {
         assertThat(fila.firmadaPor()).isEqualTo(usuarios.get(1).get("nombre_completo"));
         assertThat(fila.actaEstatus()).isEqualTo("RECIBIDA");
         assertThat(fila.deshizo()).isNull();
+    }
+
+    @Test
+    void bitacora_cadaMovimientoDiceQuienCuandoDondeYPorQue() {
+        var lotes = haero.queryForList("SELECT TOP 1 id, medicamento_clave AS clave, numero_lote AS lote FROM farmacia_lote WHERE piezas > 0 ORDER BY id");
+        var usuarios = haero.queryForList("SELECT TOP 1 id, nombre_completo FROM usuario ORDER BY id");
+        Assumptions.assumeTrue(!lotes.isEmpty() && !usuarios.isEmpty(), "Faltan lotes o usuarios en la base local");
+        Object loteId = lotes.get(0).get("id"), usuarioId = usuarios.get(0).get("id");
+        String clave = (String) lotes.get(0).get("clave"), lote = (String) lotes.get(0).get("lote");
+        // Una baja de ayer capturada hoy y un cambio de estante.
+        haero.update("""
+                INSERT INTO farmacia_baja (farmacia_lote_id, piezas, motivo, detalle, fecha, usuario_id, registrado_en)
+                VALUES (?, 2, 'DANO', 'Se cayó la caja', ?, ?, SYSDATETIME())""", loteId,
+                java.sql.Timestamp.valueOf(LocalDate.now().minusDays(1).atTime(10, 0)), usuarioId);
+        haero.update("INSERT INTO farmacia_cambio_ubicacion (farmacia_lote_id, anterior, nueva, origen, usuario_id, fecha) VALUES (?, 'A1', 'B7', 'CAMBIO', ?, SYSDATETIME())",
+                loteId, usuarioId);
+
+        // Toda la consulta (las 25 partes) corre sobre un periodo largo.
+        assertThat(bitacora.movimientos(LocalDate.now().minusYears(2), HASTA, null, null, null, null, null).movimientos()).isNotEmpty();
+
+        var mios = bitacora.movimientos(LocalDate.now().minusDays(2), LocalDate.now(), ((Number) usuarioId).longValue(), "FARMACIA", null, clave, lote).movimientos();
+        assertThat(mios).filteredOn(m -> m.tipo().equals("Baja por daño")).singleElement().satisfies(m -> {
+            assertThat(m.usuario()).isEqualTo(usuarios.get(0).get("nombre_completo"));
+            assertThat(m.fecha().toLocalDate()).isEqualTo(LocalDate.now().minusDays(1));
+            assertThat(m.registrado().toLocalDate()).isEqualTo(LocalDate.now());
+            assertThat(m.cantidad()).isEqualTo(2);
+            assertThat(m.motivo()).isEqualTo("Se cayó la caja");
+        });
+        assertThat(mios).filteredOn(m -> m.tipo().equals("Cambio de estante")).singleElement().satisfies(m -> {
+            assertThat(m.donde()).isEqualTo("B7");
+            assertThat(m.detalle()).isEqualTo("A1 → B7");
+        });
+        // El filtro por tipo deja solo ese.
+        assertThat(bitacora.movimientos(LocalDate.now().minusDays(2), LocalDate.now(), null, null, "Cambio de estante", clave, lote).movimientos())
+                .extracting(com.example.backend.supervision.service.ServicioBitacora.Movimiento::tipo).containsOnly("Cambio de estante");
+    }
+
+    @Test
+    void errores_cincoDevolucionesPorErrorDanAlertaAlQueSurtio() {
+        var entregas = haero.queryForList("""
+                SELECT TOP 5 e.id, e.usuario_id FROM farmacia_entrega e WHERE EXISTS (SELECT 1 FROM farmacia_entrega_partida p WHERE p.entrega_id = e.id)
+                ORDER BY e.id DESC""");
+        Assumptions.assumeTrue(entregas.size() == 5, "Faltan entregas en la base local");
+        // Que las cinco las haya surtido la misma persona y que las corrija otra.
+        Object surtio = entregas.get(0).get("usuario_id");
+        Object corrigio = haero.queryForObject("SELECT TOP 1 id FROM usuario WHERE id <> ? ORDER BY id", Object.class, surtio);
+        haero.update("DELETE FROM farmacia_cambio_fecha WHERE fecha >= ?", java.sql.Timestamp.valueOf(LocalDate.now().atStartOfDay()));
+        for (var e : entregas) {
+            haero.update("UPDATE farmacia_entrega SET usuario_id = ? WHERE id = ?", surtio, e.get("id"));
+            haero.update("INSERT INTO farmacia_devolucion (entrega_id, motivo, fecha, usuario_id, dia_resumen, en_resumen) VALUES (?, 'Error de captura', SYSDATETIME(), ?, CAST(SYSDATETIME() AS DATE), 'ESTE_DIA')",
+                    e.get("id"), corrigio);
+        }
+        var q = alertas.erroresPorQuimico(LocalDate.now(), LocalDate.now()).stream().filter(x -> x.usuarioId() == ((Number) surtio).longValue()).findFirst().orElseThrow();
+        assertThat(q.errores()).isGreaterThanOrEqualTo(5);
+        assertThat(q.alerta()).isTrue();
+        assertThat(alertas.casos(LocalDate.now(), LocalDate.now(), ((Number) surtio).longValue()))
+                .filteredOn(c -> c.motivo().startsWith("Error de captura")).hasSizeGreaterThanOrEqualTo(5)
+                .allMatch(c -> c.motivo().contains("la corrigió"));
+        assertThat(alertas.alertas()).anyMatch(a -> a.tipo().equals("ERRORES") && a.quien().equals(q.usuario()));
+    }
+
+    @Test
+    void responsables_elHistorialDiceQuienRespondiaYDesdeCuando() {
+        var quimicos = responsables.quimicos();
+        String jefe = haero.queryForObject("SELECT TOP 1 nombre_usuario FROM usuario ORDER BY id", String.class);
+        String clave = haero.queryForObject("SELECT TOP 1 medicamento_clave FROM farmacia_lote WHERE piezas > 0 ORDER BY id", String.class);
+        Assumptions.assumeTrue(quimicos.size() >= 2, "Hacen falta dos químicos de Farmacia");
+        haero.update("UPDATE usuario SET puesto = 'JEFE_GENERAL' WHERE nombre_usuario = ?", jefe);
+        responsables.asignar(quimicos.get(0).id(), List.of(clave), jefe, "Primera asignación");
+        responsables.asignar(quimicos.get(1).id(), List.of(clave), jefe, "Cambio de turno");
+        var historial = bitacora.historialResponsable(clave);
+        assertThat(historial.get(0).responsable()).isEqualTo(quimicos.get(1).nombre());
+        assertThat(historial.get(0).hasta()).isNull();
+        assertThat(historial.get(1).responsable()).isEqualTo(quimicos.get(0).nombre());
+        assertThat(historial.get(1).hasta()).isNotNull();
+        assertThat(historial.get(1).motivoQuitado()).isEqualTo("Cambio de turno");
+        assertThat(bitacora.responsables()).filteredOn(r -> r.clave().equals(clave)).singleElement()
+                .satisfies(r -> assertThat(r.responsable()).isEqualTo(quimicos.get(1).nombre()));
+        assertThat(bitacora.movimientos(LocalDate.now(), LocalDate.now(), null, null, "Responsable de clave quitado", clave, null).movimientos()).isNotEmpty();
+    }
+
+    @Test
+    void consultasYUsuarios_corren() {
+        assertThat(bitacora.consultas(LocalDate.now().minusYears(1), LocalDate.now(), null)).isNotNull();
+        assertThat(bitacora.usuarios(LocalDate.now().minusYears(1), LocalDate.now())).isNotNull();
+        assertThat(alertas.alertas()).isNotNull();
+    }
+
+    @Test
+    void sinEntrar_cuentaDiasHabilesParaMatutinoYTodosParaDiurno() {
+        java.time.LocalDate viernes = java.time.LocalDate.of(2026, 12, 18), martes = java.time.LocalDate.of(2026, 12, 22);
+        // Sábado, domingo y lunes pasaron; hoy no cuenta.
+        assertThat(com.example.backend.supervision.service.ServicioAlertasAuditoria.diasSinEntrar(viernes, martes, true)).isEqualTo(1);
+        assertThat(com.example.backend.supervision.service.ServicioAlertasAuditoria.diasSinEntrar(viernes, martes, false)).isEqualTo(3);
+        assertThat(com.example.backend.supervision.service.ServicioAlertasAuditoria.diasSinEntrar(martes, martes, true)).isZero();
+
+        Long id = haero.queryForList("""
+                SELECT TOP 1 u.id FROM usuario u JOIN rol r ON r.id = u.rol_id
+                WHERE r.nombre = 'FARMACIA' AND u.activo = 1 AND u.nombre_usuario <> 'sistema'""", Long.class).stream().findFirst().orElse(null);
+        org.junit.jupiter.api.Assumptions.assumeTrue(id != null, "La base local no tiene químicos");
+        haero.update("UPDATE usuario SET turno = 'MATUTINO', ultimo_acceso = DATEADD(DAY, -15, GETDATE()) WHERE id = ?", id);
+        String nombre = haero.queryForObject("SELECT nombre_completo FROM usuario WHERE id = ?", String.class, id);
+        boolean surtioHace15 = Boolean.TRUE.equals(haero.queryForObject(
+                "SELECT CASE WHEN EXISTS (SELECT 1 FROM farmacia_entrega WHERE usuario_id = ? AND fecha > DATEADD(DAY, -12, GETDATE())) THEN 1 ELSE 0 END",
+                Boolean.class, id));
+        if (!surtioHace15) {
+            assertThat(alertas.alertas()).anyMatch(a -> a.tipo().equals("SIN_ENTRAR") && nombre.equals(a.quien()));
+        }
     }
 }

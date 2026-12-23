@@ -80,6 +80,7 @@
             </div>
           }
         </section>
+        @if (session.usuarioActual()?.rol === 'SUPERVISION') {
         <section class="card">
           <h2>Conteos de los químicos <small class="sub">(últimos 30 días)</small></h2>
           @if (!conteos().length) {
@@ -99,6 +100,7 @@
             </table>
           }
         </section>
+        }
       </div>
     </main>
   </div>
