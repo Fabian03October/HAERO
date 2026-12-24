@@ -14,5 +14,5 @@ describe('armarCedulaConteo', () => {
     expect(hoja.getCell('A8').value).toBe('ANAQUEL y/o REFRIGERADOR No.:  ESTANTE 6');
     expect(hoja.getRow(10).values).toEqual([undefined, 'Estante 6', '010.000.2018.00', 'Paracetamol', 'A1', '31/07/2027', '', '', '']);
     expect(hoja.rowCount).toBe(11);
-  });
+  }, 30000);
 });

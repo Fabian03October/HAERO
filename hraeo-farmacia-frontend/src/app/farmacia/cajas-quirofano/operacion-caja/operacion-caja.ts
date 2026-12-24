@@ -1,5 +1,6 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { DatePipe } from '@angular/common';
 import { ROL_ETIQUETA, Session } from '../../../auth/session';
 import { Topbar } from '../../../shared/topbar/topbar';
@@ -13,8 +14,8 @@ import { forkJoin, of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 import { FARMACIA_MENU } from '../../farmacia-nav';
 import {
-  CajaQuirofano, CajasQuirofano, EstadoBajaArea, GuiaReposicion, MESES_CAMBIAR_LOTE_CAJA, ExtraQuirofano, MedicoIntelisis, PacienteReciente, RenglonCaja, ValeCaja, TURNOS, Turno, UsoCaja,
-  alertaLote, lotesEnRiesgo,
+  CajaQuirofano, CajasQuirofano, GuiaReposicion, MESES_CAMBIAR_LOTE_CAJA, ExtraQuirofano, MedicoIntelisis, PacienteReciente, RenglonCaja, ValeCaja, TURNOS, Turno, UsoCaja,
+  alertaLote, colorDeCaja, lotesEnRiesgo,
 } from '../cajas-quirofano';
 import { datosVale, descargarValeExcel, descargarValePdf } from '../vale-documento';
 import { cargarLogo } from '../../../almacen/despacho/salidas-registradas/comprobante-salidas';
@@ -77,7 +78,7 @@ function escaparHtml(texto: string): string {
 //    su justificación, y lo que regresó se queda en la caja.
 @Component({
   selector: 'app-operacion-caja',
-  imports: [FormsModule, DatePipe, Topbar, Sidebar, EscanerCamara, MarcaSeguridad],
+  imports: [FormsModule, RouterLink, DatePipe, Topbar, Sidebar, EscanerCamara, MarcaSeguridad],
   templateUrl: './operacion-caja.html',
   styleUrls: ['../../panel-farmacia/panel-farmacia.css', '../../farmacia-comun.css', '../cajas-quirofano.css'],
 })
@@ -291,6 +292,7 @@ export class OperacionCaja {
   readonly resBuscando = signal(false);
 
   abrirResolver(e: ExtraQuirofano): void {
+    this.pestana.set('trabajo'); // el formulario para justificar está en la pestaña de trabajo
     this.resolviendo.set(e.id);
     this.resUsadas.set(e.piezas);
     this.resJustificacion.set('');
@@ -346,7 +348,6 @@ export class OperacionCaja {
         this.ocupado.set(false);
         this.resolviendo.set(null);
         this.cargarExtras();
-        this.cargarBajaDia();
         this.mostrar(`${r.clave} justificado: ${r.usadas ? r.usadas + ' pz a ' + r.paciente + ' (' + r.folioEntrega + ')' : ''}${r.usadas && r.devueltas ? ' · ' : ''}${r.devueltas ? r.devueltas + ' pz regresaron al estante' : ''}.`, 'info');
       },
       error: (err) => {
@@ -459,6 +460,8 @@ export class OperacionCaja {
 
   // Historial: los vales que regresaron el día elegido (de todas las cajas), con lo surtido, lo usado por paciente,
   // la devolución y los temporales. Se ve sin abrir la caja. Cada caja trae sus últimos vales.
+  /** Pestaña visible: lo del momento (escanear, entregar, recibir) o los vales que ya regresaron. */
+  readonly pestana = signal<'trabajo' | 'vales'>('trabajo');
   readonly diaVales = signal(diaLocal());
   readonly valeAbiertoHistorial = signal<number | null>(null);
   readonly valesDelDia = computed(() => {
@@ -528,7 +531,6 @@ export class OperacionCaja {
   constructor() {
     inject(DestroyRef).onDestroy(() => clearInterval(this.reloj));
     this.seguridad.cargar();
-    this.cargarBajaDia();
     this.cajas.anestesiologos().subscribe({ next: (lista) => this.anestesiologos.set(lista), error: () => this.anestesiologos.set([]) });
     this.cargarExtras();
 
@@ -594,9 +596,12 @@ export class OperacionCaja {
   }
 
   // ---------- Caja ----------
+  protected readonly colorDeCaja = colorDeCaja;
+
   escanearCaja(): void {
     const codigo = this.codigoCaja.trim().toUpperCase();
-    if (!codigo) return this.mostrar('Escanea el código de la caja.', 'error');
+    if (!codigo) return this.mostrar('Escanea la caja o escribe su código (ej. QUIRO1).', 'error');
+    this.pestana.set('trabajo'); // la caja abierta se trabaja en la primera pestaña
     this.ocupado.set(true);
     this.cajas.detalle(codigo).subscribe({
       next: (caja) => {
@@ -1096,11 +1101,11 @@ export class OperacionCaja {
     this.ocupado.set(true);
     const devueltos = this.resumenVale().flatMap((r) => r.lotesChecklist.map((l) => ({ clave: r.clave, lote: l.lote, piezas: l.regreso ?? 0 })));
     const faltaron = this.resumenVale().filter((r) => r.faltante > 0).map((r) => `${r.clave} (${r.faltante})`);
+    const valeId = caja.vales.find((v) => !v.recibidoEn)?.id;
     this.cajas.recibir(caja.codigo, usos, this.justificacion().trim(), devueltos, this.hayFaltantes() ? this.motivoFaltante().trim() : '').subscribe({
       next: (actualizada) => {
         this.ocupado.set(false);
         this.abrir(actualizada);
-        this.cargarBajaDia();
         this.cargarExtras();
         this.cajas.cargar().subscribe();
         this.mostrar(
@@ -1110,6 +1115,11 @@ export class OperacionCaja {
             + (faltaron.length ? ` No regresó: ${faltaron.join(', ')}; quedó como extravío y hay que reponerlo.` : ''),
           faltaron.length ? 'error' : 'info',
         );
+        // Al recibir: el vale y, si se usó algo, la hoja de baja de esta caja (una por paciente, solo lo que se dio).
+        if (valeId) {
+          this.imprimirVale(valeId);
+          if (total) this.imprimirHojasVale(valeId);
+        }
       },
       error: (e) => {
         this.ocupado.set(false);
@@ -1144,37 +1154,24 @@ export class OperacionCaja {
     if (caja) descargarValeExcel(datosVale(caja, caja.vales.find((v) => v.id === valeId) ?? null));
   }
 
-  // ---------- Baja del día (como en Hospitalización) ----------
-  readonly bajaDia = signal<EstadoBajaArea | null>(null);
-  readonly terminando = signal(false);
+  // Ya no hay baja por volumen del día en Intelisis (dic 2026): no hay "Terminar el día" en Quirófano.
 
-  cargarBajaDia(): void {
-    this.cajas.estadoBaja('QUIROFANO').subscribe({ next: (estado) => this.bajaDia.set(estado), error: () => this.bajaDia.set(null) });
+  /** Hojas de baja de un vale (una por paciente, solo con lo que se usó). */
+  imprimirHojasVale(valeId: number): void {
+    window.open(`/farmacia/hospitalizacion/imprimir/bajas?${new URLSearchParams({ valeQx: String(valeId) })}`, '_blank');
   }
 
-  terminarDia(): void {
-    if (this.terminando()) return;
-    this.terminando.set(true);
-    this.cajas.terminarDia('QUIROFANO').subscribe({
-      next: (hojas) => {
-        this.terminando.set(false);
-        this.cargarBajaDia();
-        if (hojas[0]) this.imprimirBaja(hojas[0].folio);
-      },
-      error: (e) => {
-        this.terminando.set(false);
-        this.mostrar(mensajeDeError(e, 'No se pudo generar la baja del día.'), 'error');
-      },
-    });
+  /** El vale tiene algo dado de baja: lo usado de la caja o un temporal que se usó. */
+  conBaja(r: { usadas: number; extras: ExtraQuirofano[] }): boolean {
+    return r.usadas > 0 || r.extras.some((e) => !e.pendiente && e.usadas > 0);
   }
 
-  imprimirBaja(folio?: number | null): void {
-    const parametros = new URLSearchParams({ central: 'QUIROFANO', volumen: '1', ...(folio ? { folio: String(folio) } : {}) });
-    window.open(`/farmacia/hospitalizacion/imprimir/bajas?${parametros}`, '_blank');
-  }
+  /** Vales del día elegido con algo dado de baja (para imprimir todas sus hojas juntas). */
+  readonly valesConBaja = computed(() => this.valesDelDia().filter((r) => this.conBaja(r)));
 
-  imprimirHojasPacientes(): void {
-    window.open('/farmacia/hospitalizacion/imprimir/bajas?central=QUIROFANO', '_blank');
+  imprimirHojasDelDia(): void {
+    const ids = this.valesConBaja().map((r) => r.vale.id).join(',');
+    if (ids) window.open(`/farmacia/hospitalizacion/imprimir/bajas?${new URLSearchParams({ valeQx: ids })}`, '_blank');
   }
 
   turnoEtiqueta(turno: string): string {

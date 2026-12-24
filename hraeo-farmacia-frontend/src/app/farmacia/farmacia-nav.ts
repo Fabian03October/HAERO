@@ -25,6 +25,7 @@ export const FARMACIA_MENU: ItemMenu[] = [
     hijos: [
       { etiqueta: 'Hospitalización', routerLink: '/farmacia/hospitalizacion' },
       { etiqueta: 'Quimioterapia', routerLink: '/farmacia/quimioterapia' },
+      { etiqueta: 'Stock de soluciones', routerLink: '/farmacia/soluciones' },
       { etiqueta: 'Quirófano: cajas', routerLink: '/farmacia/quirofano/cajas' },
       { etiqueta: 'Quirófano: catálogo', routerLink: '/farmacia/quirofano/catalogo' },
     ],

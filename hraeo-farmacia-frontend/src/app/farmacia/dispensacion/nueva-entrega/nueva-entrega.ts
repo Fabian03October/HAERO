@@ -226,6 +226,30 @@ export class NuevaEntrega {
       },
     });
   }
+  // ---------- Cerrar receta de antes de HAERO (lo que falta ya se entregó antes, anotado en la hoja) ----------
+  readonly cerrandoAntes = signal<string | null>(null);
+  readonly motivoCierre = signal('');
+  readonly guardandoCierre = signal(false);
+
+  cerrarAntesHaero(receta: Receta): void {
+    const motivo = this.motivoCierre().trim();
+    if (this.guardandoCierre() || motivo.length < 10) return;
+    this.guardandoCierre.set(true);
+    this.api.cerrarRecetaAntesHaero(receta.folio, motivo).subscribe({
+      next: () => {
+        this.guardandoCierre.set(false);
+        this.cerrandoAntes.set(null);
+        this.motivoCierre.set('');
+        this.limpiarTodo();
+        this.mostrarMensaje(`Receta ${receta.folio} cerrada: lo que faltaba quedó como entregado antes de HAERO. No se movió inventario.`, 'info');
+      },
+      error: (error) => {
+        this.guardandoCierre.set(false);
+        this.mostrarMensaje(mensajeDeError(error, 'No se pudo cerrar la receta.'), 'error');
+      },
+    });
+  }
+
   // Al buscar por nombre puede haber varios pacientes que se llamen igual.
   readonly coincidencias = signal<Paciente[]>([]);
   readonly folioReceta = signal('');
@@ -241,6 +265,11 @@ export class NuevaEntrega {
   ];
   // Recetas firmadas del paciente en Intelisis: al elegir una se llenan el folio y las claves.
   readonly recetasIntelisis = signal<RecetaIntelisis[]>([]);
+  // En Intelisis siguen apareciendo aunque ya se hayan surtido completas en Farmacia: esas van aparte, escondidas
+  // (se pueden abrir para resurtir o para surtir lo que nunca se guardó).
+  readonly recetasPorSurtir = computed(() => this.recetasIntelisis().filter((r) => r.estadoEnHaero !== 'SURTIDA'));
+  readonly recetasSurtidas = computed(() => this.recetasIntelisis().filter((r) => r.estadoEnHaero === 'SURTIDA'));
+  readonly verSurtidas = signal(false);
   readonly cargandoRecetas = signal(false);
   readonly placeholderPaciente = computed(() => this.modosPaciente.find((modo) => modo.valor === this.modoPaciente())!.placeholder);
 
@@ -1152,6 +1181,8 @@ export class NuevaEntrega {
     this.justificacionRepetida.set('');
     this.permitirRepetida.set(false);
     this.porCompletar.set(null);
+    this.cerrandoAntes.set(null);
+    this.motivoCierre.set('');
     this.loQueFalto.set({ noGuardadas: [], sinClave: [] });
     this.claves.set([]);
     this.porQuitar.set(null);

@@ -32,9 +32,17 @@ import java.util.List;
 public class CajasQuirofanoController {
 
     private final ServicioCajasQuirofano servicio;
+    private final com.example.backend.farmacia.service.ServicioHojasCarrito hojas;
 
-    public CajasQuirofanoController(ServicioCajasQuirofano servicio) {
+    public CajasQuirofanoController(ServicioCajasQuirofano servicio, com.example.backend.farmacia.service.ServicioHojasCarrito hojas) {
         this.servicio = servicio;
+        this.hojas = hojas;
+    }
+
+    /** Hojas de baja de lo que se usó con un vale: una por paciente (solo los medicamentos que sí se dieron). */
+    @GetMapping("/vales/{valeId}/hojas-baja")
+    public ResponseEntity<List<com.example.backend.farmacia.dto.HojaBajaResponse>> hojasBajaDelVale(@PathVariable long valeId) {
+        return ResponseEntity.ok(servicio.entregasDelValePorPaciente(valeId).stream().flatMap(ids -> hojas.hojaDeEntrega(ids).stream()).toList());
     }
 
     @GetMapping("/cajas")

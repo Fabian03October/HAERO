@@ -11,14 +11,14 @@
           <div>
             <p class="eyebrow">Farmacia · Oncología</p>
             <h1>Quimioterapia</h1>
-            <p class="hero-text">Las solicitudes de Oncología Médica se leen de Intelisis: elige una (o escribe el folio de la hoja) y se llenan solos el paciente, el diagnóstico, el médico y la nota. SICOMED sugiere la clave de cada medicamento de la nota; tú la confirmas, escaneas las cajas y registras la entrega.</p>
+            <p class="hero-text">Las solicitudes de Oncología Médica y Reumatología se leen de Intelisis: elige una (o escribe el folio de la hoja) y se llenan solos el paciente, el diagnóstico, el médico y la nota. SICOMED sugiere la clave de cada medicamento de la nota; tú la confirmas, escaneas las cajas y registras la entrega.</p>
           </div>
           <div class="lectura">
             @if (estado(); as e) {
               <span class="punto" [class.ok]="e.estatus === 'OK'" [class.mal]="e.estatus === 'ERROR' || !e.intelisisDisponible"></span>
               <div>
                 <strong>Intelisis {{ e.intelisisDisponible ? hace(e.ultimaLectura) : 'sin conexión' }}</strong>
-                <small>{{ e.solicitudes }} solicitudes de Oncología · se revisa cada 5 min</small>
+                <small>{{ e.solicitudes }} solicitudes de Oncología y Reumatología · se revisa cada 5 min</small>
               </div>
             }
           </div>
@@ -91,7 +91,7 @@
             <div class="filtros-solicitud">
               <label class="campo-buscar">
                 <span>Buscar</span>
-                <input [ngModel]="buscarSolicitud()" (ngModelChange)="buscarSolicitud.set($event)" (keyup.enter)="cargarSolicitudes()"
+                <input [ngModel]="buscarSolicitud()" (ngModelChange)="buscarSolicitud.set($event)" (keyup.enter)="cargarSolicitudes(true)"
                        placeholder="Folio de la hoja, expediente o nombre del paciente" autocomplete="off" />
               </label>
               <label>
@@ -109,7 +109,7 @@
                   @for (m of medicos(); track m) { <option [value]="m">{{ m }}</option> }
                 </select>
               </label>
-              <button class="btn" type="button" [disabled]="cargandoLista() || cargandoDetalle()" (click)="cargarSolicitudes()">{{ cargandoLista() ? 'Buscando…' : 'Buscar' }}</button>
+              <button class="btn" type="button" [disabled]="cargandoLista() || cargandoDetalle()" (click)="cargarSolicitudes(true)">{{ cargandoLista() ? 'Buscando…' : 'Buscar' }}</button>
             </div>
 
             <div class="pastillas" role="tablist" aria-label="Estado de la solicitud">
@@ -149,6 +149,7 @@
                       <strong>{{ s.folio }}</strong>
                     </label>
                     <small>{{ s.fechaRequerida ? (s.fechaRequerida | date: 'dd/MM/yyyy') : (s.fecha | date: 'dd/MM/yyyy') }}{{ s.sesionesSurtidas ? ' · sesión ' + (s.sesionesSurtidas + 1) : '' }}</small>
+                    @if (s.servicioSolicita === 'REUMATOLOGIA') { <span class="estado">Reumatología</span> }
                     @if (s.motivoReprogramacion) {
                       <small class="reprogramada">Reprogramada del {{ s.fechaOriginal | date: 'dd/MM' }} · {{ s.motivoReprogramacion }}</small>
                     }
@@ -409,6 +410,29 @@
         </section>
         }
 
+        <!-- Qué se dio en cada sesión de esta solicitud (sin nota de Intelisis es la única forma de verlo). -->
+        @if ((detalle() || capturaManual()) && sesiones()?.sesiones?.length) {
+          <details class="card sesiones-previas" [open]="!detalle()">
+            <summary>Lo que ya se surtió de esta solicitud ({{ sesiones()!.sesiones.length }} {{ sesiones()!.sesiones.length === 1 ? 'sesión' : 'sesiones' }})</summary>
+            @for (s of sesiones()!.sesiones; track s.id) {
+              <div class="sesion-previa">
+                <strong>Sesión {{ s.sesion }} · {{ s.fecha | date: 'dd/MM/yyyy HH:mm' }}</strong>
+                <small>Surtió {{ s.surtio }} · entrega {{ s.folioEntrega }}</small>
+                <ul>
+                  @for (r of s.renglones; track $index) {
+                    <li [class.no-surtido-texto]="r.noSurtido">
+                      <b>{{ r.claveSurtida }}</b> {{ r.medicamento }} · {{ r.dosis }} · {{ r.noSurtido ? 'NO SURTIDO: ' + r.motivoNoSurtido : r.piezas + ' pz' + (r.motivoParcial ? ' · PARCIAL: ' + r.motivoParcial : '') }}
+                    </li>
+                  }
+                </ul>
+                @if (s.partidas?.length) {
+                  <small>Lotes: @for (p of s.partidas; track $index) { {{ p.clave }} lote {{ p.lote }} ({{ p.entregada }} pz{{ p.devuelta ? ', devolvió ' + p.devuelta : '' }}){{ $last ? '' : ' · ' }} }</small>
+                }
+              </div>
+            }
+          </details>
+        }
+
         <!-- 2. Indicación -->
         @if (detalle() || capturaManual()) {
         <section class="card">
@@ -426,7 +450,8 @@
             </div>
           }
 
-          @if (detalle()?.cicloAnterior; as c) {
+          <!-- Si el último ciclo es de esta misma solicitud ya se ve como entregado: solo se repite si hoy es otro día del tratamiento. -->
+          @if (cicloParaRepetir(); as c) {
             <div class="ciclo-anterior">
               <div>
                 <strong>Último ciclo surtido a este paciente · {{ c.fecha | date: 'dd/MM/yyyy' }}</strong>
@@ -500,7 +525,7 @@
 
           <!-- Tabla de 1 clic: un renglón por medicamento de la nota; clic en la clave = se agrega. -->
           @if (detalle()?.medicamentos?.length) {
-            <p class="eyebrow titulo-tabla">Medicamentos de la nota</p>
+            <p class="eyebrow titulo-tabla">{{ detalle()!.notas ? 'Medicamentos de la nota' : 'Medicamentos ya capturados de esta solicitud' }}</p>
             @if (resumenSesiones(); as rs) {
               <!-- Sesión 2 en adelante: lo que ya se surtió de esta misma solicitud y lo que falta. -->
               <div class="resumen-sesiones">

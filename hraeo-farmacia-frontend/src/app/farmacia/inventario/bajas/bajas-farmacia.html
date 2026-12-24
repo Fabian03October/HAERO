@@ -11,7 +11,7 @@
           <div>
             <p class="eyebrow">Inventario</p>
             <h1>Caducados y mermas</h1>
-            <p class="hero-text">Consulta y reportes de lo que salió del inventario de Farmacia. Lo que caduca pasa solo a esta lista a las 00:00 del día que caduca y ya no se puede entregar. Los daños y extravíos se dan de baja en Existencias, en el renglón del lote.</p>
+            <p class="hero-text">Consulta y reportes de lo que salió del inventario de Farmacia. Lo que caduca pasa solo a esta lista a las 00:00 del día que caduca y ya no se puede entregar. Los daños, los extravíos y lo que se da para stock de un área se dan de baja en Existencias, en el renglón del lote.</p>
           </div>
         </header>
 
@@ -142,6 +142,7 @@
             <div class="filtros" role="tablist" aria-label="Tipo de baja">
               <button type="button" role="tab" [class.activo]="vista() === 'CADUCADOS'" (click)="vista.set('CADUCADOS')">Caducados <span>{{ cuenta().CADUCADOS }}</span></button>
               <button type="button" role="tab" [class.activo]="vista() === 'MERMAS'" (click)="vista.set('MERMAS')">Daños y extravíos <span>{{ cuenta().MERMAS }}</span></button>
+              <button type="button" role="tab" [class.activo]="vista() === 'STOCK'" (click)="vista.set('STOCK')">Stock de áreas <span>{{ cuenta().STOCK }}</span></button>
               <button type="button" role="tab" [class.activo]="vista() === 'TODAS'" (click)="vista.set('TODAS')">Todas <span>{{ cuenta().TODAS }}</span></button>
             </div>
             <div class="filtros">

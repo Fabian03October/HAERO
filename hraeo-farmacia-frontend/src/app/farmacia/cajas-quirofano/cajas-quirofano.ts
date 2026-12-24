@@ -283,6 +283,37 @@ export interface CajaQuirofano {
   historial: EventoCaja[];
 }
 
+// Grupos de cajas, en este orden: Quirófano (5 salas con el mismo listado), Hemodinamia, Endoscopia e Imagen.
+export const GRUPOS_CAJA = ['Quirófano', 'Hemodinamia', 'Endoscopia', 'Imagen'] as const;
+const OTRAS = 'Otras cajas';
+
+/** El grupo de la caja según su servicio (y su nombre): "Anestesiología / Dentro de quirófano" → Quirófano. */
+export function grupoDeCaja(caja: { nombre: string; servicio: string }): string {
+  const texto = `${caja.servicio} ${caja.nombre}`.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  if (texto.includes('hemodinamia')) return 'Hemodinamia';
+  if (texto.includes('endoscop')) return 'Endoscopia';
+  if (texto.includes('imagen')) return 'Imagen';
+  if (texto.includes('quirofano') || texto.includes('sala')) return 'Quirófano';
+  return OTRAS;
+}
+
+/** Color del área (clase en cajas-quirofano.css): Quirófano guinda, Hemodinamia azul, Endoscopia verde, Imagen morado. */
+export function colorDeCaja(caja: { nombre: string; servicio: string }): string {
+  return { 'Quirófano': 'g-quirofano', Hemodinamia: 'g-hemodinamia', Endoscopia: 'g-endoscopia', Imagen: 'g-imagen' }[grupoDeCaja(caja)] ?? 'g-otras';
+}
+
+/** Cajas agrupadas en el orden de GRUPOS_CAJA y, dentro de cada grupo, por nombre (Sala 1, Sala 2… Sala 10). */
+export function agruparCajas<T extends { nombre: string; servicio: string }>(cajas: T[]): { grupo: string; cajas: T[] }[] {
+  const orden = [...GRUPOS_CAJA, OTRAS] as string[];
+  return orden
+    .map((grupo) => ({
+      grupo,
+      cajas: cajas.filter((c) => grupoDeCaja(c) === grupo)
+        .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true, sensitivity: 'base' })),
+    }))
+    .filter((g) => g.cajas.length);
+}
+
 @Injectable({ providedIn: 'root' })
 export class CajasQuirofano {
   private readonly http = inject(HttpClient);
@@ -315,9 +346,15 @@ export class CajasQuirofano {
       .pipe(tap((caja) => this.poner(caja)));
   }
 
-  cambiar(codigo: string, nombre: string, servicio: string, contenido: ContenidoCaja[], justificacion: string): Observable<CajaQuirofano> {
-    return this.http.put<CajaQuirofano>(`${this.base}/cajas/${encodeURIComponent(codigo)}`, { nombre, servicio, contenido, justificacion }, this.cabeceras())
-      .pipe(tap((caja) => this.poner(caja)));
+  /** codigoNuevo: el identificador de la caja si se cambió (ej. CAJA-003 → QX-SALA2); vacío = el mismo. */
+  cambiar(codigo: string, nombre: string, servicio: string, contenido: ContenidoCaja[], justificacion: string, codigoNuevo = ''): Observable<CajaQuirofano> {
+    return this.http.put<CajaQuirofano>(`${this.base}/cajas/${encodeURIComponent(codigo)}`,
+      { codigo: codigoNuevo || null, nombre, servicio, contenido, justificacion }, this.cabeceras())
+      .pipe(tap((caja) => {
+        // Si cambió el código, la de antes sale de la lista y entra con el nuevo.
+        if (caja.codigo !== codigo) this._cajas.update((lista) => lista.filter((c) => c.codigo !== codigo));
+        this.poner(caja);
+      }));
   }
 
   /** No se borra: lo que trae regresa al estante y su historial se conserva. */

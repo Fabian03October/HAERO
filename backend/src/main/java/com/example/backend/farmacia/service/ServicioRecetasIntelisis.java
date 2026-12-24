@@ -130,6 +130,25 @@ public class ServicioRecetasIntelisis {
         }
     }
 
+    /**
+     * Fecha de la receta con ese folio exacto en Intelisis (para saber si es de antes de que Ventanilla usara HAERO).
+     * Vacío si Intelisis no responde o el folio no está ahí (receta capturada a mano).
+     */
+    public Optional<java.time.LocalDateTime> fechaDe(String folio) {
+        String limpio = ServicioInventarioFarmacia.texto(folio);
+        Optional<JdbcTemplate> intelisis = conexion.plantilla();
+        if (limpio == null || intelisis.isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            return intelisis.get().query("SELECT TOP (1) r.Fecha FROM vsa_Receta r WITH (NOLOCK) WHERE r.Folio = ? ORDER BY r.Fecha DESC",
+                    (rs, i) -> rs.getTimestamp(1), limpio).stream().filter(java.util.Objects::nonNull).map(Timestamp::toLocalDateTime).findFirst();
+        } catch (DataAccessException e) {
+            log.warn("No se pudo leer la fecha de la receta {} en Intelisis: {}", limpio, e.getMostSpecificCause().getMessage());
+            return Optional.empty();
+        }
+    }
+
     private List<RecetaIntelisisResponse> consultar(String where, Object... parametros) {
         JdbcTemplate intelisis = conexion.plantilla().orElseThrow(() -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                 "No hay conexión con Intelisis para consultar las recetas. " + conexion.motivoNoDisponible()));

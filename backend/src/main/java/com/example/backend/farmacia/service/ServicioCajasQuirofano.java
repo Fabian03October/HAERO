@@ -335,9 +335,26 @@ public class ServicioCajasQuirofano {
                         + " (lote " + pieza.lote + "). Sácalas primero para quitarla del listado");
             }
         }
+        // El identificador (código de barras) también se puede cambiar, ej. CAJA-003 → QX-SALA2. Los vales y entregas se
+        // ligan por id, así que su historial sigue con la caja; hay que pegarle la etiqueta nueva.
+        String codigoNuevo = ServicioInventarioFarmacia.texto(request.codigo());
+        codigoNuevo = codigoNuevo == null ? caja.codigo : codigoNuevo.toUpperCase(Locale.ROOT);
+        boolean cambioCodigo = !codigoNuevo.equals(caja.codigo);
+        if (cambioCodigo) {
+            if (codigoNuevo.length() > 20) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El código de la caja no puede pasar de 20 caracteres");
+            }
+            if (existeCodigo(codigoNuevo)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Ya hay una caja con el código " + codigoNuevo);
+            }
+        }
         QuirofanoCaja editada = em.find(QuirofanoCaja.class, caja.id);
         editada.setNombre(nombre);
         editada.setServicio(servicio);
+        if (cambioCodigo) {
+            editada.setCodigo(codigoNuevo);
+            evento(caja.id, "CAMBIO_CODIGO", caja.codigo + " → " + codigoNuevo, usuario);
+        }
         em.flush();
         if (cambioListado) {
             em.createQuery("DELETE FROM QuirofanoCajaContenido c WHERE c.cajaId = :caja").setParameter("caja", caja.id).executeUpdate();
@@ -362,7 +379,7 @@ public class ServicioCajasQuirofano {
                 evento(caja.id, "CAMBIO_NOMBRES", String.join(" · ", renombrados), usuario);
             }
         }
-        return detalle(caja.codigo);
+        return detalle(codigoNuevo);
     }
 
     /**
@@ -909,6 +926,21 @@ public class ServicioCajasQuirofano {
     }
 
     // ---------- Recibir ----------
+
+    /**
+     * Lo que se dio de baja con un vale (lo utilizado al recibir la caja y los medicamentos extra), agrupado por
+     * paciente: una lista de entregas por paciente, para imprimir una hoja de baja de cada uno.
+     */
+    @Transactional(readOnly = true)
+    public List<List<Long>> entregasDelValePorPaciente(long valeId) {
+        Map<String, List<Long>> porPaciente = new LinkedHashMap<>();
+        for (Entrega e : entregaRepository.findByRecetaFolioStartingWithOrderByFechaAsc(PREFIJO_FOLIO + "V" + valeId + "-")) {
+            Receta r = e.getReceta();
+            String paciente = r.getPacienteExpediente() != null ? r.getPacienteExpediente().toUpperCase(Locale.ROOT) : r.getPacienteNombre();
+            porPaciente.computeIfAbsent(paciente, k -> new ArrayList<>()).add(e.getId());
+        }
+        return new ArrayList<>(porPaciente.values());
+    }
 
     @Transactional
     public CajaResponse recibir(String codigo, RecibirRequest request, String nombreUsuario) {

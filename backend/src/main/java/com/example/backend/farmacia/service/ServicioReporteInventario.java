@@ -34,7 +34,7 @@ public class ServicioReporteInventario {
     static final java.time.Duration LIMITE_CONSULTAS = java.time.Duration.ofSeconds(90);
 
     public record Renglon(String estante, String clave, String descripcion, String lote, LocalDate caducidad, int cantidad,
-                          String contadoPor, String fuente, BigDecimal precio, BigDecimal importe) {
+                          String contadoPor, String fuente, BigDecimal precio, BigDecimal importe, Integer piezasPorCaja) {
     }
 
     public record Reporte(String area, LocalDateTime generado, boolean cerrado, List<String> contaron, List<Renglon> renglones,
@@ -96,7 +96,7 @@ public class ServicioReporteInventario {
             contaron.add(quien);
             lista.add(new Renglon(r.getUbicacion(), r.getMedicamento().getClave(), r.getMedicamento().getNombreGenerico(), r.getLote(),
                     r.getCaducidad(), r.getCantidad(), quien, fuentes.get(r.getMedicamento().getClave() + "|" + r.getLote()), precio,
-                    precio == null ? null : precio.multiply(BigDecimal.valueOf(r.getCantidad()))));
+                    precio == null ? null : precio.multiply(BigDecimal.valueOf(r.getCantidad())), r.getMedicamento().getPiezasPorCaja()));
         }
         lista.sort(Comparator.comparing((Renglon x) -> x.estante() == null ? "" : x.estante()).thenComparing(Renglon::clave).thenComparing(Renglon::lote));
         return new Reporte(area, LocalDateTime.now(), conteo.estado(area).cerrado(), new ArrayList<>(contaron), lista, folios.folios(area));

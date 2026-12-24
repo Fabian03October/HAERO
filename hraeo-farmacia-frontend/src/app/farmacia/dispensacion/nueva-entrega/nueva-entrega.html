@@ -76,6 +76,24 @@
             } @else if (recetaPorPeriodos(rc)) {
               <small class="periodos-nota">📅 Lo que falta se entrega en los siguientes periodos, según lo que indicó el médico.</small>
             }
+            @if (rc.antesDeHaero) {
+              <!-- Receta de antes de HAERO: lo que "falta" pudo entregarse antes; la hoja lo dice (anotado en pluma). -->
+              <div class="banner info">
+                <strong>Esta receta es de antes del 30/11/2026, cuando Ventanilla aún no usaba el sistema.</strong>
+                <small>Si la hoja dice que lo que falta ya se entregó antes, ciérrala: queda surtida y no se mueve inventario.</small>
+                @if (cerrandoAntes() === rc.folio) {
+                  <input [ngModel]="motivoCierre()" (ngModelChange)="motivoCierre.set($event)" maxlength="300"
+                         placeholder="Qué dice la hoja. Ej. se dieron 60 pz el 14/08, lote X" aria-label="Qué dice la hoja" />
+                  <span class="en-linea">
+                    <button class="btn chico" type="button" [disabled]="guardandoCierre() || motivoCierre().trim().length < 10" (click)="cerrarAntesHaero(rc)">
+                      {{ guardandoCierre() ? 'Cerrando…' : 'Cerrar receta' }}</button>
+                    <button class="link" type="button" (click)="cerrandoAntes.set(null)">Cancelar</button>
+                  </span>
+                } @else {
+                  <span class="en-linea"><button class="btn secondary chico" type="button" (click)="cerrandoAntes.set(rc.folio); motivoCierre.set('')">Cerrar receta: lo que falta se entregó antes</button></span>
+                }
+              </div>
+            }
             <div class="acciones">
               <button class="btn" type="button" [disabled]="rc.vencida" (click)="completarReceta(rc)">Sí, surtir lo que falta</button>
               <button class="link" type="button" (click)="porCompletar.set(null); folioReceta.set('')">Cancelar</button>
@@ -180,19 +198,38 @@
               <div class="field">
                 <label>Recetas del paciente en Intelisis (últimos 30 días)</label>
                 <ul class="coincidencias">
-                  @for (receta of recetasIntelisis(); track receta.folio) {
+                  @for (receta of recetasPorSurtir(); track receta.folio) {
                     <li>
                       <button type="button" (click)="usarRecetaIntelisis(receta)">
                         <strong>Folio {{ receta.folio ?? '—' }} · núm. {{ receta.idReceta }}</strong>
                         <small>
                           {{ receta.fecha ? fechaHora(receta.fecha) : '' }} · {{ receta.origen ?? '' }} · {{ receta.partidas.length }} {{ receta.partidas.length === 1 ? 'clave' : 'claves' }}
                           @if (receta.medico) { · Dr(a). {{ receta.medico }}{{ receta.medicoAdscrito ? ' (adscrito: ' + receta.medicoAdscrito + ')' : '' }} }
-                          @if (receta.estadoEnHaero) { · {{ receta.estadoEnHaero === 'SURTIDA' ? 'ya surtida' : 'pendiente en Farmacia' }} }
+                          @if (receta.estadoEnHaero) { · pendiente en Farmacia }
                         </small>
                       </button>
                     </li>
+                  } @empty {
+                    <li><small class="sub">Todas sus recetas de estos días ya se surtieron completas en Farmacia.</small></li>
                   }
                 </ul>
+                @if (recetasSurtidas().length) {
+                  <button class="link" type="button" (click)="verSurtidas.set(!verSurtidas())">
+                    {{ verSurtidas() ? 'Ocultar' : 'Ver' }} {{ recetasSurtidas().length }} ya {{ recetasSurtidas().length === 1 ? 'surtida' : 'surtidas' }} en Farmacia (para resurtir)
+                  </button>
+                  @if (verSurtidas()) {
+                    <ul class="coincidencias">
+                      @for (receta of recetasSurtidas(); track receta.folio) {
+                        <li>
+                          <button type="button" (click)="usarRecetaIntelisis(receta)">
+                            <strong>Folio {{ receta.folio ?? '—' }} · núm. {{ receta.idReceta }} · ya surtida</strong>
+                            <small>{{ receta.fecha ? fechaHora(receta.fecha) : '' }} · {{ receta.origen ?? '' }} · {{ receta.partidas.length }} {{ receta.partidas.length === 1 ? 'clave' : 'claves' }}</small>
+                          </button>
+                        </li>
+                      }
+                    </ul>
+                  }
+                }
               </div>
             }
 
@@ -219,6 +256,21 @@
                       <span>{{ e.fecha | date: 'dd/MM HH:mm' }} · {{ e.clave }} · {{ e.piezas - e.devueltas }} pz · lote {{ e.lote }} · {{ e.usuario }}{{ $last ? '' : ' | ' }}</span>
                     }
                   </small>
+                }
+                @if (rx.antesDeHaero && !cajas().length) {
+                  <!-- Llegó directo a surtir (desde Recetas parciales): también aquí se puede cerrar si ya no falta nada según la hoja. -->
+                  @if (cerrandoAntes() === rx.folio) {
+                    <input [ngModel]="motivoCierre()" (ngModelChange)="motivoCierre.set($event)" maxlength="300"
+                           placeholder="Qué dice la hoja. Ej. se dieron 60 pz el 14/08, lote X" aria-label="Qué dice la hoja" />
+                    <span class="en-linea">
+                      <button class="btn chico" type="button" [disabled]="guardandoCierre() || motivoCierre().trim().length < 10" (click)="cerrarAntesHaero(rx)">
+                        {{ guardandoCierre() ? 'Cerrando…' : 'Cerrar receta' }}</button>
+                      <button class="link" type="button" (click)="cerrandoAntes.set(null)">Cancelar</button>
+                    </span>
+                  } @else {
+                    <small>Receta de antes del 30/11/2026: si la hoja dice que lo que falta ya se entregó,
+                      <button class="link" type="button" (click)="cerrandoAntes.set(rx.folio); motivoCierre.set('')">ciérrala</button> (no mueve inventario).</small>
+                  }
                 }
               </div>
             }
@@ -275,7 +327,9 @@
                         </button>
                       }
                       @for (f of item.historial ?? []; track f.fecha) {
-                        @if (f.tipo === 'PARCIAL' && esPorPeriodos(f.motivo)) {
+                        @if (f.tipo === 'ANTES_HAERO') {
+                          <small class="periodos-nota">📄 Receta cerrada el {{ f.fecha | date: 'dd/MM/yyyy HH:mm' }}: {{ f.piezas }} pz se habían entregado antes de HAERO · {{ f.motivo }} · {{ f.usuario }}</small>
+                        } @else if (f.tipo === 'PARCIAL' && esPorPeriodos(f.motivo)) {
                           <small class="periodos-nota">📅 Surtido por periodos el {{ f.fecha | date: 'dd/MM/yyyy HH:mm' }}: quedaron {{ f.piezas }} pz para los siguientes periodos{{ detallePeriodos(f.motivo) ? ' · ' + detallePeriodos(f.motivo) : '' }} · {{ f.usuario }}</small>
                         } @else {
                           <small class="ya-recibio">⚠ {{ f.tipo === 'NO_DISPENSADA' ? 'No dispensada' : 'Entrega parcial' }} el {{ f.fecha | date: 'dd/MM/yyyy HH:mm' }}: faltaron {{ f.piezas }} pz · {{ f.motivo }} · {{ f.usuario }}</small>

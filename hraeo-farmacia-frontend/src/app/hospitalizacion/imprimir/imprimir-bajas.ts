@@ -9,6 +9,8 @@ import { HojaBaja, HospitalizacionApi } from '../hospitalizacion-api';
 // ?central=CE-HCLIN&dia=2026-07-29&ingreso=123: hojas por paciente (detalle en SICOMED).
 // ?central=CE-HCLIN&volumen=1&folio=4: baja por volumen del área, la que se captura en Intelisis.
 // ?entrega=123: la hoja de una entrega de Ventanilla.
+// ?valeQx=12: las hojas de un vale de quirófano (una por paciente, solo lo que se usó).
+// ?stock=12,13: la hoja de una baja por stock de un área (ej. soluciones).
 // Día, ingreso y folio son opcionales.
 @Component({
   selector: 'app-imprimir-bajas',
@@ -31,6 +33,10 @@ export class ImprimirBajas {
     const volumen = this.api.bajasVolumen(central, dia, folio ? Number(folio) : undefined);
     const porPaciente = this.api.hojasBaja(central, dia, ingreso ? Number(ingreso) : undefined, parametros.get('cierre') ?? undefined);
     const alta = parametros.get('alta');
+    // ?valeQx=12: las hojas de lo que se usó con un vale de quirófano (al recibir la caja), una por paciente.
+    // ?valeQx=12,15,20: las de varios vales (todas las de un día).
+    const valeQx = parametros.get('valeQx');
+    const stock = parametros.get('stock');
     // ?h=...&h=...: varias hojas elegidas en el historial, en una sola impresión.
     const varias = parametros.getAll('h').map((h): Observable<HojaBaja[]> => {
       if (h.startsWith('e:')) return this.api.hojaBajaEntrega(h.slice(2));
@@ -39,6 +45,10 @@ export class ImprimirBajas {
     });
     const hojas = varias.length
       ? forkJoin(varias).pipe(map((listas) => listas.flat()))
+      : valeQx
+      ? forkJoin(valeQx.split(',').filter(Boolean).map((id) => this.api.hojasBajaValeQuirofano(id))).pipe(map((listas) => listas.flat()))
+      : stock
+      ? this.api.hojaBajaStock(stock)
       : alta
       ? this.api.hojaAlta(Number(alta))
       : entrega
@@ -71,9 +81,15 @@ export class ImprimirBajas {
     if (area === 'QUIMIO' || area === 'QUIMIOTERAPIA') return 'Quimioterapia';
     if (area === 'QUIROFANO') return 'Quirófano';
     if (area === 'VENTANILLA') return 'Ventanilla';
+    if (this.esStock(area)) return area.slice('STOCK:'.length);
     if (area === 'ALTA') return 'Devolución de stock a Farmacia';
     if (area === 'HOSPITALIZACION') return 'Hospitalización';
     return `Hospitalización ${area}`;
+  }
+
+  /** Baja por stock de un área: viene como "STOCK:Quimioterapia". */
+  esStock(area: string): boolean {
+    return area.startsWith('STOCK:');
   }
 
   // "29 Julio 2026"

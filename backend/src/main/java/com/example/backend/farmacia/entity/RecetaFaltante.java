@@ -20,6 +20,8 @@ public class RecetaFaltante {
 
     public static final String NO_DISPENSADA = "NO_DISPENSADA";
     public static final String PARCIAL = "PARCIAL";
+    // Al cerrar una receta de antes de HAERO: lo que faltaba ya se había entregado (anotado en la hoja), no es faltante.
+    public static final String ANTES_HAERO = "ANTES_HAERO";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

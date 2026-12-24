@@ -1,11 +1,9 @@
 import { jsPDF } from 'jspdf';
 import { anotar } from '../../../shared/reporte-excel';
-import { Baja } from '../../farmacia-api';
+import { Baja, MOTIVO_BAJA_TEXTO } from '../../farmacia-api';
 import {
   DORADO, Documento, ESTILO_TABLA, GRIS, MARGEN, bloqueDatos, encabezadoBase, pies, subtitulo, tabla,
 } from '../../../almacen/despacho/salidas-registradas/comprobante-salidas';
-
-const MOTIVO: Record<string, string> = { CADUCIDAD: 'Caducidad', DANO: 'Daño', EXTRAVIO: 'Extravío' };
 
 function dia(valor: string): string {
   const [a, m, d] = valor.slice(0, 10).split('-');
@@ -13,7 +11,7 @@ function dia(valor: string): string {
 }
 
 /**
- * Reporte de bajas de Farmacia (caducados, daños y extravíos) de un periodo: qué se entrega, de qué lote y estante,
+ * Reporte de bajas de Farmacia (caducados, daños, extravíos y stock de áreas) de un periodo: qué se entrega, de qué lote y estante,
  * cuántas piezas, y las firmas de quien entrega, el jefe en turno y quien recibe, con el sello.
  */
 export function armarReporteBajas(bajas: Baja[], titulo: string, periodo: string, generadoPor: string, logo?: string): Documento {
@@ -32,7 +30,7 @@ export function armarReporteBajas(bajas: Baja[], titulo: string, periodo: string
     head: [['Fecha', 'Clave', 'Medicamento', 'Lote', 'Caducidad', 'Estante', 'Piezas', 'Motivo']],
     body: bajas.length
       ? bajas.map((b) => [dia(b.fecha), b.clave, b.medicamento.length > 50 ? b.medicamento.slice(0, 48) + '…' : b.medicamento,
-        b.lote, dia(b.caducidad), b.ubicacion ?? '—', String(b.piezas), MOTIVO[b.motivo] + (b.detalle && b.motivo !== 'CADUCIDAD' ? `: ${b.detalle}` : '')])
+        b.lote, dia(b.caducidad), b.ubicacion ?? '—', String(b.piezas), MOTIVO_BAJA_TEXTO[b.motivo] + (b.detalle && b.motivo !== 'CADUCIDAD' ? `: ${b.detalle}` : '')])
       : [[{ content: 'No hay bajas en este periodo.', colSpan: 8 }]],
     foot: [['', '', '', '', '', 'Total', { content: String(piezas), styles: { halign: 'right' } }, '']],
     ...ESTILO_TABLA,

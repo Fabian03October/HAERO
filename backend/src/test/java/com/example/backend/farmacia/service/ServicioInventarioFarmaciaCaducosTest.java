@@ -114,6 +114,22 @@ class ServicioInventarioFarmaciaCaducosTest {
     }
 
     @Test
+    void aMano_stockDeUnArea_pideElAreaYDescuenta() {
+        LoteFarmacia lote = lote(LocalDate.now().plusMonths(6), 10);
+        when(lotes.findById(1L)).thenReturn(Optional.of(lote));
+        when(lotes.save(any())).thenAnswer(i -> i.getArgument(0));
+        RegistrarBajaRequest stock = baja(BajaFarmacia.STOCK_AREA);
+        stock.setDetalle(" ");
+        assertThatThrownBy(() -> servicio.registrarBaja(stock, "farmacia1")).hasMessageContaining("a qué área");
+
+        stock.setDetalle("Urgencias");
+        var respuesta = servicio.registrarBaja(stock, "farmacia1");
+        assertThat(respuesta.getMotivo()).isEqualTo("STOCK_AREA");
+        assertThat(respuesta.getDetalle()).isEqualTo("Urgencias");
+        assertThat(lote.getPiezas()).isEqualTo(8);
+    }
+
+    @Test
     void bajaDeVarias_unLoteUnaSolaVezYSeGuardanTodas() {
         when(lotes.findById(1L)).thenReturn(Optional.of(lote(LocalDate.now().plusMonths(6), 10)));
         when(lotes.save(any())).thenAnswer(i -> i.getArgument(0));

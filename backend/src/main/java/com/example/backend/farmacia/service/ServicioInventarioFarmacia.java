@@ -49,7 +49,7 @@ public class ServicioInventarioFarmacia {
     // Igual que en Almacén: un lote está "por caducar" si le quedan 9 meses o menos.
     static final int MESES_POR_CADUCAR = 9;
     // A mano solo daño o extravío: lo caducado se da de baja solo.
-    private static final Set<String> MOTIVOS_BAJA = Set.of(BajaFarmacia.DANO, BajaFarmacia.EXTRAVIO);
+    private static final Set<String> MOTIVOS_BAJA = Set.of(BajaFarmacia.DANO, BajaFarmacia.EXTRAVIO, BajaFarmacia.STOCK_AREA);
     /** Usuario con el que el sistema registra lo automático (V50; no puede iniciar sesión). */
     public static final String USUARIO_SISTEMA = "sistema";
 
@@ -376,19 +376,20 @@ public class ServicioInventarioFarmacia {
         String motivo = request.getMotivo() == null ? null : request.getMotivo().trim().toUpperCase();
         if (BajaFarmacia.CADUCIDAD.equals(motivo)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Lo caducado se da de baja solo (a las 00:00 del día que caduca); a mano solo se da de baja por daño o extravío");
+                    "Lo caducado se da de baja solo (a las 00:00 del día que caduca); a mano solo se da de baja por daño, extravío o stock de un área");
         }
         if (!MOTIVOS_BAJA.contains(motivo)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El motivo debe ser daño o extravío");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El motivo debe ser daño, extravío o stock de un área");
         }
         if (!lote.getCaducidad().isAfter(LocalDate.now())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El lote " + lote.getNumeroLote()
                     + " ya caducó: pasa solo a Caducados y mermas, no se da de baja a mano");
         }
         String detalle = texto(request.getDetalle());
-        // CA3: para daño y extravío se describe qué pasó.
-        if (!BajaFarmacia.CADUCIDAD.equals(motivo) && detalle == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Describe el detalle del daño o extravío");
+        // CA3: para daño y extravío se describe qué pasó; para stock, a qué área se le dio.
+        if (detalle == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, BajaFarmacia.STOCK_AREA.equals(motivo)
+                    ? "Escribe a qué área se le dio el stock" : "Describe el detalle del daño o extravío");
         }
         if (request.getPiezas() == null || request.getPiezas() <= 0 || request.getPiezas() > lote.getPiezas()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,

@@ -8,7 +8,8 @@ import { leerGs1 } from '../../../shared/gs1';
 import { mensajeDeError } from '../../../almacen/almacen-api';
 import { FARMACIA_MENU } from '../../farmacia-nav';
 import { SUPERVISION_MENU } from '../../../supervision/supervision-nav';
-import { Baja, FarmaciaApi, LoteFarmacia } from '../../farmacia-api';
+import { Baja, FarmaciaApi, LoteFarmacia, MOTIVO_BAJA_TEXTO, MotivoBajaManual } from '../../farmacia-api';
+import { abrirHojaStock, pestanaParaImprimir } from '../../hojas-baja/abrir-hoja-baja';
 import { MarcaSeguridad } from '../../../shared/marca-seguridad/marca-seguridad';
 import { descargarCsv, hoyIso } from '../../../shared/csv';
 import { CajasQuirofano, PiezasEnCaja } from '../../cajas-quirofano/cajas-quirofano';
@@ -164,7 +165,7 @@ export class ExistenciasFarmacia {
   // ---------- Baja de varias claves: elegir lotes → piezas, motivo y porqué → verificar → finalizar → acta ----------
   readonly varias = signal<{ lote: LoteFarmacia; piezas: number | null }[]>([]);
   readonly variasPaso = signal<'CAPTURA' | 'VERIFICAR' | 'LISTA'>('CAPTURA');
-  readonly variasMotivo = signal<'DANO' | 'EXTRAVIO'>('DANO');
+  readonly variasMotivo = signal<MotivoBajaManual>('DANO');
   readonly variasDetalle = signal('');
   readonly variasFecha = signal(new Date().toLocaleDateString('en-CA'));
   readonly variasHechas = signal<Baja[]>([]);
@@ -181,12 +182,14 @@ export class ExistenciasFarmacia {
   readonly faltaVarias = computed(() => {
     const mal = this.varias().find((v) => !Number.isInteger(Number(v.piezas)) || Number(v.piezas) <= 0 || Number(v.piezas) > v.lote.piezas);
     if (mal) return `Revisa las piezas de ${mal.lote.clave} lote ${mal.lote.lote} (de 1 a ${mal.lote.piezas}).`;
-    if (!this.variasDetalle().trim()) return 'Escribe por qué se dan de baja.';
+    if (!this.variasDetalle().trim()) return this.variasMotivo() === 'STOCK_AREA' ? 'Escribe a qué área se le da el stock.' : 'Escribe por qué se dan de baja.';
     return '';
   });
   finalizarVarias(): void {
     if (this.faltaVarias() || this.guardandoBaja()) return;
     this.guardandoBaja.set(true);
+    // La baja por stock saca su hoja, como los surtidos; la pestaña se abre en el clic para que no la bloquee el navegador.
+    const pestana = this.variasMotivo() === 'STOCK_AREA' ? pestanaParaImprimir() : null;
     this.api
       .registrarBajas(this.varias().map((v) => ({ loteId: v.lote.id, piezas: Number(v.piezas) })), this.variasMotivo(), this.variasDetalle().trim(), this.variasFecha())
       .subscribe({
@@ -196,9 +199,11 @@ export class ExistenciasFarmacia {
           this.variasPaso.set('LISTA');
           this.varias.set([]);
           this.variasDetalle.set('');
+          if (bajas[0]?.motivo === 'STOCK_AREA') abrirHojaStock(bajas, pestana);
           this.cargarExistencias();
         },
         error: (error) => {
+          pestana?.close();
           this.guardandoBaja.set(false);
           this.avisoCodigo.set({ tipo: 'error', texto: mensajeDeError(error, 'No se dio de baja nada.') });
         },
@@ -213,11 +218,12 @@ export class ExistenciasFarmacia {
       .save(`acta-de-baja-${bajas[0]?.fecha.slice(0, 10) ?? ''}.pdf`);
   }
 
-  // ---------- Baja por daño o extravío (lo caducado se da de baja solo, a las 00:00) ----------
+  // ---------- Baja por daño, extravío o stock de un área (lo caducado se da de baja solo, a las 00:00) ----------
   readonly puedeDarDeBaja = computed(() => this.session.usuarioActual()?.rol === 'FARMACIA');
+  protected readonly motivoBajaTexto = MOTIVO_BAJA_TEXTO;
   readonly dandoDeBaja = signal<number | null>(null);
   readonly bajaPiezas = signal<number | null>(null);
-  readonly bajaMotivo = signal<'DANO' | 'EXTRAVIO'>('DANO');
+  readonly bajaMotivo = signal<MotivoBajaManual>('DANO');
   readonly bajaDetalle = signal('');
   // Día en que pasó; de inicio hoy, se puede poner un día anterior si se captura tarde.
   readonly hoyIso = new Date().toLocaleDateString('en-CA');
@@ -238,7 +244,9 @@ export class ExistenciasFarmacia {
     const piezas = Number(this.bajaPiezas());
     if (!Number.isInteger(piezas) || piezas <= 0) return 'Escribe cuántas piezas se dan de baja.';
     if (piezas > lote.piezas) return `No pueden ser más de las ${lote.piezas} piezas del lote.`;
-    if (!this.bajaDetalle().trim()) return 'Describe qué pasó (ej. frasco roto, caja mojada).';
+    if (!this.bajaDetalle().trim()) {
+      return this.bajaMotivo() === 'STOCK_AREA' ? 'Escribe a qué área se le da el stock.' : 'Describe qué pasó (ej. frasco roto, caja mojada).';
+    }
     return '';
   }
 
@@ -246,14 +254,17 @@ export class ExistenciasFarmacia {
     if (this.faltaParaBaja(lote) || this.guardandoBaja()) return;
     const piezas = Number(this.bajaPiezas());
     this.guardandoBaja.set(true);
+    const pestana = this.bajaMotivo() === 'STOCK_AREA' ? pestanaParaImprimir() : null;
     this.api.registrarBaja(lote.id, piezas, this.bajaMotivo(), this.bajaDetalle().trim(), this.bajaFecha()).subscribe({
       next: (baja) => {
         this.guardandoBaja.set(false);
         this.dandoDeBaja.set(null);
-        this.avisoCodigo.set({ tipo: 'ok', texto: `Se dieron de baja ${baja.piezas} piezas de ${lote.clave} lote ${lote.lote} por ${baja.motivo === 'DANO' ? 'daño' : 'extravío'}. Aparece en Caducados y mermas.` });
+        if (baja.motivo === 'STOCK_AREA') abrirHojaStock([baja], pestana);
+        this.avisoCodigo.set({ tipo: 'ok', texto: `Se dieron de baja ${baja.piezas} piezas de ${lote.clave} lote ${lote.lote} · ${MOTIVO_BAJA_TEXTO[baja.motivo]}${baja.motivo === 'STOCK_AREA' ? `: ${baja.detalle}` : ''}. Aparece en Caducados y mermas.` });
         this.cargarExistencias();
       },
       error: (error) => {
+        pestana?.close();
         this.guardandoBaja.set(false);
         this.avisoCodigo.set({ tipo: 'error', texto: mensajeDeError(error, 'No se pudo registrar la baja.') });
       },

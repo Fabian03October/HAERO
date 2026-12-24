@@ -7,7 +7,7 @@ import lombok.Setter;
 
 import java.time.LocalDateTime;
 
-/** HU35: baja por caducidad, daño o extravío. No es consumo de pacientes. */
+/** HU35: baja por caducidad, daño o extravío, o por surtir el stock de un área. No es consumo de pacientes. */
 @Entity
 @Table(name = "farmacia_baja")
 @Getter
@@ -17,6 +17,8 @@ public class BajaFarmacia {
     public static final String CADUCIDAD = "CADUCIDAD";
     public static final String DANO = "DANO";
     public static final String EXTRAVIO = "EXTRAVIO";
+    // Lo que se le dio a un área para su stock (ej. soluciones); el detalle dice a qué área. No es merma.
+    public static final String STOCK_AREA = "STOCK_AREA";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

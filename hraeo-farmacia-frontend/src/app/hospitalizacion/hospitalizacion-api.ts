@@ -347,7 +347,17 @@ export class HospitalizacionApi {
     return this.http.get<HojaBaja[]>(`${API_BASE_URL}/farmacia/altas/${folio}/hoja`, this.cabeceras());
   }
 
+  /** Hojas de baja de un vale de quirófano: una por paciente, solo con lo que se usó. */
+  hojasBajaValeQuirofano(valeId: string): Observable<HojaBaja[]> {
+    return this.http.get<HojaBaja[]>(`${API_BASE_URL}/farmacia/quirofano/vales/${encodeURIComponent(valeId)}/hojas-baja`, this.cabeceras());
+  }
+
   /** Hoja de baja de una entrega de Ventanilla (folio "E" + número de entrega). */
+  /** Hoja de una baja por stock de un área (ej. soluciones): las bajas que se registraron juntas. */
+  hojaBajaStock(bajas: string): Observable<HojaBaja[]> {
+    return this.http.get<HojaBaja[]>(`${API_BASE_URL}/farmacia/bajas/hoja-baja`, { ...this.cabeceras(), params: { ids: bajas } });
+  }
+
   hojaBajaEntrega(entregas: string): Observable<HojaBaja[]> {
     return this.http.get<HojaBaja[]>(`${API_BASE_URL}/farmacia/entregas/hoja-baja`, { ...this.cabeceras(), params: { ids: entregas } });
   }

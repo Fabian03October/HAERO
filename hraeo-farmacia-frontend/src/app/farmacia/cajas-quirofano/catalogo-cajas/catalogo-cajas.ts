@@ -8,7 +8,7 @@ import { SeguridadMedicamentos } from '../../../shared/seguridad-medicamentos';
 import { Medicamento, mensajeDeError } from '../../../almacen/almacen-api';
 import { BuscadorMedicamento } from '../../buscador-medicamento/buscador-medicamento';
 import { FARMACIA_MENU } from '../../farmacia-nav';
-import { CajaDadaDeBaja, CajaQuirofano, CajasQuirofano, ContenidoCaja, VALES_QUIROFANO, lotesEnRiesgo } from '../cajas-quirofano';
+import { CajaDadaDeBaja, CajaQuirofano, CajasQuirofano, ContenidoCaja, VALES_QUIROFANO, agruparCajas, colorDeCaja, lotesEnRiesgo } from '../cajas-quirofano';
 import { datosVale, descargarValeExcel, descargarValePdf } from '../vale-documento';
 import { cargarLogo } from '../../../almacen/despacho/salidas-registradas/comprobante-salidas';
 
@@ -22,6 +22,7 @@ const listado = (contenido: ContenidoCaja[]) => contenido.map((item) => `${item.
   imports: [FormsModule, Topbar, Sidebar, MarcaSeguridad, BuscadorMedicamento],
   templateUrl: './catalogo-cajas.html',
   styleUrls: ['../../panel-farmacia/panel-farmacia.css', '../../farmacia-comun.css', '../cajas-quirofano.css'],
+  host: { '(document:click)': 'menuAbierto.set(null)' },
 })
 export class CatalogoCajas {
   protected readonly session = inject(Session);
@@ -40,6 +41,21 @@ export class CatalogoCajas {
   readonly cantidad = signal<number | null>(null);
   readonly elegido = signal<Medicamento | null>(null);
   readonly justificacion = signal('');
+  // La justificación se elige con un botón; solo con "Otro motivo" se escribe.
+  readonly justificacionesRapidas = ['Indicación del área', 'Corrección de captura'];
+  readonly otraJustificacion = signal(false);
+
+  elegirJustificacion(texto: string): void {
+    this.otraJustificacion.set(false);
+    this.justificacion.set(texto);
+  }
+
+  escribirJustificacion(): void {
+    if (this.otraJustificacion()) return;
+    this.otraJustificacion.set(true);
+    this.justificacion.set('');
+    setTimeout(() => document.getElementById('justificacion')?.focus());
+  }
   readonly mensaje = signal('');
   readonly tipoMensaje = signal<'info' | 'error'>('info');
   readonly cargando = signal(true);
@@ -200,66 +216,61 @@ export class CatalogoCajas {
     this.contenido.update((lista) => lista.filter((item) => item.clave !== clave));
   }
 
-  // ---------- Reescribir el nombre o cambiar el medicamento de un renglón ----------
-  // Renglón (por clave) que se está reescribiendo o al que se le cambia el medicamento.
-  readonly reescribiendo = signal<string | null>(null);
-  readonly cambiandoClave = signal<string | null>(null);
-  readonly textoNombre = signal('');
-
   /** El nombre que se ve en la caja y en el vale. */
   nombreDe(item: ContenidoCaja): string {
     return item.descripcion?.trim() || item.medicamento;
   }
 
-  reescribir(item: ContenidoCaja): void {
-    this.cambiandoClave.set(null);
-    this.reescribiendo.set(item.clave);
-    this.textoNombre.set(this.nombreDe(item));
-  }
-
-  guardarNombre(clave: string): void {
-    const texto = this.textoNombre().trim();
-    if (texto.length > 200) return this.mostrar('El nombre no puede pasar de 200 caracteres.', 'error');
-    this.contenido.update((lista) => lista.map((item) => (item.clave === clave ? { ...item, descripcion: texto || null } : item)));
-    this.reescribiendo.set(null);
-    this.mostrar('Nombre cambiado. Guarda los cambios de la caja para que quede.', 'info');
-  }
-
-  /** Vuelve al nombre del catálogo de Intelisis. */
-  usarNombreCatalogo(clave: string): void {
-    this.contenido.update((lista) => lista.map((item) => (item.clave === clave ? { ...item, descripcion: null } : item)));
-    this.reescribiendo.set(null);
-  }
-
-  pedirCambioMedicamento(clave: string): void {
-    this.reescribiendo.set(null);
-    this.cambiandoClave.set(clave);
-  }
-
-  /** Cambia la clave del renglón (si estaba mal) y conserva las piezas; el nombre propio se borra. */
-  cambiarMedicamento(clave: string, medicamento: Medicamento): void {
-    const aparte = this.seguridad.marcas(medicamento.clave).redFria;
-    this.contenido.update((lista) =>
-      lista.map((item) => (item.clave === clave ? { clave: medicamento.clave, medicamento: medicamento.nombreGenerico, cantidad: item.cantidad, aparte, descripcion: null } : item)),
-    );
-    this.cambiandoClave.set(null);
-    this.mostrar(
-      `${clave} se cambió por ${medicamento.clave}.` + (this.editando() ? ' Escribe la justificación del cambio y guarda.' : '') +
-        (aparte ? ` ${medicamento.clave} es de red fría: va en el vale y se entrega aparte.` : ''),
-      'info',
-    );
-  }
-
   editar(caja: CajaQuirofano): void {
-    this.reescribiendo.set(null);
-    this.cambiandoClave.set(null);
     this.editando.set(caja);
     this.codigo.set(caja.codigo);
     this.nombre.set(caja.nombre);
     this.servicio.set(caja.servicio);
     this.contenido.set(this.contenidoDe(caja));
-    this.justificacion.set('');
+    this.elegirJustificacion('');
     this.mensaje.set('');
+    this.verFormulario();
+  }
+
+  /** Si el formulario quedó arriba de la pantalla (se bajó la lista), lo trae a la vista. */
+  private verFormulario(): void {
+    const form = document.querySelector('.catalogo-form');
+    if (form && form.getBoundingClientRect().top < 0) form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  // Cajas ordenadas por grupo: Quirófano (sus salas), Hemodinamia, Endoscopia, Imagen.
+  readonly grupos = computed(() => agruparCajas(this.cajas.cajas()));
+  protected readonly colorDeCaja = colorDeCaja;
+
+  /** Cuántas piezas trae la caja contra las de su listado (sin contar lo de red fría, que va aparte). */
+  llenado(caja: CajaQuirofano): { tiene: number; total: number; pct: number } {
+    const renglones = caja.renglones.filter((r) => !r.aparte);
+    const total = renglones.reduce((s, r) => s + r.cantidad, 0);
+    const tiene = renglones.reduce((s, r) => s + Math.min(r.tiene, r.cantidad), 0);
+    return { tiene, total, pct: total ? Math.round((tiene / total) * 100) : 0 };
+  }
+
+  /** Cuántas cajas del grupo están completas (listas para entregar). */
+  listasDe(cajas: CajaQuirofano[]): number {
+    return cajas.filter((c) => c.estado === 'COMPLETA').length;
+  }
+
+  /** Caja con el menú ⋯ abierto (Vale PDF, Vale Excel, Dar de baja). */
+  readonly menuAbierto = signal<string | null>(null);
+
+  alternarMenu(codigo: string, ev: Event): void {
+    ev.stopPropagation();
+    this.menuAbierto.set(this.menuAbierto() === codigo ? null : codigo);
+  }
+
+  /** Caja nueva con el mismo listado que otra (ej. la Sala 2 igual que la Sala 1). Se le cambia el nombre y se da de alta. */
+  copiar(caja: CajaQuirofano): void {
+    this.nueva();
+    this.nombre.set(`${caja.nombre} (copia)`);
+    this.servicio.set(caja.servicio);
+    this.contenido.set(this.contenidoDe(caja));
+    this.mostrar(`Listado copiado de ${caja.nombre}. Cámbiale el nombre (ej. Quirófano · Sala 2) y da de alta la caja: SICOMED le da su propio código.`, 'info');
+    setTimeout(() => (document.getElementById('nombre') as HTMLInputElement | null)?.select(), 100);
   }
 
   nueva(): void {
@@ -268,7 +279,7 @@ export class CatalogoCajas {
     this.nombre.set('');
     this.servicio.set('');
     this.contenido.set([]);
-    this.justificacion.set('');
+    this.elegirJustificacion('');
     this.elegido.set(null);
     this.cantidad.set(null);
   }
@@ -278,7 +289,7 @@ export class CatalogoCajas {
     const caja = this.editando();
     this.guardando.set(true);
     const peticion = caja
-      ? this.cajas.cambiar(caja.codigo, this.nombre().trim(), this.servicio().trim(), this.contenido(), this.justificacion().trim())
+      ? this.cajas.cambiar(caja.codigo, this.nombre().trim(), this.servicio().trim(), this.contenido(), this.justificacion().trim(), this.codigo().trim())
       : this.cajas.crear(this.codigo().trim(), this.nombre().trim(), this.servicio().trim(), this.contenido());
     peticion.subscribe({
       next: (guardada) => {
@@ -287,7 +298,7 @@ export class CatalogoCajas {
         this.recienGuardada.set(guardada);
         this.mostrar(
           caja
-            ? `Caja ${guardada.codigo} actualizada.`
+            ? `Caja ${guardada.codigo} actualizada.` + (guardada.codigo !== caja.codigo ? ` Su código cambió de ${caja.codigo} a ${guardada.codigo}: imprime y pega la etiqueta nueva.` : '')
             : `Caja ${guardada.codigo} dada de alta. Pega su código en la caja y ármala en "Cajas de anestesia".`,
           'info',
         );

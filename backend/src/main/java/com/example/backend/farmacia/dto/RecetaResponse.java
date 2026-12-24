@@ -30,4 +30,8 @@ public class RecetaResponse {
     private String idRecetaIntelisis;
     // Cada entrega de la receta por clave y lote, de la más antigua a la más reciente.
     private List<EntregaRecetaResponse> entregas;
+    // Receta de Ventanilla a medias cuya receta de Intelisis es de antes de que Ventanilla usara HAERO: lo que falta
+    // pudo entregarse antes (anotado en la hoja) y se puede cerrar. Solo se calcula al abrir una receta por folio.
+    @lombok.Setter
+    private boolean antesDeHaero;
 }

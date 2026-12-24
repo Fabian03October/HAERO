@@ -9,6 +9,7 @@ import { RecepcionFarmacia } from './inventario/recepcion/recepcion-farmacia';
 import { AltaInicialFarmacia } from './inventario/alta-inicial/alta-inicial-farmacia';
 import { EntradaDirecta } from './inventario/entrada-directa/entrada-directa';
 import { BajasFarmacia } from './inventario/bajas/bajas-farmacia';
+import { StockSoluciones } from './inventario/soluciones/stock-soluciones';
 import { BajaIntelisis } from './baja-intelisis/baja-intelisis';
 import { HojasBaja } from './hojas-baja/hojas-baja';
 import { AltasFarmacia } from './inventario/altas/altas-farmacia';
@@ -48,6 +49,7 @@ export const FARMACIA_ROUTES: Routes = [
     canActivate: [roleGuard, inventarioInicialAbierto],
   },
   { path: 'inventario/bajas', component: BajasFarmacia, ...SOLO_FARMACIA },
+  { path: 'soluciones', component: StockSoluciones, ...SOLO_FARMACIA },
   { path: 'baja-intelisis', component: BajaIntelisis, ...SOLO_FARMACIA },
   { path: 'hojas-baja', component: HojasBaja, ...SOLO_FARMACIA },
   { path: 'inventario/altas', component: AltasFarmacia, ...SOLO_FARMACIA },

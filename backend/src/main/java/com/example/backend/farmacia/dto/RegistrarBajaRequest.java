@@ -8,7 +8,7 @@ import lombok.Setter;
 public class RegistrarBajaRequest {
     private Long loteId;
     private Integer piezas;
-    // CADUCIDAD, DANO o EXTRAVIO.
+    // DANO, EXTRAVIO o STOCK_AREA (en este el detalle es el área).
     private String motivo;
     private String detalle;
     // Día en que pasó (vacío = hoy); puede ser de los últimos días si se capturó tarde.

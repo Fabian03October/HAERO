@@ -13,6 +13,11 @@ export function abrirHojaBaja(surtido: { id: number; central?: string | null; di
   abrirEn(`/farmacia/hospitalizacion/imprimir/bajas?${params}`, pestana);
 }
 
+/** La hoja de una baja por stock de un área: todas las bajas que se registraron juntas. */
+export function abrirHojaStock(bajas: { id: number }[], pestana?: Window | null): void {
+  abrirEn(`/farmacia/hospitalizacion/imprimir/bajas?stock=${bajas.map((b) => b.id).join(',')}`, pestana);
+}
+
 // Una hoja como parámetro "h" para imprimir varias juntas: "p:central|dia|ingreso|cierre" (paciente) o "e:1,2" (entregas).
 export function parametroHoja(s: { id: number; central?: string | null; diaHoja?: string | null; ingreso?: number | null; entregas?: number[];
                                    cierre?: string | null }): string {

@@ -624,8 +624,65 @@ public class ServicioEntregas {
     }
 
     public RecetaResponse receta(String folio) {
-        return recetaRepository.findByFolioIgnoreCase(folio).map(this::aRespuesta)
+        Receta receta = recetaRepository.findByFolioIgnoreCase(folio)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No hay una receta con el folio " + folio));
+        RecetaResponse respuesta = aRespuesta(receta);
+        respuesta.setAntesDeHaero(sePuedeCerrarAntesDeHaero(receta) && deAntesDeHaero(receta));
+        return respuesta;
+    }
+
+    /** Día en que Ventanilla empezó a surtir en HAERO (inventario inicial): lo de antes se anotó solo en la hoja. */
+    static final java.time.LocalDate INICIO_VENTANILLA_HAERO = java.time.LocalDate.of(2026, 11, 30);
+
+    /** Receta de Ventanilla a medias, con algo ya entregado en HAERO (se despachó lo demás). */
+    private static boolean sePuedeCerrarAntesDeHaero(Receta receta) {
+        return !interna(receta) && Receta.PARCIAL.equals(receta.getEstado())
+                && receta.getClaves().stream().anyMatch(c -> c.getPiezasEntregadas() > 0);
+    }
+
+    /** La receta de Intelisis es de antes de que Ventanilla usara HAERO. Sin Intelisis (o capturada a mano) no se sabe: no. */
+    private boolean deAntesDeHaero(Receta receta) {
+        return recetasIntelisis != null && recetasIntelisis.fechaDe(receta.getFolio())
+                .map(f -> f.toLocalDate().isBefore(INICIO_VENTANILLA_HAERO)).orElse(false);
+    }
+
+    /**
+     * Cierra una receta de Ventanilla de antes de HAERO a la que, en el sistema, le faltan piezas que en realidad se
+     * entregaron antes (anotadas en pluma en la hoja). No mueve inventario: lo que faltaba queda en el historial de la
+     * clave como "entregado antes de HAERO", con el motivo, quién y cuándo, y la receta queda surtida.
+     */
+    @Transactional
+    public RecetaResponse cerrarAntesDeHaero(String folio, String motivo, String nombreUsuario) {
+        Receta receta = recetaRepository.findByFolioIgnoreCase(ServicioInventarioFarmacia.texto(folio))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No hay una receta con el folio " + folio + " en Farmacia"));
+        if (!sePuedeCerrarAntesDeHaero(receta)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Solo se cierra una receta de Ventanilla a medias, con algo ya entregado en Farmacia");
+        }
+        if (!deAntesDeHaero(receta)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "La receta " + receta.getFolio() + " no es de antes del "
+                    + INICIO_VENTANILLA_HAERO.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+                    + " en Intelisis (o Intelisis no responde): lo que falta se surte normal");
+        }
+        String elMotivo = ServicioInventarioFarmacia.texto(motivo);
+        if (elMotivo == null || elMotivo.length() < 10) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Escribe qué dice la hoja: cuándo y cuánto se entregó antes");
+        }
+        if (elMotivo.length() > 300) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El motivo no puede pasar de 300 caracteres");
+        }
+        Usuario usuario = inventario.usuario(nombreUsuario);
+        for (ClaveReceta clave : receta.getClaves()) {
+            int falta = clave.pendiente();
+            if (falta <= 0) continue;
+            faltantes.save(faltante(clave, RecetaFaltante.ANTES_HAERO, falta, elMotivo, usuario));
+            // Lo indicado queda como lo entregado en HAERO; lo que faltaba se ve en el historial de la clave.
+            clave.setPiezasIndicadas(clave.getPiezasEntregadas());
+            clave.setNoDispensada(false);
+            clave.setMotivo(null);
+        }
+        receta.setEstado(Receta.SURTIDA);
+        recetaRepository.save(receta);
+        return aRespuesta(receta);
     }
 
     /** CA5: claves con más piezas pendientes en recetas parciales o no dispensadas. */
@@ -805,7 +862,7 @@ public class ServicioEntregas {
                 receta.getMedico(), receta.getMedicoAdscrito(), receta.getIdRecetaIntelisis(),
                 entregas.stream().flatMap(e -> e.getPartidas().stream().map(p -> new EntregaRecetaResponse(e.getFecha(), e.folio(),
                         p.getLote().getMedicamento().getClave(), p.getLote().getNumeroLote(), p.getPiezas(),
-                        p.getPiezasDevueltas() == null ? 0 : p.getPiezasDevueltas(), e.getUsuario().getNombreCompleto()))).toList());
+                        p.getPiezasDevueltas() == null ? 0 : p.getPiezasDevueltas(), e.getUsuario().getNombreCompleto()))).toList(), false);
     }
 
     static PartidaEntregadaResponse aRespuesta(PartidaEntrega partida) {

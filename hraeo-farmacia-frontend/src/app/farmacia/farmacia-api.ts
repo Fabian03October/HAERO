@@ -231,7 +231,8 @@ export interface ClaveReceta {
 
 export interface Faltante {
   fecha: string;
-  tipo: 'NO_DISPENSADA' | 'PARCIAL';
+  // ANTES_HAERO: al cerrar una receta de antes de HAERO, lo que faltaba ya se había entregado (no es faltante).
+  tipo: 'NO_DISPENSADA' | 'PARCIAL' | 'ANTES_HAERO';
   piezas: number;
   motivo: string;
   usuario: string;
@@ -257,6 +258,8 @@ export interface Receta {
   idRecetaIntelisis: string | null;
   // Cada entrega de la receta por clave y lote, de la más antigua a la más reciente.
   entregas: EntregaDeReceta[];
+  // A medias y su receta de Intelisis es de antes del 30/11/2026: se puede cerrar (lo que falta se dio antes, según la hoja).
+  antesDeHaero?: boolean;
 }
 
 // Entrega parcial que no es faltante: el médico indicó surtir por bloques (ej. 2 cajas cada 2 meses). Como en el
@@ -405,7 +408,12 @@ export interface Devolucion {
 }
 
 // HU35
-export type MotivoBaja = 'CADUCIDAD' | 'DANO' | 'EXTRAVIO';
+export type MotivoBaja = 'CADUCIDAD' | 'DANO' | 'EXTRAVIO' | 'STOCK_AREA';
+// Los que se eligen a mano en Existencias (lo caducado se da de baja solo). En STOCK_AREA el detalle es el área.
+export type MotivoBajaManual = Exclude<MotivoBaja, 'CADUCIDAD'>;
+export const MOTIVO_BAJA_TEXTO: Record<MotivoBaja, string> = {
+  CADUCIDAD: 'Caducidad', DANO: 'Daño', EXTRAVIO: 'Extravío', STOCK_AREA: 'Baja por stock (área)',
+};
 
 // Mínimo de Farmacia: consumo diario (SICOMED últimos 30 días, o Intelisis 6 meses) × días de cobertura.
 export interface StockMinimoFarmacia {
@@ -1064,6 +1072,11 @@ export class FarmaciaApi {
   /** Reabre una receta de Ventanilla ya surtida con las mismas cantidades (queda el motivo, quién y cuándo). */
   resurtirReceta(folio: string, motivo: string): Observable<Receta> {
     return this.http.post<Receta>(`${this.base}/recetas/${encodeURIComponent(folio)}/resurtir`, { motivo }, this.cabeceras());
+  }
+
+  /** Receta de antes de HAERO: lo que falta ya se entregó antes (anotado en la hoja). Queda surtida; no mueve inventario. */
+  cerrarRecetaAntesHaero(folio: string, motivo: string): Observable<Receta> {
+    return this.http.post<Receta>(`${this.base}/recetas/${encodeURIComponent(folio)}/cerrar-antes-haero`, { motivo }, this.cabeceras());
   }
 
   receta(folio: string): Observable<Receta> {

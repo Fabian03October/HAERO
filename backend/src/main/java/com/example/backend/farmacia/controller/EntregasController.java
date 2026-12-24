@@ -87,6 +87,12 @@ public class EntregasController {
         return ResponseEntity.ok(hojas.hojaDeEntrega(ids));
     }
 
+    /** Hoja de una baja por stock de un área (mismo formato, sin paciente): ids = las bajas que se registraron juntas. */
+    @GetMapping("/bajas/hoja-baja")
+    public ResponseEntity<List<com.example.backend.farmacia.dto.HojaBajaResponse>> hojaBajaStock(@RequestParam List<Long> ids) {
+        return ResponseEntity.ok(hojas.hojaDeStock(ids));
+    }
+
     public record ResurtirRequest(String motivo) {
     }
 
@@ -94,6 +100,15 @@ public class EntregasController {
     @PostMapping("/recetas/{folio}/resurtir")
     public ResponseEntity<RecetaResponse> resurtir(@PathVariable String folio, @RequestBody ResurtirRequest request, Authentication authentication) {
         return ResponseEntity.ok(servicioEntregas.resurtir(folio, request.motivo(), authentication.getName()));
+    }
+
+    public record CerrarRecetaRequest(String motivo) {
+    }
+
+    // Cierra una receta de antes de HAERO: lo que falta ya se entregó antes (anotado en la hoja). No mueve inventario.
+    @PostMapping("/recetas/{folio}/cerrar-antes-haero")
+    public ResponseEntity<RecetaResponse> cerrarAntesDeHaero(@PathVariable String folio, @RequestBody CerrarRecetaRequest request, Authentication authentication) {
+        return ResponseEntity.ok(servicioEntregas.cerrarAntesDeHaero(folio, request.motivo(), authentication.getName()));
     }
 
     // Lo que ya se le entregó al paciente de esas claves en los últimos días (7 si no se dice; Ventanilla pide seis meses),

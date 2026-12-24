@@ -72,6 +72,9 @@ tr.fila-solicitud:hover td { background: var(--color-guinda-suave); }
 .otro-dia small { display: block; margin-top: 2px; color: #4a5f75; font-size: 12px; }
 .otro-dia.activo { border-color: #1f5a8f; background: #e6f0fa; }
 .resumen-sesiones { display: grid; gap: 4px; margin-bottom: 8px; padding: 10px 12px; border-radius: 8px; background: #eef4fb; color: #2b3a4d; font-size: 13px; }
+.sesiones-previas summary { cursor: pointer; font-weight: 700; color: var(--color-guinda); }
+.sesion-previa { display: grid; gap: 4px; margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: #eef4fb; color: #2b3a4d; font-size: 13px; }
+.sesion-previa ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
 .tabla-nota .historial { display: block; margin-top: 3px; font-size: 11px; font-weight: 600; }
 .tabla-nota .historial.ok { color: var(--color-success-text); }
 .tabla-nota .historial.pendiente { color: var(--color-warn-strong); }

@@ -13,7 +13,21 @@ export interface RenglonInventario {
   fuente: string;
   precio: number | null;
   importe: number | null;
+  /** Piezas que trae la caja de la clave (catálogo); null si no se conoce. */
+  piezasPorCaja?: number | null;
 }
+
+/** Farmacia cuenta piezas: cuántas cajas completas son y cuántas piezas quedan sueltas (null si no se sabe cuántas trae la caja). */
+export function enCajas(x: RenglonInventario): { completas: number; sueltas: number } | null {
+  const ppc = x.piezasPorCaja ?? 0;
+  if (ppc <= 1) return null;
+  return { completas: Math.floor(x.cantidad / ppc), sueltas: x.cantidad % ppc };
+}
+const textoCajas = (x: RenglonInventario) => {
+  const c = enCajas(x);
+  if (!c) return '—';
+  return c.sueltas ? `${c.completas} cj + ${c.sueltas} pz` : `${c.completas} cj`;
+};
 export interface ReporteInventario {
   area: string;
   generado: string;
@@ -127,26 +141,38 @@ export async function armarExcelInventario(r: ReporteInventario): Promise<ArrayB
     views: [{ state: 'frozen', ySplit: 1 }],
     pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:1' },
   });
-  med.columns = [{ width: 12 }, { width: 17 }, { width: 60 }, { width: 22 }, { width: 12 }, { width: 11 }, { width: 24 }, { width: 14 }, { width: 17 }];
-  encabezar(med.addRow(['Estante', 'Folio', 'Clave', 'Descripción', 'Lote', 'Caducidad', unidad, 'Fuente', 'Precio', 'Importe']));
+  // Farmacia (piezas) lleva también las cajas: piezas por caja, cajas completas y piezas sueltas.
+  const conCajas = r.area !== 'ALMACEN';
+  const extra = conCajas ? 3 : 0;
+  med.columns = [{ width: 12 }, { width: 14 }, { width: 17 }, { width: 60 }, { width: 22 }, { width: 12 }, { width: 11 },
+    ...(conCajas ? [{ width: 11 }, { width: 11 }, { width: 11 }] : []), { width: 24 }, { width: 14 }, { width: 17 }];
+  encabezar(med.addRow(['Estante', 'Folio', 'Clave', 'Descripción', 'Lote', 'Caducidad', unidad,
+    ...(conCajas ? ['Piezas por caja', 'Cajas completas', 'Piezas sueltas'] : []), 'Fuente', 'Precio', 'Importe']));
   for (const x of r.renglones) {
     const [a, m, d] = x.caducidad.slice(0, 10).split('-').map(Number);
-    const fila = med.addRow([x.estante ?? '', (x.estante && r.folios?.[x.estante]) || '', x.clave, x.descripcion, x.lote, a ? new Date(Date.UTC(a, m - 1, d)) : x.caducidad, x.cantidad, x.fuente, x.precio, x.importe]);
+    const cajas = enCajas(x);
+    const fila = med.addRow([x.estante ?? '', (x.estante && r.folios?.[x.estante]) || '', x.clave, x.descripcion, x.lote, a ? new Date(Date.UTC(a, m - 1, d)) : x.caducidad, x.cantidad,
+      ...(conCajas ? [cajas ? x.piezasPorCaja : null, cajas?.completas ?? null, cajas?.sueltas ?? null] : []), x.fuente, x.precio, x.importe]);
     fila.eachCell({ includeEmpty: true }, (c) => {
       c.border = bordes;
       c.alignment = { vertical: 'top' };
     });
-    fila.getCell(3).alignment = { vertical: 'top', wrapText: true };
-    fila.getCell(5).numFmt = 'dd/mm/yyyy';
-    fila.getCell(6).numFmt = '#,##0';
-    fila.getCell(8).numFmt = fila.getCell(9).numFmt = MONEDA;
+    fila.getCell(4).alignment = { vertical: 'top', wrapText: true };
+    fila.getCell(6).numFmt = 'dd/mm/yyyy';
+    for (let c = 7; c <= 7 + extra; c++) fila.getCell(c).numFmt = '#,##0';
+    fila.getCell(9 + extra).numFmt = fila.getCell(10 + extra).numFmt = MONEDA;
   }
   const ultima = r.renglones.length + 1;
-  med.autoFilter = { from: { row: 1, column: 1 }, to: { row: ultima, column: 9 } };
-  const totales = med.addRow(['', '', '', '', 'Total', { formula: `SUBTOTAL(9,F2:F${ultima})`, result: total }, '', '', { formula: `SUBTOTAL(9,I2:I${ultima})`, result: importe }]);
+  const col = (n: number) => String.fromCharCode(64 + n);
+  med.autoFilter = { from: { row: 1, column: 1 }, to: { row: ultima, column: 10 + extra } };
+  const totalCajas = r.renglones.reduce((t, x) => t + (enCajas(x)?.completas ?? 0), 0);
+  const totales = med.addRow(['', '', '', '', '', 'Total', { formula: `SUBTOTAL(9,G2:G${ultima})`, result: total },
+    ...(conCajas ? ['', { formula: `SUBTOTAL(9,I2:I${ultima})`, result: totalCajas }, ''] : []), '', '',
+    { formula: `SUBTOTAL(9,${col(10 + extra)}2:${col(10 + extra)}${ultima})`, result: importe }]);
   totales.font = { bold: true };
-  totales.getCell(6).numFmt = '#,##0';
-  totales.getCell(9).numFmt = MONEDA;
+  totales.getCell(7).numFmt = '#,##0';
+  if (conCajas) totales.getCell(9).numFmt = '#,##0';
+  totales.getCell(10 + extra).numFmt = MONEDA;
 
   return (await libro.xlsx.writeBuffer()) as ArrayBuffer;
 }
@@ -160,6 +186,11 @@ export async function armarReporteInventario(r: ReporteInventario): Promise<Blob
   const ancho = 215.9;
   const area = r.area === 'ALMACEN' ? 'ALMACÉN' : 'FARMACIA';
   const unidad = r.area === 'ALMACEN' ? 'Cajas' : 'Piezas';
+  const estanteConFolio = (x: RenglonInventario) => {
+    if (!x.estante) return '—';
+    const folio = r.folios?.[x.estante];
+    return folio ? `${x.estante} · ${folio}` : x.estante;
+  };
   const encabezado = () => {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(10);
@@ -198,10 +229,20 @@ export async function armarReporteInventario(r: ReporteInventario): Promise<Blob
   autoTable(doc, {
     startY: (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 10, margin: { top: 32, bottom: 14, left: 10, right: 10 },
     theme: 'grid', rowPageBreak: 'avoid', styles: { fontSize: 7, cellPadding: 1.2, valign: 'middle' }, headStyles: { fillColor: [64, 64, 64] },
-    head: [['Estante', 'Clave', 'Descripción', 'Lote', 'Caducidad', unidad, 'Fuente', 'Importe']],
-    body: r.renglones.map((x) => [x.estante ? x.estante + (r.folios?.[x.estante] ? ' · ' + r.folios[x.estante] : '') : '—', x.clave, x.descripcion, x.lote, fecha(x.caducidad), x.cantidad.toLocaleString('es-MX'), x.fuente, pesos(x.importe)]),
-    columnStyles: { 0: { cellWidth: 14 }, 1: { cellWidth: 25 }, 2: { cellWidth: 52 }, 3: { cellWidth: 26 }, 4: { cellWidth: 17 }, 5: { cellWidth: 14, halign: 'right' },
-      6: { cellWidth: 26 }, 7: { cellWidth: 21.9, halign: 'right' } },
+    ...(r.area === 'ALMACEN'
+      ? {
+          head: [['Estante', 'Clave', 'Descripción', 'Lote', 'Caducidad', unidad, 'Fuente', 'Importe']],
+          body: r.renglones.map((x) => [estanteConFolio(x), x.clave, x.descripcion, x.lote, fecha(x.caducidad), x.cantidad.toLocaleString('es-MX'), x.fuente, pesos(x.importe)]),
+          columnStyles: { 0: { cellWidth: 14 }, 1: { cellWidth: 25 }, 2: { cellWidth: 52 }, 3: { cellWidth: 26 }, 4: { cellWidth: 17 }, 5: { cellWidth: 14, halign: 'right' as const },
+            6: { cellWidth: 26 }, 7: { cellWidth: 21.9, halign: 'right' as const } },
+        }
+      : {
+          // Farmacia: piezas y, al lado, cuántas cajas son (cj = cajas completas, pz = piezas sueltas).
+          head: [['Estante', 'Clave', 'Descripción', 'Lote', 'Caducidad', unidad, 'Cajas', 'Fuente', 'Importe']],
+          body: r.renglones.map((x) => [estanteConFolio(x), x.clave, x.descripcion, x.lote, fecha(x.caducidad), x.cantidad.toLocaleString('es-MX'), textoCajas(x), x.fuente, pesos(x.importe)]),
+          columnStyles: { 0: { cellWidth: 14 }, 1: { cellWidth: 25 }, 2: { cellWidth: 44 }, 3: { cellWidth: 24 }, 4: { cellWidth: 17 }, 5: { cellWidth: 14, halign: 'right' as const },
+            6: { cellWidth: 18, halign: 'right' as const }, 7: { cellWidth: 22 }, 8: { cellWidth: 17.9, halign: 'right' as const } },
+        }),
     willDrawPage: (d) => {
       if (d.pageNumber > 1) encabezado();
     },

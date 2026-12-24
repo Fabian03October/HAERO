@@ -6,15 +6,23 @@ import { Topbar } from '../../../shared/topbar/topbar';
 import { Sidebar } from '../../../shared/sidebar/sidebar';
 import { mensajeDeError } from '../../../almacen/almacen-api';
 import { FARMACIA_MENU } from '../../farmacia-nav';
-import { Baja, FarmaciaApi, MotivoBaja } from '../../farmacia-api';
+import { Baja, FarmaciaApi, MOTIVO_BAJA_TEXTO, MotivoBaja } from '../../farmacia-api';
 import { diaLocal } from '../../../shared/fechas';
 import { CajasQuirofano, PiezasEnCaja } from '../../cajas-quirofano/cajas-quirofano';
 import { ActaCaducos, MOTIVO_ACTA, PendienteActa, diasSinRecibir, mostrarActa } from '../../../shared/actas-caducos/actas-caducos';
 
-type Vista = 'CADUCADOS' | 'MERMAS' | 'TODAS';
+type Vista = 'CADUCADOS' | 'MERMAS' | 'STOCK' | 'TODAS';
+
+const TITULO_REPORTE: Record<Vista, string> = {
+  CADUCADOS: 'Reporte de caducados', MERMAS: 'Reporte de daños y extravíos', STOCK: 'Reporte de stock de áreas', TODAS: 'Reporte de bajas',
+};
+
+function vistaDe(motivo: MotivoBaja): Vista {
+  return motivo === 'CADUCIDAD' ? 'CADUCADOS' : motivo === 'STOCK_AREA' ? 'STOCK' : 'MERMAS';
+}
 
 // Farmacia · Caducados y mermas (HU35): solo consulta y reportes. Lo que caduca hoy pasa solo a esta lista a las
-// 00:00 (el sistema lo da de baja); los daños y extravíos se dan de baja en Existencias, en el renglón del lote.
+// 00:00 (el sistema lo da de baja); los daños, extravíos y stock de áreas se dan de baja en Existencias, en el renglón del lote.
 @Component({
   selector: 'app-bajas-farmacia',
   imports: [Paginador, FormsModule, Topbar, Sidebar],
@@ -36,7 +44,7 @@ export class BajasFarmacia {
   readonly generando = signal(false);
   readonly error = signal('');
 
-  readonly motivoTexto: Record<MotivoBaja, string> = { CADUCIDAD: 'Caducidad', DANO: 'Daño', EXTRAVIO: 'Extravío' };
+  readonly motivoTexto = MOTIVO_BAJA_TEXTO;
 
   // Alerta: lo que el sistema dio de baja hoy por caducidad (hay que retirarlo del estante y entregarlo).
   readonly caducadosHoy = computed(() => this.bajas().filter((b) => b.motivo === 'CADUCIDAD' && b.fecha.slice(0, 10) === this.hoy));
@@ -47,15 +55,16 @@ export class BajasFarmacia {
     const hasta = this.hasta() || '9999-12-31';
     return this.bajas().filter((b) => {
       const dia = b.fecha.slice(0, 10);
-      const tipo = this.vista() === 'TODAS' || (this.vista() === 'CADUCADOS' ? b.motivo === 'CADUCIDAD' : b.motivo !== 'CADUCIDAD');
+      const tipo = this.vista() === 'TODAS' || vistaDe(b.motivo) === this.vista();
       return tipo && dia >= desde && dia <= hasta;
     });
   });
   readonly piezasFiltradas = computed(() => this.filtradas().reduce((t, b) => t + b.piezas, 0));
   readonly pagBajas = new Paginacion(() => this.filtradas());
   readonly cuenta = computed(() => ({
-    CADUCADOS: this.bajas().filter((b) => b.motivo === 'CADUCIDAD').length,
-    MERMAS: this.bajas().filter((b) => b.motivo !== 'CADUCIDAD').length,
+    CADUCADOS: this.bajas().filter((b) => vistaDe(b.motivo) === 'CADUCADOS').length,
+    MERMAS: this.bajas().filter((b) => vistaDe(b.motivo) === 'MERMAS').length,
+    STOCK: this.bajas().filter((b) => vistaDe(b.motivo) === 'STOCK').length,
     TODAS: this.bajas().length,
   }));
 
@@ -181,7 +190,7 @@ export class BajasFarmacia {
     try {
       const { armarReporteBajas } = await import('./reporte-bajas');
       const { cargarLogo } = await import('../../../almacen/despacho/salidas-registradas/comprobante-salidas');
-      const titulo = this.vista() === 'CADUCADOS' ? 'Reporte de caducados' : this.vista() === 'MERMAS' ? 'Reporte de daños y extravíos' : 'Reporte de bajas';
+      const titulo = TITULO_REPORTE[this.vista()];
       const periodo = this.desde() === this.hasta() ? this.fecha(this.desde()) : `${this.fecha(this.desde())} al ${this.fecha(this.hasta())}`;
       const doc = armarReporteBajas(this.filtradas(), titulo, periodo, this.session.usuarioActual()?.nombreCompleto ?? '', await cargarLogo());
       const archivo = `${titulo.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${this.desde()}-${this.hasta()}`;

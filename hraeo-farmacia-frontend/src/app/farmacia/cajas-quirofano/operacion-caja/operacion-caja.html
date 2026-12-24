@@ -11,7 +11,7 @@
           <div>
             <p class="eyebrow">Quirófano · Cajas de anestesia</p>
             <h1>Armar, entregar y recibir cajas</h1>
-            <p class="hero-text">Escanea la caja: SICOMED te dice qué reponer, la entregas con el vale del turno y al regresar marcas qué volvió; solo lo que se usó se da de baja al paciente.</p>
+            <p class="hero-text">Escanea la caja o escribe su código. SICOMED te dice qué reponer, la entregas con el vale del turno y al regresar marcas qué volvió; solo lo que se usó se da de baja al paciente.</p>
           </div>
         </header>
 
@@ -19,32 +19,37 @@
           <div class="banner flota" [class.error]="tipoMensaje() === 'error'" [class.warn]="tipoMensaje() === 'warn'" [class.info]="tipoMensaje() === 'info'">{{ mensaje() }}</div>
         }
 
-        <!-- Arriba, en una línea: escanear la caja (lo principal) y la baja del día. -->
+        <!-- Dos pestañas: lo del momento (escanear, entregar, recibir) y los vales que ya regresaron (consultar e imprimir). -->
+        <div class="qx-pestanas" role="tablist">
+          <button type="button" role="tab" class="qx-pestana" [class.activa]="pestana() === 'trabajo'" [attr.aria-selected]="pestana() === 'trabajo'"
+                  (click)="pestana.set('trabajo')">Armar · entregar · recibir
+            @if (porRegresar().length) { <span class="qx-pestana-num">{{ porRegresar().length }} en quirófano</span> }</button>
+          <button type="button" role="tab" class="qx-pestana" [class.activa]="pestana() === 'vales'" [attr.aria-selected]="pestana() === 'vales'"
+                  (click)="pestana.set('vales')">Vales regresados
+            <span class="qx-pestana-num">{{ regresaronHoy().length }} hoy</span></button>
+        </div>
+
+        @if (pestana() === 'trabajo') {
+        <!-- Arriba: escanear la caja (lo principal). -->
         <div class="qx-barra">
           <section class="qx-escanear" aria-label="Escanear la caja">
             <label class="escaner-campo" for="codigo-caja">
               <svg width="22" height="16" viewBox="0 0 22 16" aria-hidden="true"><g fill="currentColor"><rect x="0" y="0" width="2" height="16"/><rect x="4" y="0" width="1" height="16"/><rect x="7" y="0" width="3" height="16"/><rect x="12" y="0" width="1" height="16"/><rect x="15" y="0" width="2" height="16"/><rect x="19" y="0" width="1" height="16"/></g></svg>
-              <input id="codigo-caja" [(ngModel)]="codigoCaja" (keyup.enter)="escanearCaja()" placeholder="Escanea el código de la caja y Enter" autocomplete="off" />
+              <input id="codigo-caja" [(ngModel)]="codigoCaja" (keyup.enter)="escanearCaja()" placeholder="Escanea la caja o escribe su código (ej. QUIRO1) y da Enter" autocomplete="off" />
             </label>
             <button class="escaner-boton" type="button" title="Buscar caja" [disabled]="ocupado()" (click)="escanearCaja()">⏎</button>
             <button class="escaner-boton" type="button" title="Escanear con la cámara" aria-label="Escanear con la cámara" (click)="camaraCaja.set(true)">📷</button>
+            <!-- Discreta: solo se lee si le pican al "?". -->
+            <details class="qx-ayuda">
+              <summary title="¿La caja no tiene código de barras?" aria-label="Ayuda: la caja no tiene código de barras">?</summary>
+              <p>
+                <strong>¿La caja no tiene código de barras?</strong>
+                Escribe su código y da Enter. Lo encuentras en el <a routerLink="/farmacia/quirofano/catalogo">Catálogo de cajas</a>.
+              </p>
+            </details>
           </section>
-          <!-- Baja por volumen del día, igual que en Hospitalización: una por día para capturar en Intelisis. -->
-          <section class="qx-baja" aria-label="Baja del día en Intelisis">
-            <span class="qx-baja-texto">
-              @if (bajaDia(); as b) {
-                <b [class.pendiente]="b.entregasPendientes">{{ b.entregasPendientes ? b.pacientesPendientes + ' paciente(s) sin pasar a la baja' : '✓ Todo lo de hoy está en la baja' }}</b>
-                <small>{{ b.folioDelDia ? 'Baja V-' + b.folioDelDia + ' · ' + (b.ultimaBaja | date: 'HH:mm') + ' · ' + b.ultimaBajaPor : 'Aún no hay baja del día' }}</small>
-              } @else {
-                <b>Baja del día en Intelisis</b>
-              }
-            </span>
-            <button class="btn secondary" type="button" [disabled]="terminando() || !bajaDia()?.entregasPendientes" (click)="terminarDia()">{{ terminando() ? 'Generando…' : 'Terminar el día' }}</button>
-            @if (bajaDia()?.folioDelDia) {
-              <button class="link" type="button" (click)="imprimirBaja(bajaDia()!.folioDelDia)">Imprimir baja</button>
-              <button class="link" type="button" (click)="imprimirHojasPacientes()">Hojas</button>
-            }
-          </section>
+          <!-- Ya no hay baja por volumen del día en Intelisis (dic 2026): la hoja de baja de cada caja sale al recibirla
+               y se reimprime desde el historial de vales. -->
         </div>
         @if (camaraCaja()) {
           <app-escaner-camara (leido)="cajaDesdeCamara($event)" (cerrar)="camaraCaja.set(false)" />
@@ -54,7 +59,7 @@
         <section class="card qx-tablero">
           <div class="qx-tablero-cab">
             <h2>Cajas en quirófano</h2>
-            <span class="sub"><b>{{ porRegresar().length }}</b> por regresar@if (vencidas()) { · <b class="qx-vencida">{{ vencidas() }} ya pasó su turno</b>} · {{ regresaronHoy().length }} regresaron hoy</span>
+            <span class="sub"><b>{{ porRegresar().length }}</b> por regresar@if (vencidas()) { · <b class="qx-vencida">{{ vencidas() }} ya pasó su turno</b>} · <button class="link" type="button" (click)="pestana.set('vales')">{{ regresaronHoy().length }} regresaron hoy</button></span>
           </div>
           @if (porRegresar().length) {
             <div class="table-wrap">
@@ -64,7 +69,7 @@
                   @for (c of porRegresar(); track c.codigo) {
                     @let fuera = tiempoFuera(c);
                     <tr [class.qx-fila-vencida]="fuera?.vencida">
-                      <td><strong>{{ c.codigo }}</strong> <small class="sub">{{ c.nombre }}</small></td>
+                      <td><span class="codigo-chico" [class]="colorDeCaja(c)">{{ c.codigo }}</span> <small class="sub">{{ c.nombre }}</small></td>
                       <td>{{ c.valeAbierto!.sala }}</td>
                       <td>{{ c.valeAbierto!.medico }}</td>
                       <td>
@@ -82,19 +87,31 @@
           } @else {
             <p class="sub qx-vacio">No hay cajas en quirófano: todas regresaron.</p>
           }
-          <!-- Historial: los vales que ya regresaron (lo surtido, lo usado por paciente, la devolución y los temporales). -->
-          <details class="qx-regresaron qx-hist" [open]="valesDelDia().length > 0">
-            <summary>Vales regresados <small>({{ valesDelDia().length }})</small></summary>
+        </section>
+        }
+
+        @if (pestana() === 'vales') {
+        <!-- Historial: los vales que ya regresaron (lo surtido, lo usado por paciente, la devolución y los temporales). -->
+        <section class="card qx-tablero qx-hist">
+            <div class="qx-tablero-cab">
+              <h2>Vales regresados</h2>
+              <span class="sub"><b>{{ valesDelDia().length }}</b> {{ valesDelDia().length === 1 ? 'vale' : 'vales' }} ese día</span>
+            </div>
             <div class="qx-hist-filtro">
               <label for="dia-vales">Día</label>
               <input id="dia-vales" type="date" [ngModel]="diaVales()" (ngModelChange)="diaVales.set($event || hoyTexto())" />
               @if (diaVales() !== hoyTexto()) { <button class="link" type="button" (click)="diaVales.set(hoyTexto())">Hoy</button> }
+              @if (valesConBaja().length) {
+                <button class="btn secondary chico" type="button" title="Una hoja por paciente de cada vale de ese día, solo con lo que se usó"
+                        (click)="imprimirHojasDelDia()">🖨 Imprimir todas las hojas de baja de ese día ({{ valesConBaja().length }} {{ valesConBaja().length === 1 ? 'vale' : 'vales' }})</button>
+              }
             </div>
             @for (r of valesDelDia(); track r.vale.id) {
               <div class="qx-hist-vale" [class.abierto]="valeAbiertoHistorial() === r.vale.id">
+                <div class="qx-hist-renglon">
                 <button type="button" class="qx-hist-fila" (click)="verValeHistorial(r.vale.id)" [attr.aria-expanded]="valeAbiertoHistorial() === r.vale.id">
                   <span class="qx-hist-flecha">{{ valeAbiertoHistorial() === r.vale.id ? '▾' : '▸' }}</span>
-                  <span class="qx-hist-caja"><b>{{ r.caja.codigo }}</b><small>{{ r.vale.sala }}</small></span>
+                  <span class="qx-hist-caja"><b class="codigo-chico" [class]="colorDeCaja(r.caja)">{{ r.caja.codigo }}</b><small>{{ r.vale.sala }}</small></span>
                   <span class="qx-hist-medico">{{ r.vale.medico }}<small>{{ turnoEtiqueta(r.vale.turno) }} · salió {{ r.vale.entregadoEn | date: 'HH:mm' }} · regresó {{ r.vale.recibidoEn | date: 'HH:mm' }}</small></span>
                   <span class="qx-hist-num"><b>{{ r.usadas }}</b> de {{ r.surtidas }} pz usadas<small>{{ r.pacientes.length ? r.pacientes.length + (r.pacientes.length === 1 ? ' paciente' : ' pacientes') : 'regresó completa' }}</small></span>
                   <span class="qx-hist-extra">
@@ -103,6 +120,16 @@
                     }
                   </span>
                 </button>
+                <!-- A la vista, junto a las piezas usadas (sin abrir el vale). -->
+                <div class="qx-hist-botones">
+                  <button class="link" type="button" (click)="imprimirValeDe(r.caja.codigo, r.vale.id)">🖨 Imprimir vale</button>
+                  @if (conBaja(r)) {
+                    <button class="link" type="button" title="Una hoja por paciente, solo con lo que se usó" (click)="imprimirHojasVale(r.vale.id)">🖨 Hoja de baja</button>
+                  }
+                  <button class="link" type="button" (click)="valePdfDe(r.caja, r.vale)">PDF</button>
+                  <button class="link" type="button" (click)="valeExcelDe(r.caja, r.vale)">Excel</button>
+                </div>
+                </div>
                 @if (valeAbiertoHistorial() === r.vale.id) {
                   <div class="qx-hist-detalle">
                     <p class="qx-hist-quien">Entregó <b>{{ r.vale.entregadoPor }}</b> el {{ r.vale.entregadoEn | date: 'dd/MM HH:mm' }} · recibió <b>{{ r.vale.recibidoPor }}</b> el {{ r.vale.recibidoEn | date: 'dd/MM HH:mm' }}
@@ -148,22 +175,23 @@
                         </table>
                       </div>
                     }
-                    <div class="qx-hist-acciones">
-                      <button class="link" type="button" (click)="imprimirValeDe(r.caja.codigo, r.vale.id)">🖨 Imprimir vale</button>
-                      <button class="link" type="button" (click)="valePdfDe(r.caja, r.vale)">PDF</button>
-                      <button class="link" type="button" (click)="valeExcelDe(r.caja, r.vale)">Excel</button>
-                      @for (exp of r.vale.indicaciones; track exp) {
-                        <button class="link" type="button" (click)="verIndicacion(r.vale.id, exp)">Indicación exp. {{ exp }}</button>
-                      }
-                    </div>
+                    @if (r.vale.indicaciones.length) {
+                      <div class="qx-hist-acciones">
+                        @for (exp of r.vale.indicaciones; track exp) {
+                          <button class="link" type="button" (click)="verIndicacion(r.vale.id, exp)">Indicación exp. {{ exp }}</button>
+                        }
+                      </div>
+                    }
                   </div>
                 }
               </div>
             } @empty {
               <p class="sub qx-vacio">No regresó ningún vale ese día.</p>
             }
-          </details>
         </section>
+        }
+
+        @if (pestana() === 'trabajo') {
 
         <!-- Temporales que salieron aparte de las cajas y todavía no se justifican (aunque la caja ya regresó). -->
         @if (extrasPendientes().length) {
@@ -235,7 +263,7 @@
         <section class="card qx-caja">
           <!-- La caja abierta: su código, cómo está y en qué paso va. -->
           <div class="qx-caja-cab">
-            <div class="codigo-caja">{{ c.codigo }}</div>
+            <div class="codigo-chico" [class]="colorDeCaja(c)">{{ c.codigo }}</div>
             <div class="qx-caja-nombre"><strong>{{ c.nombre }}</strong><small>{{ c.servicio }}</small></div>
             <span class="qx-estado" [class.ok]="c.estado === 'COMPLETA'" [class.aviso]="c.estado === 'INCOMPLETA'" [class.fuera]="c.estado === 'ENTREGADA'">
               {{ c.estado === 'ENTREGADA' ? 'En quirófano con ' + c.valeAbierto?.medico : c.estado === 'COMPLETA' ? '● Completa en Farmacia' : '○ Incompleta · faltan ' + c.piezasFaltantes + ' pz' }}
@@ -418,7 +446,7 @@
           </details>
         </section>
         } @else {
-          <p class="empty-box qx-vacio">Escanea el código pegado en la caja. Si todavía no existe, dala de alta en el Catálogo de cajas.</p>
+          <p class="empty-box qx-vacio">Escanea la caja o escribe su código. Si la caja todavía no existe, dala de alta en el Catálogo de cajas.</p>
         }
 
 
@@ -832,6 +860,7 @@
             }
 
           </div>
+        }
         }
       </div>
     </main>

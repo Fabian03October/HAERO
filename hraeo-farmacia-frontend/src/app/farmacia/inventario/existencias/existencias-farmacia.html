@@ -84,11 +84,12 @@
                     <select id="varias-motivo" [disabled]="variasPaso() !== 'CAPTURA'" [ngModel]="variasMotivo()" (ngModelChange)="variasMotivo.set($event)">
                       <option value="DANO">Daño</option>
                       <option value="EXTRAVIO">Extravío</option>
+                      <option value="STOCK_AREA">Baja por stock (área)</option>
                     </select>
                   </div>
                   <div class="field detalle">
-                    <label for="varias-detalle">¿Por qué se dan de baja? (químico)</label>
-                    <input id="varias-detalle" maxlength="300" [readonly]="variasPaso() !== 'CAPTURA'" [ngModel]="variasDetalle()" (ngModelChange)="variasDetalle.set($event)" placeholder="Ej. se rompieron al caer la charola" />
+                    <label for="varias-detalle">{{ variasMotivo() === 'STOCK_AREA' ? '¿A qué área?' : '¿Por qué se dan de baja? (químico)' }}</label>
+                    <input id="varias-detalle" maxlength="300" [readonly]="variasPaso() !== 'CAPTURA'" [ngModel]="variasDetalle()" (ngModelChange)="variasDetalle.set($event)" [placeholder]="variasMotivo() === 'STOCK_AREA' ? 'Ej. Urgencias' : 'Ej. se rompieron al caer la charola'" />
                   </div>
                   <div class="field">
                     <label for="varias-fecha">Fecha de la baja</label>
@@ -101,7 +102,7 @@
                     <button class="link" type="button" (click)="varias.set([])">Cancelar</button>
                     <button class="btn" type="button" [disabled]="!!faltaVarias()" (click)="variasPaso.set('VERIFICAR')">Verificar →</button>
                   } @else {
-                    <small><strong>Verifica:</strong> se darán de baja {{ varias().length }} lotes por {{ variasMotivo() === 'DANO' ? 'daño' : 'extravío' }}. No se puede deshacer.</small>
+                    <small><strong>Verifica:</strong> se darán de baja {{ varias().length }} lotes · {{ motivoBajaTexto[variasMotivo()] }}{{ variasMotivo() === 'STOCK_AREA' ? ': ' + variasDetalle().trim() : '' }}. No se puede deshacer.</small>
                     <button class="link" type="button" (click)="variasPaso.set('CAPTURA')">← Corregir</button>
                     <button class="btn danger" type="button" [disabled]="guardandoBaja()" (click)="finalizarVarias()">{{ guardandoBaja() ? 'Guardando…' : 'Finalizar' }}</button>
                   }
@@ -218,7 +219,7 @@
                     <tr class="fila-baja">
                       <td colspan="10">
                         <div class="baja-form">
-                          <p class="baja-titulo"><strong>Dar de baja {{ lote.clave }} · lote {{ lote.lote }}</strong> <span>Hay {{ lote.piezas }} piezas. Solo por daño o extravío: lo caducado pasa solo a Caducados y mermas.</span></p>
+                          <p class="baja-titulo"><strong>Dar de baja {{ lote.clave }} · lote {{ lote.lote }}</strong> <span>Hay {{ lote.piezas }} piezas. Por daño, extravío o stock de un área: lo caducado pasa solo a Caducados y mermas.</span></p>
                           <div class="baja-campos">
                             <div class="field">
                               <label [for]="'baja-piezas-' + lote.id">Piezas</label>
@@ -229,11 +230,12 @@
                               <select [id]="'baja-motivo-' + lote.id" [ngModel]="bajaMotivo()" (ngModelChange)="bajaMotivo.set($event)">
                                 <option value="DANO">Daño</option>
                                 <option value="EXTRAVIO">Extravío</option>
+                                <option value="STOCK_AREA">Baja por stock (área)</option>
                               </select>
                             </div>
                             <div class="field detalle">
-                              <label [for]="'baja-detalle-' + lote.id">Qué pasó</label>
-                              <input [id]="'baja-detalle-' + lote.id" [ngModel]="bajaDetalle()" (ngModelChange)="bajaDetalle.set($event)" maxlength="300" placeholder="Ej. frasco roto, caja mojada" />
+                              <label [for]="'baja-detalle-' + lote.id">{{ bajaMotivo() === 'STOCK_AREA' ? '¿A qué área?' : 'Qué pasó' }}</label>
+                              <input [id]="'baja-detalle-' + lote.id" [ngModel]="bajaDetalle()" (ngModelChange)="bajaDetalle.set($event)" maxlength="300" [placeholder]="bajaMotivo() === 'STOCK_AREA' ? 'Ej. Urgencias' : 'Ej. frasco roto, caja mojada'" />
                             </div>
                             <div class="field">
                               <label [for]="'baja-fecha-' + lote.id">Fecha de la baja</label>

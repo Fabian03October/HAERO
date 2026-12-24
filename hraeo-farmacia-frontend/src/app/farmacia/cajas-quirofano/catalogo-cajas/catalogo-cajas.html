@@ -28,179 +28,89 @@
           </div>
         }
 
-        <div class="two-columns">
-          <section class="card">
-            <div class="card-heading">
-              <div>
-                <p class="eyebrow">{{ editando() ? 'Editar ' + editando()!.codigo : 'Caja nueva' }}</p>
-                <h2>{{ editando() ? editando()!.nombre : 'Dar de alta una caja' }}</h2>
-              </div>
-              @if (editando()) {
-                <button class="link" type="button" (click)="nueva()">Caja nueva</button>
-              }
-            </div>
-
-            @if (!editando()) {
-              <div class="field">
-                <label>Empezar desde un vale</label>
-                <div class="filtros">
-                  @for (v of vales; track v.id) {
-                    <button type="button" (click)="usarVale(v.id)">{{ v.nombre }} <span>{{ v.contenido.length }}</span></button>
-                  }
-                </div>
-              </div>
-            }
-            <div class="en-linea">
-              <div class="field">
-                <label for="nombre">Nombre de la caja</label>
-                <input id="nombre" [ngModel]="nombre()" (ngModelChange)="nombre.set($event)" placeholder="Ej. Caja 2, Caja de hemodinamia" />
-              </div>
-              <div class="field">
-                <label for="servicio">Servicio o sala</label>
-                <input id="servicio" [ngModel]="servicio()" (ngModelChange)="servicio.set($event)" placeholder="Ej. Anestesiología / Hemodinamia" />
-              </div>
-            </div>
-            @if (!editando()) {
-              <div class="field">
-                <label for="codigo">Código de barras de la caja (opcional)</label>
-                <input id="codigo" [ngModel]="codigo()" (ngModelChange)="codigo.set($event)" placeholder="Escanéalo si la caja ya trae uno; si no, SICOMED genera CAJA-001…" />
-              </div>
-            }
-
-            <div class="field">
-              <label>Agregar medicamento al listado</label>
-              @if (elegido(); as m) {
-                <div class="en-linea elegido">
-                  <span><strong>{{ m.clave }}</strong> {{ m.nombreGenerico }} <app-marca-seguridad [clave]="m.clave" /></span>
-                  <button class="link" type="button" (click)="elegido.set(null)">Cambiar</button>
-                </div>
-                <div class="en-linea agregar">
-                  <input type="number" min="1" [ngModel]="cantidad()" (ngModelChange)="cantidad.set($event === null || $event === '' ? null : +$event)" (keyup.enter)="agregar()" placeholder="Piezas en la caja" />
-                  <button class="btn" type="button" (click)="agregar()">Agregar</button>
-                </div>
-              } @else {
-                <app-buscador-medicamento [excluir]="clavesEnLista()" (elegido)="elegir($event)" />
-              }
-            </div>
-
-            <div class="table-wrap">
-              <table>
-                <thead><tr><th>Clave</th><th>Medicamento</th><th class="number">Piezas</th><th></th></tr></thead>
-                <tbody>
-                  @for (item of contenido(); track item.clave) {
-                    <tr>
-                      <td><strong>{{ item.clave }}</strong> <app-marca-seguridad [clave]="item.clave" /></td>
-                      <td class="nombre">
-                        @if (reescribiendo() === item.clave) {
-                          <div class="reescribir">
-                            <input [ngModel]="textoNombre()" (ngModelChange)="textoNombre.set($event)" (keyup.enter)="guardarNombre(item.clave)"
-                                   (keyup.escape)="reescribiendo.set(null)" maxlength="200" placeholder="Ej. Fentanilo sol. inyectable 0.5 mg/10 ml" />
-                            <div class="en-linea">
-                              <button class="btn" type="button" (click)="guardarNombre(item.clave)">Listo</button>
-                              <button class="link" type="button" (click)="reescribiendo.set(null)">Cancelar</button>
-                              @if (item.descripcion) {
-                                <button class="link" type="button" (click)="usarNombreCatalogo(item.clave)">Usar el del catálogo</button>
-                              }
-                            </div>
-                            <small class="sub">Catálogo de Intelisis: {{ item.medicamento }}</small>
-                          </div>
-                        } @else if (cambiandoClave() === item.clave) {
-                          <div class="reescribir">
-                            <small class="sub">Busca el medicamento correcto para cambiar {{ item.clave }} (se quedan las {{ item.cantidad }} piezas):</small>
-                            <app-buscador-medicamento [excluir]="clavesEnLista()" (elegido)="cambiarMedicamento(item.clave, $event)" />
-                            <button class="link" type="button" (click)="cambiandoClave.set(null)">Cancelar</button>
-                          </div>
-                        } @else {
-                          {{ nombreDe(item) }}
-                          @if (item.descripcion) { <small class="sub">Catálogo: {{ item.medicamento }}</small> }
-                        }
-                        @if (item.aparte) { <small class="aparte">Red fría · se entrega aparte, no se guarda en la caja</small> }
-                      </td>
-                      <td class="number"><input class="celda corta" type="number" min="1" [ngModel]="item.cantidad" (ngModelChange)="cambiarCantidad(item.clave, $event)" /></td>
-                      <td class="acciones-renglon">
-                        @if (reescribiendo() !== item.clave && cambiandoClave() !== item.clave) {
-                          <button class="link" type="button" (click)="reescribir(item)">Reescribir</button>
-                          <button class="link" type="button" (click)="pedirCambioMedicamento(item.clave)">Cambiar medicamento</button>
-                        }
-                        <button class="link danger" type="button" (click)="quitar(item.clave)">Quitar</button>
-                      </td>
-                    </tr>
-                  } @empty {
-                    <tr><td colspan="4" class="empty">Agrega los medicamentos del listado de la caja con sus piezas.</td></tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-
-            @if (cambioDeListado()) {
-              <div class="field motivo">
-                <label for="justificacion">Justificación del cambio del listado</label>
-                <input id="justificacion" [ngModel]="justificacion()" (ngModelChange)="justificacion.set($event)" placeholder="Ej. se incrementa por indicación de Anestesiología (oficio…)" />
-              </div>
-            }
-
-            <div class="card-foot">
-              <span>
-                @if (faltantes().length) { Falta: {{ faltantes().join(', ') }}. } @else { Lista para guardar. }
-              </span>
-              <button class="btn" type="button" [disabled]="faltantes().length || guardando()" (click)="guardar()">{{ guardando() ? 'Guardando…' : editando() ? 'Guardar cambios' : 'Dar de alta la caja' }}</button>
-            </div>
-          </section>
-
+        <!-- Izquierda: tabla compacta de cajas por grupo (clic en el renglón = editar). Derecha: el formulario, siempre a la vista. -->
+        <div class="catalogo-columnas">
           <section class="card">
             <div class="card-heading">
               <div>
                 <p class="eyebrow">{{ cajas.totales().cajas }} cajas</p>
                 <h2>Cajas dadas de alta</h2>
               </div>
+              <button class="btn" type="button" (click)="nueva()">+ Nueva caja</button>
             </div>
             @if (cargando()) {
               <p class="empty-box">Cargando cajas…</p>
             } @else if (cajas.cajas().length) {
-              <ul class="lista-cajas">
-                @for (caja of cajas.cajas(); track caja.codigo) {
-                  <li>
-                    <div class="order-top">
-                      <strong>{{ caja.nombre }}</strong>
-                      <span class="estado" [class.ok]="caja.estado === 'COMPLETA'" [class.aviso]="caja.estado === 'INCOMPLETA'">{{ caja.estado === 'ENTREGADA' ? 'Entregada' : caja.estado === 'COMPLETA' ? 'Completa' : 'Incompleta' }}</span>
-                    </div>
-                    <small>{{ caja.servicio }} · {{ caja.renglones.length }} medicamentos</small>
-                    @if (riesgo(caja); as r) {
-                      @if (r.length) {
-                        <small [class.lote-vencido]="vencidos(r)" [class.lote-pronto]="!vencidos(r)">
-                          {{ vencidos(r) ? 'Trae lotes vencidos' : 'Trae lotes por caducar' }}: {{ textoRiesgo(r) }}
-                        </small>
+              <div class="tabla-cajas-wrap">
+                <table class="tabla-cajas">
+                  <thead class="solo-lector"><tr><th>Código</th><th>Caja</th><th>Cómo está</th><th>Acciones</th></tr></thead>
+                  <tbody>
+                    @for (g of grupos(); track g.grupo) {
+                      <tr class="grupo-fila" [class]="colorDeCaja(g.cajas[0])"><td colspan="4">{{ g.grupo }} <small>{{ g.cajas.length }} {{ g.cajas.length === 1 ? 'caja' : 'cajas' }}{{ listasDe(g.cajas) ? ' · ' + listasDe(g.cajas) + ' lista' + (listasDe(g.cajas) === 1 ? '' : 's') : '' }}</small></td></tr>
+                      @for (caja of g.cajas; track caja.codigo) {
+                        <tr class="caja-fila" [class.sel]="editando()?.codigo === caja.codigo" (click)="editar(caja)"
+                            title="Clic para ver o editar el nombre, el código y el listado">
+                          <td><span class="codigo-chico" [class]="colorDeCaja(caja)">{{ caja.codigo }}</span></td>
+                          <td>
+                            <strong>{{ caja.nombre }}</strong>
+                            <small class="sub" [title]="caja.servicio">{{ caja.renglones.length }} medicamentos</small>
+                            @if (riesgo(caja); as r) {
+                              @if (r.length) {
+                                <small [class.lote-vencido]="vencidos(r)" [class.lote-pronto]="!vencidos(r)">
+                                  {{ vencidos(r) ? 'Trae lotes vencidos' : 'Trae lotes por caducar' }}: {{ textoRiesgo(r) }}
+                                </small>
+                              }
+                            }
+                          </td>
+                          <td class="como-esta">
+                            @let ll = llenado(caja);
+                            <span class="como-texto" [class.ok]="caja.estado === 'COMPLETA'" [class.aviso]="caja.estado === 'INCOMPLETA' && ll.tiene > 0" [class.vacia]="caja.estado === 'INCOMPLETA' && !ll.tiene" [class.fuera]="caja.estado === 'ENTREGADA'">
+                              {{ caja.estado === 'ENTREGADA' ? 'En quirófano' : caja.estado === 'COMPLETA' ? 'Completa' : ll.tiene ? (caja.piezasFaltantes === 1 ? 'Falta 1 pz' : 'Faltan ' + caja.piezasFaltantes + ' pz') : 'Vacía' }}</span>
+                            <small>{{ ll.tiene }} de {{ ll.total }} pz</small>
+                          </td>
+                          <td class="acciones-caja" (click)="$event.stopPropagation()">
+                            <button class="link" type="button" title="Caja nueva con el mismo listado (ej. otra sala)" (click)="copiar(caja)">Copiar</button>
+                            <span class="menu-caja">
+                              <button class="link mas" type="button" title="Más opciones" [attr.aria-expanded]="menuAbierto() === caja.codigo"
+                                      (click)="alternarMenu(caja.codigo, $event)">⋯</button>
+                              @if (menuAbierto() === caja.codigo) {
+                                <span class="menu-caja-lista" role="menu">
+                                  <button type="button" role="menuitem" (click)="valePdf(caja); menuAbierto.set(null)">Vale PDF</button>
+                                  <button type="button" role="menuitem" (click)="valeExcel(caja); menuAbierto.set(null)">Vale Excel</button>
+                                  @if (caja.estado === 'ENTREGADA') {
+                                    <small>En quirófano: se da de baja cuando regrese</small>
+                                  } @else {
+                                    <button type="button" role="menuitem" class="danger" (click)="pedirBaja(caja); menuAbierto.set(null)">Dar de baja</button>
+                                  }
+                                </span>
+                              }
+                            </span>
+                          </td>
+                        </tr>
+                        @if (bajando() === caja.codigo) {
+                          <tr class="baja-fila">
+                            <td colspan="4">
+                              <div class="baja-caja">
+                                <strong>Dar de baja {{ caja.codigo }}</strong>
+                                <small>
+                                  Deja de aparecer para armar y entregar; su historial de vales y pacientes se conserva.
+                                  {{ piezasDentro(caja) ? 'Las ' + piezasDentro(caja) + ' piezas que trae regresan al estante de Farmacia.' : 'Está vacía.' }}
+                                </small>
+                                <input [ngModel]="motivo()" (ngModelChange)="motivo.set($event)" (keyup.enter)="confirmarBaja(caja)" maxlength="500"
+                                       placeholder="Motivo (ej. se dejó de usar esa sala; se juntó con la caja 2)" />
+                                <div class="en-linea">
+                                  <button class="btn danger" type="button" [disabled]="procesando() || !motivo().trim()" (click)="confirmarBaja(caja)">{{ procesando() ? 'Dando de baja…' : 'Confirmar baja' }}</button>
+                                  <button class="link" type="button" (click)="cancelarMotivo()">Cancelar</button>
+                                </div>
+                              </div>
+                            </td>
+                          </tr>
+                        }
                       }
                     }
-                    <div class="codigo-caja" [title]="'Código de barras de la caja: ' + caja.codigo">{{ caja.codigo }}</div>
-                    <div class="acciones-vale">
-                      <button class="link" type="button" (click)="editar(caja)">Ver o editar listado</button>
-                      <button class="link" type="button" (click)="valePdf(caja)">Vale PDF</button>
-                      <button class="link" type="button" (click)="valeExcel(caja)">Vale Excel</button>
-                      @if (caja.estado === 'ENTREGADA') {
-                        <small class="sub">En quirófano: se da de baja cuando regrese</small>
-                      } @else if (bajando() !== caja.codigo) {
-                        <button class="link danger" type="button" (click)="pedirBaja(caja)">Dar de baja</button>
-                      }
-                    </div>
-                    @if (bajando() === caja.codigo) {
-                      <div class="baja-caja">
-                        <strong>Dar de baja {{ caja.codigo }}</strong>
-                        <small>
-                          Deja de aparecer para armar y entregar; su historial de vales y pacientes se conserva.
-                          {{ piezasDentro(caja) ? 'Las ' + piezasDentro(caja) + ' piezas que trae regresan al estante de Farmacia.' : 'Está vacía.' }}
-                        </small>
-                        <input [ngModel]="motivo()" (ngModelChange)="motivo.set($event)" (keyup.enter)="confirmarBaja(caja)" maxlength="500"
-                               placeholder="Motivo (ej. se dejó de usar esa sala; se juntó con la caja 2)" />
-                        <div class="en-linea">
-                          <button class="btn danger" type="button" [disabled]="procesando() || !motivo().trim()" (click)="confirmarBaja(caja)">{{ procesando() ? 'Dando de baja…' : 'Confirmar baja' }}</button>
-                          <button class="link" type="button" (click)="cancelarMotivo()">Cancelar</button>
-                        </div>
-                      </div>
-                    }
-                  </li>
-                }
-              </ul>
+                  </tbody>
+                </table>
+              </div>
             } @else {
               <p class="empty-box">Todavía no hay cajas. El encargado de Quirófano enviará el listado de cada caja.</p>
             }
@@ -243,6 +153,109 @@
                 }
               </div>
             }
+          </section>
+
+          <section class="card catalogo-form">
+            <div class="card-heading">
+              <div>
+                <p class="eyebrow">{{ editando() ? 'Editar ' + editando()!.codigo : 'Caja nueva' }}</p>
+                <h2>{{ editando() ? editando()!.nombre : 'Dar de alta una caja' }}</h2>
+              </div>
+              @if (editando()) {
+                <button class="link" type="button" (click)="nueva()">Caja nueva</button>
+              }
+            </div>
+
+            @if (!editando()) {
+              <div class="field">
+                <label>Empezar desde un vale</label>
+                <div class="filtros">
+                  @for (v of vales; track v.id) {
+                    <button type="button" (click)="usarVale(v.id)">{{ v.nombre }} <span>{{ v.contenido.length }}</span></button>
+                  }
+                </div>
+              </div>
+            }
+            <div class="en-linea">
+              <div class="field">
+                <label for="nombre">Nombre de la caja</label>
+                <input id="nombre" [ngModel]="nombre()" (ngModelChange)="nombre.set($event)" placeholder="Ej. Quirófano · Sala 2, Hemodinamia" />
+              </div>
+              <div class="field">
+                <label for="servicio">Servicio o sala</label>
+                <input id="servicio" [ngModel]="servicio()" (ngModelChange)="servicio.set($event)" placeholder="Quirófano, Hemodinamia, Endoscopia o Imagen" />
+              </div>
+            </div>
+            <div class="field">
+              @if (editando()) {
+                <label for="codigo">Código de la caja (identificador que se escribe o escanea)</label>
+                <input id="codigo" [ngModel]="codigo()" (ngModelChange)="codigo.set($event)" maxlength="20" placeholder="Ej. QX-SALA1" />
+                @if (codigo().trim() && codigo().trim().toUpperCase() !== editando()!.codigo) {
+                  <small class="sub">Cambia de {{ editando()!.codigo }} a {{ codigo().trim().toUpperCase() }}: su historial se queda con la caja, pero hay que pegarle la etiqueta nueva.</small>
+                }
+              } @else {
+                <label for="codigo">Código de barras de la caja (opcional)</label>
+                <input id="codigo" [ngModel]="codigo()" (ngModelChange)="codigo.set($event)" maxlength="20" placeholder="Escanéalo si la caja ya trae uno; si no, SICOMED genera CAJA-001…" />
+              }
+            </div>
+
+            <div class="field">
+              <label>Agregar medicamento al listado</label>
+              @if (elegido(); as m) {
+                <div class="en-linea elegido">
+                  <span><strong>{{ m.clave }}</strong> {{ m.nombreGenerico }} <app-marca-seguridad [clave]="m.clave" /></span>
+                  <button class="link" type="button" (click)="elegido.set(null)">Cambiar</button>
+                </div>
+                <div class="en-linea agregar">
+                  <input type="number" min="1" [ngModel]="cantidad()" (ngModelChange)="cantidad.set($event === null || $event === '' ? null : +$event)" (keyup.enter)="agregar()" placeholder="Piezas en la caja" />
+                  <button class="btn" type="button" (click)="agregar()">Agregar</button>
+                </div>
+              } @else {
+                <app-buscador-medicamento [excluir]="clavesEnLista()" (elegido)="elegir($event)" />
+              }
+            </div>
+
+            <!-- Listado compacto: clave y medicamento en una celda, piezas y Quitar; sin desplazamiento a los lados. -->
+            <table class="listado-caja">
+              <thead><tr><th>Medicamento <small>({{ contenido().length }})</small></th><th class="number">Piezas</th><th></th></tr></thead>
+              <tbody>
+                @for (item of contenido(); track item.clave) {
+                  <tr>
+                    <td>
+                      <span class="listado-clave">{{ item.clave }}</span> <app-marca-seguridad [clave]="item.clave" />
+                      <span class="listado-nombre" [title]="nombreDe(item)">{{ nombreDe(item) }}</span>
+                      @if (item.aparte) { <small class="aparte">Red fría · se entrega aparte, no se guarda en la caja</small> }
+                    </td>
+                    <td class="number"><input class="celda corta" type="number" min="1" [ngModel]="item.cantidad" (ngModelChange)="cambiarCantidad(item.clave, $event)" /></td>
+                    <td class="listado-quitar"><button class="link danger" type="button" title="Quitar del listado" (click)="quitar(item.clave)">Quitar</button></td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="3" class="empty">Agrega los medicamentos del listado de la caja con sus piezas.</td></tr>
+                }
+              </tbody>
+            </table>
+
+            @if (cambioDeListado()) {
+              <div class="field motivo">
+                <label id="justificacion-titulo">Justificación del cambio del listado</label>
+                <div class="qx-motivos" role="group" aria-labelledby="justificacion-titulo">
+                  @for (m of justificacionesRapidas; track m) {
+                    <button type="button" [class.activo]="!otraJustificacion() && justificacion() === m" [attr.aria-pressed]="!otraJustificacion() && justificacion() === m" (click)="elegirJustificacion(m)">{{ m }}</button>
+                  }
+                  <button type="button" [class.activo]="otraJustificacion()" [attr.aria-pressed]="otraJustificacion()" (click)="escribirJustificacion()">Otro motivo</button>
+                </div>
+                @if (otraJustificacion()) {
+                  <input id="justificacion" aria-label="Otro motivo del cambio" maxlength="300" [ngModel]="justificacion()" (ngModelChange)="justificacion.set($event)" placeholder="Escribe el motivo del cambio" />
+                }
+              </div>
+            }
+
+            <div class="card-foot">
+              <span>
+                @if (faltantes().length) { Falta: {{ faltantes().join(', ') }}. } @else { Lista para guardar. }
+              </span>
+              <button class="btn" type="button" [disabled]="faltantes().length || guardando()" (click)="guardar()">{{ guardando() ? 'Guardando…' : editando() ? 'Guardar cambios' : 'Dar de alta la caja' }}</button>
+            </div>
           </section>
         </div>
       </div>

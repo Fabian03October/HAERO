@@ -1,0 +1,146 @@
+<div class="panel">
+  <app-topbar
+    [nombreCompleto]="session.usuarioActual()?.nombreCompleto ?? ''"
+    [rol]="rolEtiqueta[session.usuarioActual()!.rol]"
+  />
+  <div class="shell">
+    <app-sidebar [items]="items" />
+    <main class="main">
+      <div class="page">
+        <header class="hero">
+          <div>
+            <p class="eyebrow">Atención en piso</p>
+            <h1>Stock de soluciones</h1>
+            <p class="hero-text">Para dar de baja las soluciones que se entregan en cantidad a un área, sin paciente. Escribe las piezas y el sistema toma primero el lote que caduca antes.</p>
+          </div>
+        </header>
+
+        @if (error()) { <div class="banner error flota">{{ error() }}</div> }
+
+        @if (paso() === 'LISTO') {
+          <section class="card">
+            <h2>✓ Baja registrada</h2>
+            <p>Se dieron de baja {{ numero(piezasDe(hechas())) }} piezas para {{ hechas()[0]?.detalle }}. La hoja de baja se abrió en otra pestaña; si no la ves, dale al botón.</p>
+            <div class="acciones">
+              <button class="btn" type="button" (click)="imprimir()">🖨 Imprimir hoja de baja</button>
+              <button class="btn secondary" type="button" (click)="otraBaja()">Hacer otra baja</button>
+            </div>
+          </section>
+        } @else if (paso() === 'CONFIRMAR') {
+          <section class="card">
+            <h2>Confirma la baja</h2>
+            <p>Para <strong>{{ area() }}</strong> · {{ fecha(fechaBaja()) }} · <strong>{{ numero(totalPiezas()) }} piezas</strong></p>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Clave</th><th>Solución</th><th>Lote</th><th>Caducidad</th><th class="number">Hay</th><th class="number">Se dan de baja</th></tr></thead>
+                <tbody>
+                  @for (p of partidas(); track p.lote.id) {
+                    <tr>
+                      <td class="sin-corte"><strong>{{ p.lote.clave }}</strong></td>
+                      <td><span class="med" [title]="p.lote.medicamento">{{ p.lote.medicamento }}</span></td>
+                      <td>{{ p.lote.lote }}</td>
+                      <td>{{ fecha(p.lote.caducidad) }}</td>
+                      <td class="number">{{ numero(p.lote.piezas) }}</td>
+                      <td class="number"><strong>{{ numero(p.piezas) }}</strong></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <p class="nota">Al confirmar se descuentan del inventario y no se puede deshacer.</p>
+            <div class="acciones pie">
+              <button class="btn secondary" type="button" [disabled]="guardando()" (click)="paso.set('CAPTURA')">← Corregir</button>
+              <button class="btn" type="button" [disabled]="guardando()" (click)="confirmar()">{{ guardando() ? 'Guardando…' : 'Confirmar baja' }}</button>
+            </div>
+          </section>
+        } @else {
+          <section class="card">
+            <p class="aviso-doble">
+              <span aria-hidden="true">⚠</span>
+              <span><strong>Aquí solo va lo que no se surtió en Quimioterapia.</strong> Si una solución ya se registró ahí con un paciente, no la des de baja aquí: se descontaría dos veces.</span>
+            </p>
+            <div class="datos-baja">
+              <div class="field">
+                <span class="etiqueta">¿A qué área?</span>
+                <div class="filtros">
+                  <button type="button" [class.activo]="!otraArea()" [attr.aria-pressed]="!otraArea()" (click)="otraArea.set(false)">Quimioterapia</button>
+                  <button type="button" [class.activo]="otraArea()" [attr.aria-pressed]="otraArea()" (click)="otraArea.set(true)">Otra área</button>
+                </div>
+              </div>
+              @if (otraArea()) {
+                <div class="field">
+                  <label for="sol-area">Escribe el área</label>
+                  <input id="sol-area" maxlength="300" placeholder="Ej. Urgencias" [ngModel]="areaEscrita()" (ngModelChange)="areaEscrita.set($event)" />
+                </div>
+              }
+              <div class="field">
+                <label for="sol-fecha">Fecha de la baja</label>
+                <input id="sol-fecha" type="date" [min]="inicioAnio" [max]="hoy" [ngModel]="fechaBaja()" (ngModelChange)="fechaBaja.set($event || hoy)" />
+              </div>
+            </div>
+
+            <div class="barra">
+              <input class="buscar" type="search" placeholder="Buscar por clave o nombre (ej. 3608, Hartmann)" aria-label="Buscar solución" [ngModel]="busqueda()" (ngModelChange)="busqueda.set($event)" />
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Clave</th><th>Solución</th><th>Caduca primero</th><th class="number">Hay</th><th class="number">Piezas a dar</th></tr></thead>
+                <tbody>
+                  @for (s of visibles(); track s.clave) {
+                    <tr [class.con-piezas]="saldraDe(s).length">
+                      <td class="sin-corte"><strong>{{ s.clave }}</strong></td>
+                      <td>
+                        <span class="med" [title]="s.medicamento">{{ s.medicamento }}</span>
+                        @for (p of saldraDe(s); track p.lote.id) {
+                          <small class="sale-de">Salen {{ numero(p.piezas) }} del lote {{ p.lote.lote }} (caduca {{ fecha(p.lote.caducidad) }})</small>
+                        }
+                      </td>
+                      <td>{{ fecha(s.lotes[0].caducidad) }}<small class="sub">Lote {{ s.lotes[0].lote }}</small></td>
+                      <td class="number">{{ numero(s.piezas) }}</td>
+                      <td class="number">
+                        <input class="celda corta" type="number" min="1" [max]="s.piezas" [class.mal]="piezasMal(s)" [ngModel]="pedidas()[s.clave]" (ngModelChange)="ponerPiezas(s.clave, $event)" [attr.aria-label]="'Piezas de ' + s.clave" />
+                      </td>
+                    </tr>
+                  } @empty {
+                    <tr><td colspan="5">{{ cargando() ? 'Cargando…' : busqueda().trim() ? 'Ninguna solución coincide con lo que buscas.' : 'No hay soluciones con existencia.' }}</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <div class="acciones pie">
+              <small>{{ falta() || elegidas().length + (elegidas().length === 1 ? ' solución' : ' soluciones') + ' · ' + numero(totalPiezas()) + ' piezas para ' + area() }}</small>
+              <button class="btn" type="button" [disabled]="!!falta()" (click)="revisar()">Revisar baja →</button>
+            </div>
+          </section>
+        }
+
+        @if (historial().length) {
+          <section class="card">
+            <h2>Últimas bajas de soluciones</h2>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Fecha</th><th>Clave</th><th>Solución</th><th>Lote</th><th class="number">Piezas</th><th>Área</th><th>Quién</th><th></th></tr></thead>
+                <tbody>
+                  @for (b of ultimas(); track b.id) {
+                    <tr>
+                      <td class="sin-corte">{{ fecha(b.fecha) }}</td>
+                      <td class="sin-corte"><strong>{{ b.clave }}</strong></td>
+                      <td><span class="med" [title]="b.medicamento">{{ b.medicamento }}</span></td>
+                      <td>{{ b.lote }}</td>
+                      <td class="number">{{ numero(b.piezas) }}</td>
+                      <td>{{ b.detalle }}</td>
+                      <td>{{ b.usuario }}</td>
+                      <td><button class="link sin-corte" type="button" (click)="reimprimir(b)" [attr.aria-label]="'Hoja de baja de ' + b.clave + ' del ' + fecha(b.fecha)">🖨 Hoja</button></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <p class="nota">Todas están en Caducados y mermas, en la pestaña "Stock de áreas", con PDF y Excel.</p>
+          </section>
+        }
+      </div>
+    </main>
+  </div>
+</div>

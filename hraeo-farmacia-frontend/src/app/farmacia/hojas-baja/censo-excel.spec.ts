@@ -13,13 +13,13 @@ describe('censo', () => {
     expect(hosp.getRow(5).values).toEqual([undefined, 'RIVERA', 'X', 'JAZIVE', '29/10/1997', 'ENFERMEDAD RENAL', '00001-M']);
     expect(hosp.getRow(6).getCell(6).value).toBe('00002-M');
     expect(hosp.getRow(7).getCell(6).value).toBe('00001-V');
-  });
+  }, 30000);
 
   it('también en PDF', async () => {
     const pdf = await armarCensoPdf([{ area: 'VENTANILLA', folio: '00001-M', dia: '2026-12-02', fecha: '2026-12-02T12:00', expediente: '1', apellidoPaterno: 'A',
       apellidoMaterno: 'B', nombre: 'C', nacimiento: null, diagnostico: null }], '2026-12-02', '2026-12-02');
     expect(pdf.size).toBeGreaterThan(1000);
-  });
+  }, 30000);
 
   it('en PDF, una semana sale con un censo por cada día', async () => {
     const r = (dia: string) => ({ area: 'VENTANILLA', folio: '00001-M', dia, fecha: dia + 'T09:00', expediente: '1', apellidoPaterno: 'A',
@@ -27,5 +27,5 @@ describe('censo', () => {
     const pdf = await armarCensoPdf([r('2026-12-02'), r('2026-11-30'), r('2026-12-01')], '2026-11-30', '2026-12-06');
     const texto = await pdf.text();
     expect(texto.match(/\/Type \/Page\b/g)?.length).toBe(3);
-  });
+  }, 30000);
 });

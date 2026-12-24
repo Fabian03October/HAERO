@@ -5,10 +5,8 @@ td.nombre { white-space: normal; min-width: 220px; }
 .lista-cajas li { display: grid; gap: 4px; padding: 12px 14px; border-radius: 12px; background: var(--color-bg-suave); }
 .lista-cajas small { color: var(--color-text-muted); font-size: 12px; }
 .lista-cajas .link { justify-self: start; padding-left: 0; }
-.codigo-caja { justify-self: start; padding: 4px 10px; border: 1px dashed var(--color-dorado); border-radius: 6px; background: var(--color-card); font-family: ui-monospace, Consolas, monospace; font-size: 13px; font-weight: 700; letter-spacing: 0.08em; }
 
 .estado-caja { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
-.estado-caja .codigo-caja { margin: 0; }
 tr.falta td { background: var(--color-warn-bg-soft); }
 tr.completo td:first-child { box-shadow: inset 4px 0 0 var(--color-success-text); }
 tr.usado td { background: var(--color-error-bg); }
@@ -152,6 +150,15 @@ details.vale[open] summary { margin-bottom: 4px; }
 .escaner-campo { display: flex; flex: 1; align-items: center; gap: 10px; padding: 0 12px; border: 2px solid var(--color-guinda); border-radius: 10px; background: #fff; color: var(--color-guinda); }
 .escaner-campo input { flex: 1; min-width: 0; padding: 10px 0; border: 0; outline: none; background: transparent; color: var(--color-text); font: inherit; font-size: 14px; }
 .escaner-boton { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border: 1px solid #d8d2c8; border-radius: 8px; background: #fff; color: var(--color-text); font-size: 15px; cursor: pointer; }
+/* Ayuda escondida detrás de un "?" gris; al picarle sale el globo. */
+.qx-ayuda { position: relative; flex: none; }
+.qx-ayuda summary { display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid #d8d2c8; border-radius: 50%; color: var(--color-text-muted); font-size: 13px; font-weight: 700; cursor: pointer; list-style: none; }
+.qx-ayuda summary::-webkit-details-marker { display: none; }
+.qx-ayuda summary:hover, .qx-ayuda[open] summary { border-color: var(--color-guinda); color: var(--color-guinda); }
+.qx-ayuda p { position: absolute; top: calc(100% + 10px); right: 0; z-index: 30; width: 290px; margin: 0; padding: 12px 14px; border: 1px solid var(--color-border); border-radius: 10px; background: #fff; box-shadow: 0 6px 18px rgba(0, 0, 0, .12); color: var(--color-text-secundario); font-size: 13.5px; line-height: 1.45; }
+.qx-ayuda strong { display: block; color: var(--color-text); }
+.qx-ayuda a { color: var(--color-guinda); font-weight: 700; }
+.qx-hist-caja .codigo-chico { align-self: flex-start; margin-bottom: 2px; }
 .escaner-boton:hover { border-color: var(--color-guinda); }
 .qx-baja { flex-wrap: wrap; justify-content: flex-end; }
 .qx-baja-texto { display: grid; flex: 1 1 180px; gap: 1px; min-width: 0; font-size: 13px; }
@@ -169,13 +176,19 @@ details.vale[open] summary { margin-bottom: 4px; }
 .qx-tabla td small.sub { color: var(--color-text-tenue); font-size: 11.5px; }
 .qx-tabla .qx-accion { text-align: right; }
 .qx-vacio { margin: 4px 0; }
-.qx-regresaron { margin-top: 8px; font-size: 12.5px; }
-.qx-regresaron summary { color: var(--color-guinda); font-weight: 600; cursor: pointer; }
-.qx-regresaron .historial { margin-top: 8px; }
+.qx-tablero-cab .sub .link { font-size: inherit; }
+
+/* Pestañas: Armar · entregar · recibir | Vales regresados */
+.qx-pestanas { display: flex; gap: 4px; border-bottom: 2px solid #e6ddd2; margin: 4px 0 12px; }
+.qx-pestana { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border: 0; border-bottom: 3px solid transparent;
+  margin-bottom: -2px; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--color-text-tenue); cursor: pointer; }
+.qx-pestana:hover { color: var(--color-text); }
+.qx-pestana.activa { color: var(--color-guinda); border-bottom-color: var(--color-guinda); }
+.qx-pestana-num { padding: 1px 8px; border-radius: 999px; background: #f1ebe3; color: var(--color-text-tenue); font-size: 11.5px; font-weight: 600; }
+.qx-pestana.activa .qx-pestana-num { background: var(--color-guinda); color: #fff; }
 
 .qx-caja { padding: 14px 18px; }
 .qx-caja-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
-.qx-caja-cab .codigo-caja { border-color: #cfc8bd; }
 .qx-caja-nombre { display: grid; gap: 1px; }
 .qx-caja-nombre strong { font-size: 15px; }
 .qx-caja-nombre small { color: var(--color-text-tenue); font-size: 12px; }
@@ -310,6 +323,71 @@ tr.falta td { background: transparent; }
 .qx-hist-fila { width: 100%; display: grid; grid-template-columns: 16px minmax(110px, 0.8fr) minmax(0, 1.6fr) minmax(130px, 0.9fr) auto; gap: 12px;
   align-items: center; padding: 9px 12px; background: none; border: 0; text-align: left; font: inherit; cursor: pointer; }
 .qx-hist-fila:hover { background: #faf7f8; }
+/* Cajas por grupo (Quirófano con sus salas, Hemodinamia, Endoscopia, Imagen). */
+/* Catálogo: tabla compacta de cajas a la izquierda y formulario a la derecha (fijo al bajar). */
+.catalogo-columnas { display: grid; grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr); gap: 18px; align-items: start; }
+/* La lista de cajas (corta) acompaña al bajar por el listado largo de la caja: no queda espacio vacío a la izquierda. */
+.catalogo-columnas > section:first-child { position: sticky; top: 12px; }
+@media (max-width: 1100px) { .catalogo-columnas { grid-template-columns: minmax(0, 1fr); } .catalogo-columnas > section:first-child { position: static; } }
+/* Listado de medicamentos de la caja: un renglón por medicamento, sin barras de desplazamiento propias. */
+.listado-caja { width: 100%; table-layout: fixed; font-size: 12.5px; margin-top: 4px; }
+.listado-caja th { color: var(--color-text-tenue); font-size: 11px; letter-spacing: .05em; text-transform: uppercase; padding: 4px 6px; }
+.listado-caja th small { text-transform: none; letter-spacing: 0; }
+.listado-caja th:nth-child(2) { width: 78px; }
+.listado-caja th:nth-child(3) { width: 62px; }
+.listado-caja td { padding: 4px 6px; vertical-align: middle; }
+.listado-caja .listado-clave { font-weight: 700; font-size: 11.5px; white-space: nowrap; }
+.listado-caja .listado-nombre { display: block; white-space: normal; line-height: 1.3; font-size: 12px; color: var(--color-text); }
+.listado-caja input.celda { width: 64px; padding: 4px 6px; }
+.listado-caja .listado-quitar { text-align: right; }
+.listado-caja .listado-quitar .link { padding: 0; }
+/* Lista de cajas (diseño A, 2026-12-23): sin franjas; el color del área va en el código y en el nombre del grupo. */
+.tabla-cajas { width: 100%; font-size: 14px; border-collapse: collapse; }
+.tabla-cajas .solo-lector { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.tabla-cajas td { padding: 9px 8px; vertical-align: middle; border-bottom: 1px solid var(--color-linea); }
+.tabla-cajas td:first-child { width: 1%; padding-left: 0; }
+.tabla-cajas td small { display: block; color: var(--color-text-muted); font-size: 12.5px; }
+.tabla-cajas td small.lote-pronto { color: var(--color-warn-text); }
+.tabla-cajas td small.lote-vencido { color: var(--color-error-text); }
+.g-quirofano { --area: #611232; }
+.g-hemodinamia { --area: #1f5a8f; }
+.g-endoscopia { --area: #176a4b; }
+.g-imagen { --area: #6a3d91; }
+.g-otras { --area: #5b5f5e; }
+.tabla-cajas .grupo-fila td { padding: 18px 0 4px; border-bottom: 0; background: none; color: var(--area); font-size: 14px; font-weight: 700; }
+.tabla-cajas .grupo-fila:first-child td { padding-top: 4px; }
+.tabla-cajas .grupo-fila td small { display: inline; margin-left: 6px; font-weight: 400; }
+.codigo-chico { display: inline-block; min-width: 78px; padding: 6px 8px; border-radius: 6px; background: var(--area, #611232); color: #fff; font-family: Consolas, monospace; font-size: 13px; font-weight: 700; text-align: center; white-space: nowrap; }
+.tabla-cajas .como-esta { width: 116px; text-align: right; white-space: nowrap; }
+.como-texto { font-size: 13px; font-weight: 700; }
+.como-texto.vacia { color: var(--color-text-muted); }
+.como-texto.aviso { color: #9a5b00; }
+.como-texto.ok { color: var(--color-success-text); }
+.como-texto.fuera { color: #2f4d8a; }
+.tabla-cajas .acciones-caja { width: 1%; text-align: right; }
+.tabla-cajas .acciones-caja .link { color: var(--color-guinda); font-size: 13px; }
+.tabla-cajas .caja-fila { cursor: pointer; }
+.tabla-cajas .caja-fila:hover td { background: var(--color-bg-suave); }
+.tabla-cajas .caja-fila.sel td { background: var(--color-guinda-suave); }
+.tabla-cajas .baja-fila td { background: #fff8f6; }
+.acciones-caja { white-space: nowrap; text-align: right; }
+.acciones-caja .link { padding: 0 4px; }
+.acciones-caja .mas { font-size: 18px; line-height: 1; }
+.menu-caja { position: relative; display: inline-block; }
+.menu-caja-lista { position: absolute; right: 0; top: 100%; z-index: 20; display: grid; min-width: 170px; padding: 4px; text-align: left;
+  background: #fff; border: 1px solid #e6ddd2; border-radius: 8px; box-shadow: 0 6px 18px rgba(0, 0, 0, .12); }
+.menu-caja-lista button { padding: 7px 10px; border: 0; border-radius: 6px; background: none; font: inherit; font-size: 13px; text-align: left; cursor: pointer; color: var(--color-text); }
+.menu-caja-lista button:hover { background: #f4ede4; }
+.menu-caja-lista button.danger { color: #b3261e; }
+.menu-caja-lista small { padding: 6px 10px; color: var(--color-text-tenue); white-space: normal; }
+
+.grupo-cajas { margin: 14px 0 6px; font-size: 15px; color: #611232; }
+.grupo-cajas small { color: var(--color-text-tenue); font-weight: 400; font-size: 12px; }
+/* Renglón del vale: la fila (abre el detalle) y, a su lado, los botones de imprimir a la vista. */
+.qx-hist-renglon { display: flex; align-items: center; gap: 8px; }
+.qx-hist-renglon .qx-hist-fila { flex: 1; min-width: 0; }
+.qx-hist-botones { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: flex-end; max-width: 260px; padding-right: 12px; }
+.qx-hist-botones .link { white-space: nowrap; font-size: 13px; }
 .qx-hist-fila > span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .qx-hist-fila small { color: var(--color-text-tenue); font-size: 11.5px; }
 .qx-hist-flecha { color: #611232; }
@@ -323,3 +401,9 @@ tr.falta td { background: transparent; }
 .qx-hist-tabla tr.qx-hist-uso td { background: #fbf8f9; }
 .qx-hist-acciones { display: flex; flex-wrap: wrap; gap: 14px; }
 @media (max-width: 900px) { .qx-hist-fila { grid-template-columns: 16px 1fr 1fr; } }
+
+/* Justificación del cambio de listado: botones y, con "Otro motivo", el campo para escribirlo. */
+.qx-motivos { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; }
+.qx-motivos button { padding: 8px 14px; border: 1px solid var(--color-border-campo); border-radius: 999px; background: #fff; color: var(--color-text); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.qx-motivos button:hover { border-color: var(--color-guinda); }
+.qx-motivos button.activo { border-color: var(--color-guinda); background: var(--color-guinda-suave); color: var(--color-guinda); }

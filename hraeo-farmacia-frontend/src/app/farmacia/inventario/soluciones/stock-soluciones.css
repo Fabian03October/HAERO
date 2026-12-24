@@ -1,0 +1,12 @@
+/* Stock de soluciones: datos de la baja arriba y, en cada solución, de qué lote sale. */
+.card { margin-bottom: 18px; }
+.datos-baja { display: flex; flex-wrap: wrap; gap: 18px; margin-bottom: 14px; }
+.datos-baja .field { margin: 0; min-width: 180px; }
+.etiqueta { display: block; margin-bottom: 6px; color: var(--color-text-muted); font-size: 12px; font-weight: 700; }
+tr.con-piezas td { background: var(--color-guinda-suave); }
+.sale-de { display: block; margin-top: 3px; color: var(--color-guinda); font-size: 12px; font-weight: 600; }
+.celda.mal { border-color: var(--color-error-text); background: var(--color-error-bg); }
+.acciones.pie { align-items: center; justify-content: flex-end; margin-top: 14px; }
+.acciones.pie small { margin-right: auto; color: var(--color-text-muted); font-size: 13px; }
+/* Para que no se descuente doble: lo de Quimioterapia ya se da de baja al registrar la entrega. */
+.aviso-doble { display: flex; gap: 10px; align-items: baseline; margin: 0 0 16px; padding: 9px 14px; border-radius: 8px; background: var(--color-warn-bg); color: #6b4600; font-size: 13.5px; line-height: 1.45; }

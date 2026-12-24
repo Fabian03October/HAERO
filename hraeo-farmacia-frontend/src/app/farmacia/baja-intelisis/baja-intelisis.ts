@@ -54,7 +54,7 @@ export class BajaIntelisis {
     DADO_DE_BAJA: 'Dado de baja · por verificar',
     VERIFICADO: 'Verificado',
   };
-  readonly motivoTexto: Record<string, string> = { CADUCIDAD: 'Caducidad', DANO: 'Daño', EXTRAVIO: 'Extravío' };
+  readonly motivoTexto: Record<string, string> = { CADUCIDAD: 'Caducidad', DANO: 'Daño', EXTRAVIO: 'Extravío', STOCK_AREA: 'Baja por stock (área)' };
   readonly resultadoTexto: Record<ResultadoVerificacion, string> = { CUADRA: 'Cuadra', FALTA: 'Falta dar de baja', DE_MAS: 'Se dio de más' };
 
   readonly totales = computed(() => ({

@@ -192,7 +192,80 @@ public class ServicioQuimioterapia {
             lista = lista.stream().filter(s -> texto.equals(String.valueOf(s.folio())) || texto.equals(s.expediente())
                     || NombrePaciente.contiene(s.paciente(), texto)).toList();
         }
-        return conMedicamentos(lista, notas);
+        List<SolicitudQuimio> encontradas = conMedicamentos(lista, notas);
+        // Lo capturado a mano (o que ya salió de la copia) no está en quimio_solicitud: también debe salir, al buscar y en las
+        // listas de lo ya surtido. En "Por surtir" solo sale si se busca, porque ya se surtió.
+        if (elMedico != null || PARA_HOY.equals(filtro) || (texto == null && POR_SURTIR.equals(filtro))) {
+            return encontradas;
+        }
+        List<SolicitudQuimio> todas = new ArrayList<>(surtidasFueraDeLaCopia(texto, desde, hasta));
+        if (CON_PENDIENTES.equals(filtro)) {
+            todas.removeIf(s -> s.pendientes() == 0);
+        }
+        if (texto == null && !SURTIDAS.equals(filtro) && !CON_PENDIENTES.equals(filtro)) {
+            // En "Todas" van al final: arriba siguen las de hoy y las próximas.
+            todas.addAll(0, encontradas);
+        } else {
+            todas.addAll(encontradas);
+        }
+        return todas;
+    }
+
+    private static final int MAXIMO_FUERA_DE_LA_COPIA = 50;
+    /** Sin buscar ni elegir fechas, lo capturado a mano sale de los últimos días (los mismos que guarda la copia). */
+    private static final int DIAS_FUERA_DE_LA_COPIA = 60;
+    private static final String NO_ESTA_EN_LA_COPIA =
+            "NOT EXISTS (SELECT 1 FROM quimio_solicitud s WHERE CAST(s.folio AS VARCHAR(30)) = p.folio_solicitud)";
+
+    /** Solicitudes ya surtidas en SICOMED que no están en la copia de Intelisis, con lo que se surtió de cada una. texto null = todas. */
+    private List<SolicitudQuimio> surtidasFueraDeLaCopia(String texto, LocalDate desde, LocalDate hasta) {
+        List<Object> parametros = new ArrayList<>();
+        StringBuilder sql = new StringBuilder("SELECT p.folio_solicitud, p.paciente_expediente, p.expediente_solicitud, p.paciente_nombre "
+                + "FROM quimio_preparacion p WHERE p.sesion = (SELECT MAX(p2.sesion) FROM quimio_preparacion p2 WHERE p2.folio_solicitud = p.folio_solicitud) "
+                + "AND " + NO_ESTA_EN_LA_COPIA);
+        if (texto != null) {
+            parametros.addAll(List.of(texto, texto, texto));
+            sql.append(" AND (p.folio_solicitud = ? OR p.paciente_expediente = ? OR p.expediente_solicitud = ? OR ")
+                    .append(NombrePaciente.algunPar("p.paciente_nombre", texto, parametros)).append(")");
+        } else if (desde == null && hasta == null) {
+            sql.append(" AND p.fecha >= ?");
+            parametros.add(Timestamp.valueOf(LocalDate.now().minusDays(DIAS_FUERA_DE_LA_COPIA).atStartOfDay()));
+        }
+        if (desde != null) {
+            sql.append(" AND p.fecha >= ?");
+            parametros.add(Timestamp.valueOf(desde.atStartOfDay()));
+        }
+        if (hasta != null) {
+            sql.append(" AND p.fecha < ?");
+            parametros.add(Timestamp.valueOf(hasta.plusDays(1).atStartOfDay()));
+        }
+        sql.append(" ORDER BY p.fecha DESC");
+        List<String> folios = haero.query(sql.toString(), (rs, n) -> texto == null || texto.equals(rs.getString(1)) || texto.equals(rs.getString(2))
+                        || texto.equals(rs.getString(3)) || NombrePaciente.contiene(rs.getString(4), texto) ? rs.getString(1) : null,
+                parametros.toArray());
+        return folios.stream().filter(f -> f != null && f.matches("[1-9]\\d{0,8}")).limit(MAXIMO_FUERA_DE_LA_COPIA)
+                .map(f -> deLoSurtido(sesiones(f)).solicitud()).toList();
+    }
+
+    /** La solicitud armada con lo que se surtió en SICOMED (no se pudo leer de Intelisis). */
+    static SolicitudQuimioDetalle deLoSurtido(SesionesSolicitud previas) {
+        QuimioResponse ultima = previas.sesiones().get(previas.sesiones().size() - 1);
+        // Un medicamento queda entregado si en alguna sesión se dio completo.
+        Map<String, MedicamentoLista> medicamentos = new LinkedHashMap<>();
+        for (QuimioResponse sesion : previas.sesiones()) {
+            for (RenglonQuimioResponse r : sesion.renglones()) {
+                boolean entregado = !r.noSurtido() && r.motivoParcial() == null;
+                MedicamentoLista previo = medicamentos.get(r.claveIndicada());
+                if (previo == null || entregado) {
+                    medicamentos.put(r.claveIndicada(), new MedicamentoLista(r.nombreIndicada(), entregado ? "ENTREGADO" : "PENDIENTE"));
+                }
+            }
+        }
+        int pendientes = (int) medicamentos.values().stream().filter(m -> "PENDIENTE".equals(m.estado())).count();
+        SolicitudQuimio s = new SolicitudQuimio(Integer.parseInt(previas.folio()), null, null, "No se leyó de Intelisis",
+                ultima.pacienteExpediente(), ultima.pacienteNombre(), null, null, previas.sesiones().size(), ultima.fecha(),
+                List.copyOf(medicamentos.values()), pendientes);
+        return new SolicitudQuimioDetalle(s, null, ultima.notaMedico(), null, null);
     }
 
     /**
@@ -288,7 +361,11 @@ public class ServicioQuimioterapia {
     public ResumenQuimio resumen() {
         int porSurtir = contar(POR_SURTIR);
         int paraHoy = contar(PARA_HOY);
-        int conPendientes = contar(CON_PENDIENTES);
+        // También lo capturado a mano que quedó con pendientes: sale en esa lista.
+        Integer pendientesAMano = haero.queryForObject("SELECT COUNT(*) FROM (SELECT p.folio_solicitud AS folio FROM quimio_preparacion p WHERE "
+                + NO_ESTA_EN_LA_COPIA + " GROUP BY p.folio_solicitud HAVING MAX(p.fecha) >= ?) x WHERE " + CON_PENDIENTE_SQL, Integer.class,
+                Timestamp.valueOf(LocalDate.now().minusDays(DIAS_FUERA_DE_LA_COPIA).atStartOfDay()));
+        int conPendientes = contar(CON_PENDIENTES) + (pendientesAMano == null ? 0 : pendientesAMano);
         Integer surtidasHoy = haero.queryForObject("SELECT COUNT(*) FROM quimio_preparacion WHERE fecha >= ?", Integer.class,
                 Timestamp.valueOf(LocalDate.now().atStartOfDay()));
         return new ResumenQuimio(porSurtir, paraHoy, conPendientes, surtidasHoy == null ? 0 : surtidasHoy);
@@ -642,7 +719,7 @@ public class ServicioQuimioterapia {
                         + SOLICITUDES_CON_SESIONES
                         + ") x WHERE x.folio = ?",
                 (rs, n) -> new SolicitudQuimioDetalle(solicitud(rs), rs.getString(11), rs.getString(12), null, null), numero);
-        SolicitudQuimioDetalle encontrada = copia.isEmpty() ? deIntelisis(numero) : copia.get(0);
+        SolicitudQuimioDetalle encontrada = copia.isEmpty() ? deIntelisisOLoSurtido(numero) : copia.get(0);
         // Quién vio los datos de qué paciente.
         QuimioConsulta consulta = new QuimioConsulta();
         consulta.setUsuario(usuario);
@@ -660,10 +737,41 @@ public class ServicioQuimioterapia {
         }
         List<RenglonPorRevisar> porRevisar = LectorNotaQuimio.porRevisar(encontrada.notas(), farmacos()).stream()
                 .map(p -> new RenglonPorRevisar(p.texto(), p.motivo())).toList();
+        SesionesSolicitud previas = sesiones(String.valueOf(numero));
+        List<MedicamentoEnNota> medicamentos = medicamentosEnNota(encontrada.notas(), usadasAntes);
+        if (medicamentos.isEmpty() && !previas.sesiones().isEmpty()) {
+            // Capturada a mano sin nota: se trabaja igual que las demás, con lo que ya se surtió como lista.
+            medicamentos = surtidosComoNota(previas, c -> clave(c, false));
+        }
         return new SolicitudQuimioDetalle(encontrada.solicitud(), encontrada.diagnostico(), encontrada.notas(),
-                medicamentosEnNota(encontrada.notas(), usadasAntes), anterior,
-                cambioNota(String.valueOf(numero), encontrada.notas(), sesiones(String.valueOf(numero))), porRevisar,
+                medicamentos, anterior,
+                cambioNota(String.valueOf(numero), encontrada.notas(), previas), porRevisar,
                 otrasEntregas(numero, encontrada.solicitud().expediente(), encontrada.notas()));
+    }
+
+    /** Lo indicado en las sesiones ya surtidas, como si viniera en la nota (un renglón por clave indicada). */
+    static List<MedicamentoEnNota> surtidosComoNota(SesionesSolicitud previas, java.util.function.Function<String, ClaveSugerida> ficha) {
+        Map<String, List<RenglonQuimioResponse>> porClave = new LinkedHashMap<>();
+        previas.sesiones().forEach(s -> s.renglones().forEach(r -> porClave.computeIfAbsent(r.claveIndicada(), k -> new ArrayList<>()).add(r)));
+        Set<String> nombres = new HashSet<>();
+        List<MedicamentoEnNota> medicamentos = new ArrayList<>();
+        porClave.forEach((indicada, renglones) -> {
+            RenglonQuimioResponse ultimo = renglones.get(renglones.size() - 1);
+            Set<String> claves = new java.util.LinkedHashSet<>(List.of(indicada));
+            renglones.forEach(r -> claves.add(r.claveSurtida()));
+            String nombre = String.join(" ", LectorNotaQuimio.palabrasFarmaco(ultimo.nombreIndicada()));
+            if (nombre.isEmpty()) {
+                nombre = ultimo.nombreIndicada();
+            }
+            // El nombre identifica el renglón en la pantalla: no se puede repetir.
+            if (!nombres.add(nombre)) {
+                nombre = nombre + " (" + indicada + ")";
+            }
+            String texto = ultimo.textoMedico() != null ? ultimo.textoMedico() : ultimo.nombreIndicada() + " · dosis " + ultimo.dosis();
+            medicamentos.add(new MedicamentoEnNota(texto, nombre, ultimo.dosisCantidad(), ultimo.dosisUnidad(),
+                    claves.stream().map(ficha).toList(), false, null, false, 1, false, null));
+        });
+        return medicamentos;
     }
 
     // Días hacia atrás en que se avisa si al paciente ya se le surtió quimio con otro folio.
@@ -771,7 +879,7 @@ public class ServicioQuimioterapia {
                 throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Intelisis no respondió; no se pudo leer la solicitud " + numero);
             }
             if (!copiada) {
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No hay una solicitud de Oncología Médica con el folio " + numero + " en Intelisis");
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No hay una solicitud de Oncología Médica o Reumatología con el folio " + numero + " en Intelisis");
             }
             actual = haero.query("SELECT x.folio, x.fecha, x.fecha_requerida, x.estatus, x.expediente, x.paciente, "
                     + "x.servicio_solicita, x.medico, x.sesiones, x.ultima, x.fecha_original, x.motivo_reprogramacion FROM ("
@@ -857,6 +965,19 @@ public class ServicioQuimioterapia {
         datos.put(nombre, texto);
     }
 
+    /** De Intelisis; si ahí no aparece (o no responde) pero ya se surtió a mano, con lo que se guardó en SICOMED. */
+    private SolicitudQuimioDetalle deIntelisisOLoSurtido(int folio) {
+        try {
+            return deIntelisis(folio);
+        } catch (ResponseStatusException e) {
+            SesionesSolicitud previas = sesiones(String.valueOf(folio));
+            if (previas.sesiones().isEmpty()) {
+                throw e;
+            }
+            return deLoSurtido(previas);
+        }
+    }
+
     /** Hoja con un folio que ya no está en la copia: se lee solo esa solicitud de Intelisis. */
     private SolicitudQuimioDetalle deIntelisis(int folio) {
         JdbcTemplate intelisis = conexion.plantilla().orElseThrow(() -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
@@ -869,7 +990,7 @@ public class ServicioQuimioterapia {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Intelisis no respondió; intenta de nuevo en un momento");
         }
         if (filas.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No hay una solicitud de Oncología Médica con el folio " + folio
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No hay una solicitud de Oncología Médica o Reumatología con el folio " + folio
                     + " en Intelisis (o está cancelada)");
         }
         Object[] f = filas.get(0);

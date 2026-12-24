@@ -678,6 +678,41 @@ public class ServicioHojasCarrito {
     }
 
     /**
+     * Hoja de una baja por stock de un área (ej. soluciones): todos sus lotes en una hoja, sin paciente. El folio es el de
+     * la primera baja ("S-000123"). El área va como "STOCK:Quimioterapia" para que la hoja la escriba tal cual.
+     */
+    public List<HojaBajaResponse> hojaDeStock(List<Long> bajaIds) {
+        if (bajaIds == null || bajaIds.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indica la baja");
+        }
+        List<Long> ids = bajaIds.stream().distinct().sorted().toList();
+        List<Map<String, Object>> bajas = haero.queryForList("""
+                SELECT b.id AS folio, CAST(NULL AS int) AS folio_anual, CAST(b.fecha AS date) AS dia, b.fecha, b.detalle, b.usuario_id,
+                       CONCAT('STOCK:', b.detalle) AS central, u.nombre_completo
+                FROM farmacia_baja b JOIN usuario u ON u.id = b.usuario_id
+                WHERE b.motivo = 'STOCK_AREA' AND b.id IN (""" + marcadores(ids.size()) + ") ORDER BY b.id", ids.toArray());
+        if (bajas.size() != ids.size()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No existe esa baja por stock");
+        }
+        if (bajas.stream().map(b -> List.of(b.get("detalle"), b.get("dia"), b.get("usuario_id"))).distinct().count() > 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Esas bajas no son de la misma área, día y persona: van en hojas distintas");
+        }
+        long folio = ids.get(0);
+        Map<Long, List<Object[]>> partidas = new HashMap<>();
+        haero.query("""
+                SELECT fl.medicamento_clave, fl.numero_lote, fl.caducidad, SUM(b.piezas)
+                FROM farmacia_baja b JOIN farmacia_lote fl ON fl.id = b.farmacia_lote_id
+                WHERE b.id IN (""" + marcadores(ids.size()) + """
+                ) GROUP BY fl.medicamento_clave, fl.numero_lote, fl.caducidad
+                ORDER BY fl.medicamento_clave, fl.caducidad
+                """, rs -> {
+            partidas.computeIfAbsent(folio, k -> new ArrayList<>())
+                    .add(new Object[]{rs.getString(1), rs.getString(2), rs.getDate(3).toLocalDate(), rs.getInt(4)});
+        }, ids.toArray());
+        return armar(List.of(bajas.get(0)), "folio", partidas, "S-");
+    }
+
+    /**
      * Piezas surtidas distintas a la dosis del día indicada (dosis_24h): la partida se marca para
      * revisarla después, igual que en el carrito. Agrega a cada partida un quinto dato (revisar).
      */

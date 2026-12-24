@@ -27,6 +27,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *  - La solicitud es vsa_AuxTxSol con Servicio = 'ONCOLOGIA MEDICA' (unas 5,500 al año). Su único
  *    renglón (vsa_AuxTxSolD) es el servicio HRAE3251 QUIMIOTERAPIA; los medicamentos solo vienen
  *    escritos en Notas, sin clave (BaseQuimio y QuimioBase nunca se llenan).
+ *  - También se leen las de REUMATOLOGIA (ej. rituximab para lupus, folio 114179), solo si el procedimiento es de
+ *    aplicar medicamento (MEDICACION POR VIA INTRAVENOSA, infusión o quimioterapia); lo demás no lo surte Farmacia.
  *  - El "Folio" de la hoja impresa es ID_AuxTxSol (la columna Folio casi siempre está vacía).
  *  - ExpKey es Cte.Cliente (número interno); el expediente que se guarda es Cte.ClaveECE. MedicoAdscrito es Usuario.Usuario.
  *  - Casi todas quedan SINFIRMAR; las canceladas traen CancelFecha y no se leen.
@@ -42,12 +44,16 @@ public class ServicioSincronizacionQuimio {
 
     /** Columnas de una solicitud (agregar el WHERE). Las usa también la consulta de un folio fuera de la ventana. */
     static final String SELECT_SOLICITUD = """
-            SELECT s.ID_AuxTxSol, s.Fecha, s.FechaRequerida, s.Estatus, {EXPEDIENTE}, {NOMBRE}, s.ServicioSolicita, s.Dx, s.Notas,
+            SELECT s.ID_AuxTxSol, s.Fecha, s.FechaRequerida, s.Estatus, {EXPEDIENTE}, {NOMBRE},
+                   CASE WHEN s.Servicio = 'ONCOLOGIA MEDICA' THEN s.ServicioSolicita ELSE s.Servicio END, s.Dx, s.Notas,
                    s.MedicoAdscrito, u.Nombre, c.CURP
             FROM vsa_AuxTxSol s WITH (NOLOCK)
             LEFT JOIN Cte c WITH (NOLOCK) ON c.Cliente = s.ExpKey
             LEFT JOIN Usuario u WITH (NOLOCK) ON u.Usuario = s.MedicoAdscrito
-            WHERE s.Servicio = 'ONCOLOGIA MEDICA' AND s.CancelFecha IS NULL
+            WHERE s.CancelFecha IS NULL AND (s.Servicio = 'ONCOLOGIA MEDICA' OR (s.Servicio = 'REUMATOLOGIA' AND EXISTS (
+                    SELECT 1 FROM vsa_AuxTxSolD d WITH (NOLOCK) JOIN Art a WITH (NOLOCK) ON a.Articulo = d.Articulo
+                    WHERE d.ID_AuxTxSol = s.ID_AuxTxSol AND d.CancelFecha IS NULL
+                      AND (a.Descripcion1 LIKE '%INTRAVENOSA%' OR a.Descripcion1 LIKE '%INFUSI%' OR a.Descripcion1 LIKE '%QUIMIO%'))))
             """.replace("{NOMBRE}", NombrePaciente.SQL).replace("{EXPEDIENTE}", NombrePaciente.EXPEDIENTE_SQL);
 
     private final ConexionIntelisis conexion;
@@ -125,7 +131,7 @@ public class ServicioSincronizacionQuimio {
 
             haero.update("UPDATE quimio_sincronizacion SET fin = ?, estatus = 'OK', solicitudes = ? WHERE id = ?",
                     Timestamp.valueOf(LocalDateTime.now()), solicitudes.size(), bitacora);
-            log.info("Quimioterapia: {} solicitudes de Oncología Médica.", solicitudes.size());
+            log.info("Quimioterapia: {} solicitudes de Oncología Médica y Reumatología.", solicitudes.size());
         } catch (Exception e) {
             log.warn("Quimioterapia: no se pudo leer Intelisis: {}", e.getMessage());
             if (bitacora != null) {

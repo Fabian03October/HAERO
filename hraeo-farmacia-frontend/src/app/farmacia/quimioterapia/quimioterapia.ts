@@ -291,6 +291,12 @@ export class Quimioterapia {
 
   // Sesiones ya surtidas de la misma solicitud: todas deben ser del mismo paciente.
   readonly sesiones = signal<SesionesSolicitud | null>(null);
+  // Capturada a mano: no hay solicitud de Intelisis (la de Intelisis siempre trae su fecha), solo lo surtido aquí.
+  readonly soloEnSicomed = computed(() => !this.detalle()?.solicitud.fecha);
+  readonly cicloParaRepetir = computed(() => {
+    const c = this.detalle()?.cicloAnterior;
+    return c && (c.folio !== this.folio() || this.otroDiaTratamiento()) ? c : null;
+  });
   readonly otroPacienteEnSolicitud = computed(() => {
     const previas = this.sesiones();
     const paciente = this.paciente();
@@ -562,9 +568,15 @@ export class Quimioterapia {
     const b = this.construirBorrador();
     const hayAvance = b.renglones.length > 0 || (!!b.paciente && this.capturaManual());
     if (hayAvance) this.enPausa.set(b);
+    this.olvidarFolioBuscado();
     this.limpiar();
     this.mensaje.set('');
     this.cargarSolicitudes();
+  }
+
+  /** Si se llegó buscando el folio de esta solicitud, al salir se quita para ver la lista completa. */
+  private olvidarFolioBuscado(): void {
+    if (this.buscarSolicitud().trim() === this.folio().trim()) this.buscarSolicitud.set('');
   }
 
   continuarPausada(): void {
@@ -662,7 +674,8 @@ export class Quimioterapia {
     this.api.estadoQuimio().subscribe({ next: (e) => this.estado.set(e), error: () => this.estado.set(null) });
   }
 
-  cargarSolicitudes(): void {
+  /** abrirFolio: solo cuando el usuario busca; al recargar la lista (regresar, registrar, filtros) no se abre nada sola. */
+  cargarSolicitudes(abrirFolio = false): void {
     this.cargandoLista.set(true);
     this.pagSolicitudes.reiniciar();
     this.cargarResumen();
@@ -682,7 +695,7 @@ export class Quimioterapia {
         this.solicitudes.set(lista);
         // Una hoja vieja puede ya no estar en la lista: con el folio se busca directo en Intelisis.
         const texto = this.buscarSolicitud().trim();
-        if (!historial && !lista.length && /^\d{1,9}$/.test(texto)) this.abrirSolicitud(texto);
+        if (abrirFolio && !historial && !lista.length && /^\d{1,9}$/.test(texto)) this.abrirSolicitud(texto);
       },
       error: (e) => {
         this.cargandoLista.set(false);
@@ -731,6 +744,9 @@ export class Quimioterapia {
           return this.mostrar(`El expediente ${s.expediente ?? '(vacío)'} de la solicitud no existe en Intelisis: busca al paciente por nombre o CURP.`, 'warn');
         }
         const n = d.medicamentos.length;
+        if (this.soloEnSicomed()) {
+          return this.mostrar(`La solicitud ${s.folio} no se pudo leer de Intelisis: se muestra lo que ya se surtió en SICOMED.`, 'info');
+        }
         this.mostrar(
           n
             ? `Solicitud ${s.folio} cargada de Intelisis. En la nota se encontraron ${n} medicamento(s): confirma la clave de cada uno.`
@@ -1542,7 +1558,16 @@ export class Quimioterapia {
   private consultarSesiones(): void {
     this.sesiones.set(null);
     this.otroDiaTratamiento.set(false);
-    this.api.sesionesQuimio(this.folio().trim()).subscribe({ next: (s) => this.sesiones.set(s), error: () => this.sesiones.set(null) });
+    const folio = this.folio().trim();
+    this.api.sesionesQuimio(folio).subscribe({
+      next: (s) => {
+        this.sesiones.set(s);
+        // Se está capturando a mano una que ya se surtió al mismo paciente: se abre como las demás.
+        const mismoPaciente = s.pacienteExpediente?.toUpperCase() === this.expediente().trim().toUpperCase();
+        if (this.capturaManual() && s.sesiones.length && mismoPaciente && !this.renglones().length && /^[1-9]\d{0,8}$/.test(folio)) this.abrirSolicitud(folio);
+      },
+      error: () => this.sesiones.set(null),
+    });
   }
 
   /** Intelisis no responde: se usa el paciente del expediente físico (queda justificado). */
@@ -2130,6 +2155,7 @@ export class Quimioterapia {
         next: (registrada) => {
           this.guardando.set(false);
           this.registrada.set(registrada);
+          this.olvidarFolioBuscado();
           this.limpiar();
           this.cargarExistencias();
           this.cargarRecientes();
