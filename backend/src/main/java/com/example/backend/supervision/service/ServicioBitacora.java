@@ -73,8 +73,9 @@ public class ServicioBitacora {
             FROM farmacia_cambio_ubicacion c JOIN farmacia_lote fl ON fl.id = c.farmacia_lote_id WHERE c.fecha >= ? AND c.fecha < ?""",
             """
             SELECT b.fecha, b.registrado_en, 'FARMACIA', fl.ubicacion, CASE b.motivo WHEN 'CADUCIDAD' THEN 'Baja por caducidad' WHEN 'DANO' THEN 'Baja por daño'
-                   WHEN 'EXTRAVIO' THEN 'Baja por extravío' ELSE 'Baja: ' + b.motivo END, b.usuario_id, fl.medicamento_clave, fl.numero_lote, b.piezas, 'piezas',
-                   b.detalle, NULL, NULL
+                   WHEN 'EXTRAVIO' THEN 'Baja por extravío' WHEN 'STOCK_AREA' THEN 'Baja por stock de un área' ELSE 'Baja: ' + b.motivo END,
+                   b.usuario_id, fl.medicamento_clave, fl.numero_lote, b.piezas, 'piezas', b.detalle, NULL,
+                   CASE WHEN b.motivo = 'STOCK_AREA' THEN 'S-' + RIGHT('000000' + CAST(b.id AS VARCHAR(10)), 6) END
             FROM farmacia_baja b JOIN farmacia_lote fl ON fl.id = b.farmacia_lote_id WHERE b.fecha >= ? AND b.fecha < ?""",
             """
             SELECT c.fecha, NULL, 'FARMACIA', fl.ubicacion, 'Corrección de lote', c.usuario_id, fl.medicamento_clave, c.lote_despues, NULL, NULL, c.motivo,
@@ -90,7 +91,9 @@ public class ServicioBitacora {
             FROM farmacia_receta_clave_quitada q JOIN farmacia_receta r ON r.id = q.receta_id WHERE q.fecha >= ? AND q.fecha < ?""",
             """
             SELECT f.fecha, NULL, 'FARMACIA', """ + AREA_RECETA + """
-                   , 'Faltante al surtir', f.usuario_id, rc.medicamento_clave, NULL, f.piezas, 'piezas', f.motivo, NULL, r.folio
+                   , CASE WHEN f.tipo = 'ANTES_HAERO' THEN 'Receta cerrada: entregado antes de SICOMED' ELSE 'Faltante al surtir' END,
+                   f.usuario_id, rc.medicamento_clave, NULL, f.piezas, 'piezas', f.motivo,
+                   CASE WHEN f.tipo = 'ANTES_HAERO' THEN N'Se cerró sin mover inventario: según la hoja ya se había entregado' END, r.folio
             FROM farmacia_receta_faltante f JOIN farmacia_receta_clave rc ON rc.id = f.receta_clave_id JOIN farmacia_receta r ON r.id = rc.receta_id
             WHERE f.fecha >= ? AND f.fecha < ?""",
             """
@@ -119,7 +122,8 @@ public class ServicioBitacora {
             WHERE m.tipo = 'ENTRADA_DIRECTA' AND m.fecha >= ? AND m.fecha < ?""",
             """
             SELECT x.fecha, NULL, 'FARMACIA', 'Quirófano · ' + c.nombre, CASE x.accion WHEN 'ALTA' THEN 'Caja de quirófano: alta' WHEN 'ARMADO' THEN 'Caja de quirófano: armado'
-                   WHEN 'ENTREGA' THEN 'Caja de quirófano: entrega' WHEN 'DEVOLUCION' THEN 'Caja de quirófano: devolución' ELSE 'Caja de quirófano: ' + x.accion END,
+                   WHEN 'ENTREGA' THEN 'Caja de quirófano: entrega' WHEN 'DEVOLUCION' THEN 'Caja de quirófano: devolución'
+                   WHEN 'CAMBIO_CODIGO' THEN 'Caja de quirófano: cambio de código' ELSE 'Caja de quirófano: ' + x.accion END,
                    x.usuario_id, NULL, NULL, NULL, NULL, NULL, x.detalle, c.codigo
             FROM quirofano_caja_evento x JOIN quirofano_caja c ON c.id = x.caja_id WHERE x.fecha >= ? AND x.fecha < ?""",
             """

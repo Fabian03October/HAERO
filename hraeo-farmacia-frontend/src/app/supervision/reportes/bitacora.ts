@@ -17,13 +17,13 @@ type Vista = 'MOVIMIENTOS' | 'CONSULTAS' | 'USUARIOS';
 /** Lo que guarda cada pantalla (ServicioBitacora). */
 const TIPOS = {
   'Farmacia: recetas': ['Surtido', 'Devolución o cancelación', 'Devolución (dañado)', 'Cambio de clave', 'Cambio de fecha del surtido',
-    'Clave quitada de la receta', 'Faltante al surtir', 'Resurtimiento', 'Reprogramación de quimio', 'Revisó cambios en la nota de quimio',
+    'Clave quitada de la receta', 'Faltante al surtir', 'Receta cerrada: entregado antes de SICOMED', 'Resurtimiento', 'Reprogramación de quimio', 'Revisó cambios en la nota de quimio',
     'Alta del paciente', 'Hoja de baja', 'Baja por volumen a Intelisis', 'Cierre de carrito'],
   'Farmacia: inventario': ['Recepción de Almacén', 'Entrada directa', 'Solicitud a Almacén', 'Cambio de estante', 'Estante asignado en el conteo',
-    'Estante asignado al recibir', 'Baja por caducidad', 'Baja por daño', 'Baja por extravío', 'Corrección de lote', 'Conteo del responsable',
+    'Estante asignado al recibir', 'Baja por caducidad', 'Baja por daño', 'Baja por extravío', 'Baja por stock de un área', 'Corrección de lote', 'Conteo del responsable',
     'Acta de caducados entregada a Almacén', 'Acta de caducados deshecha', 'Subió el vale de despacho firmado',
     'Responsable de clave asignado', 'Responsable de clave quitado'],
-  'Farmacia: quirófano': ['Caja de quirófano: alta', 'Caja de quirófano: armado', 'Caja de quirófano: entrega', 'Caja de quirófano: devolución'],
+  'Farmacia: quirófano': ['Caja de quirófano: alta', 'Caja de quirófano: armado', 'Caja de quirófano: entrega', 'Caja de quirófano: devolución', 'Caja de quirófano: cambio de código'],
   Almacén: ['Entrada', 'Carga inicial', 'Salida a Farmacia', 'Baja por caducidad', 'Reubicación', 'Ajuste (entrada)', 'Ajuste (salida)',
     'Canje (entrada)', 'Canje (salida)', 'Solicitud cerrada', 'Solicitud cancelada', 'Solicitud rechazada', 'Faltante al despachar', 'Pedido cancelado',
     'Solicitud de pedido', 'Cita con proveedor', 'Préstamo a otra institución', 'Préstamo de otra institución', 'Transferencia a otra institución',
