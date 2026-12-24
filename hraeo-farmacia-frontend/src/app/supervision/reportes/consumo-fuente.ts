@@ -17,7 +17,7 @@ type Agrupar = 'DETALLE' | 'FUENTE' | 'CLAVE' | 'AREA';
       <h1>Consumo por fuente de financiamiento</h1>
       <p>Piezas que Farmacia entregó (menos lo devuelto) según la fuente de cada lote: FONSABI y su subfondo, Entrada UNOPS,
         compra del hospital, traspaso IMSS u otra donación. El recorrido completo de un lote, de Almacén al paciente, está en
-        <a routerLink="/supervision/farmacia/trazabilidad">Trazabilidad</a>.</p>
+        <a routerLink="/supervision/auditoria/trazabilidad">Trazabilidad</a>.</p>
     </header>
 
     @if (sinFuente() > 0) {

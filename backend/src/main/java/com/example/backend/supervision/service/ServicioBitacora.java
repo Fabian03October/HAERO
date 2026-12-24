@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Bitácora de movimientos para Auditoría: todo lo que guardó cada persona en Farmacia y Almacén en una sola lista,
@@ -267,6 +268,46 @@ public class ServicioBitacora {
                 SELECT u.id, u.nombre_completo, r.nombre FROM usuario u JOIN rol r ON r.id = u.rol_id
                 WHERE r.nombre IN ('FARMACIA', 'ALMACEN') OR u.nombre_usuario = 'sistema' ORDER BY r.nombre, u.nombre_completo""",
                 (rs, n) -> new Persona(rs.getLong(1), rs.getString(2), rs.getString(3)));
+    }
+
+    public record Ficha(long id, String nombre, String usuario, String rol, String puesto, String turno, boolean activo,
+                        LocalDateTime ultimoAcceso, LocalDateTime alta, int clavesACargo, long surtidos, long piezasSurtidas,
+                        long devolucionesHechas, Map<String, Long> bajas, long entradasDirectas, long cambiosFecha, long conteos,
+                        long conteosConDiferencia) {
+    }
+
+    /** Ficha de una persona para auditoría: quién es y cuánto hizo de cada cosa en el periodo (el detalle sale de la bitácora). */
+    public Ficha ficha(long usuarioId, LocalDate desde, LocalDate hasta) {
+        ServicioAuditoria.validarPeriodo(desde, hasta);
+        var u = jdbc.queryForList("""
+                SELECT u.id, u.nombre_completo, u.nombre_usuario, r.nombre AS rol, u.puesto, u.turno, u.activo, u.ultimo_acceso, u.fecha_creacion,
+                       (SELECT COUNT(*) FROM clave_responsable c WHERE c.usuario_id = u.id) AS claves
+                FROM usuario u JOIN rol r ON r.id = u.rol_id WHERE u.id = ?""", usuarioId);
+        if (u.isEmpty()) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND, "No existe esa persona");
+        Map<String, Object> x = u.get(0);
+        java.sql.Date d = java.sql.Date.valueOf(desde), h = java.sql.Date.valueOf(hasta.plusDays(1));
+        Map<String, Object> n = jdbc.queryForMap("""
+                SELECT (SELECT COUNT(*) FROM farmacia_entrega e WHERE e.usuario_id = ? AND e.fecha >= ? AND e.fecha < ?) AS surtidos,
+                       (SELECT COALESCE(SUM(p.piezas - p.piezas_devueltas), 0) FROM farmacia_entrega_partida p JOIN farmacia_entrega e ON e.id = p.entrega_id
+                        WHERE e.usuario_id = ? AND e.fecha >= ? AND e.fecha < ?) AS piezas,
+                       (SELECT COUNT(*) FROM farmacia_devolucion v WHERE v.usuario_id = ? AND v.fecha >= ? AND v.fecha < ?) AS devoluciones,
+                       (SELECT COUNT(*) FROM farmacia_movimiento m WHERE m.usuario_id = ? AND m.tipo = 'ENTRADA_DIRECTA' AND m.fecha >= ? AND m.fecha < ?) AS entradas,
+                       (SELECT COUNT(*) FROM farmacia_cambio_fecha c WHERE c.usuario_id = ? AND c.fecha >= ? AND c.fecha < ?) AS cambios,
+                       (SELECT COUNT(*) FROM conteo_responsable c WHERE c.usuario_id = ? AND c.registrado_en >= ? AND c.registrado_en < ?) AS conteos,
+                       (SELECT COUNT(*) FROM conteo_responsable c WHERE c.usuario_id = ? AND c.cantidad <> c.sistema AND c.registrado_en >= ? AND c.registrado_en < ?) AS dif
+                """, usuarioId, d, h, usuarioId, d, h, usuarioId, d, h, usuarioId, d, h, usuarioId, d, h, usuarioId, d, h, usuarioId, d, h);
+        Map<String, Long> bajas = new java.util.LinkedHashMap<>();
+        jdbc.query("""
+                SELECT CASE b.motivo WHEN 'CADUCIDAD' THEN 'Caducidad' WHEN 'DANO' THEN 'Daño' WHEN 'EXTRAVIO' THEN 'Extravío'
+                       WHEN 'STOCK_AREA' THEN 'Stock de un área' ELSE b.motivo END, COUNT(*)
+                FROM farmacia_baja b WHERE b.usuario_id = ? AND b.fecha >= ? AND b.fecha < ? GROUP BY b.motivo ORDER BY 2 DESC""",
+                rs -> { bajas.put(rs.getString(1), rs.getLong(2)); }, usuarioId, d, h);
+        java.util.function.Function<String, LocalDateTime> fh = k -> x.get(k) == null ? null : ((java.sql.Timestamp) x.get(k)).toLocalDateTime();
+        java.util.function.Function<String, Long> num = k -> ((Number) n.get(k)).longValue();
+        return new Ficha(((Number) x.get("id")).longValue(), (String) x.get("nombre_completo"), (String) x.get("nombre_usuario"), (String) x.get("rol"),
+                (String) x.get("puesto"), (String) x.get("turno"), Boolean.TRUE.equals(x.get("activo")), fh.apply("ultimo_acceso"), fh.apply("fecha_creacion"),
+                ((Number) x.get("claves")).intValue(), num.apply("surtidos"), num.apply("piezas"), num.apply("devoluciones"), bajas,
+                num.apply("entradas"), num.apply("cambios"), num.apply("conteos"), num.apply("dif"));
     }
 
     public record Consulta(LocalDateTime fecha, String usuario, String area, String que, String valor) {

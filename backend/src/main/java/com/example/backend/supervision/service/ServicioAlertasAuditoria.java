@@ -20,6 +20,7 @@ import java.util.Map;
  *   surtir, que se le cuenta a quien surtió; corrección de lote, a quien la hizo).
  * - Irregularidad: algo capturado en un día distinto al que pasó (surtido capturado después, baja o hoja de baja de otro día).
  * - Alertas: el químico que junta muchos errores, y cada punto de la cadena del medicamento que no se cumplió.
+ * - La auditora marca cada alerta como revisada (auditoria_alerta_revision); es lo único que este servicio escribe.
  */
 @Service
 public class ServicioAlertasAuditoria {
@@ -68,8 +69,30 @@ public class ServicioAlertasAuditoria {
                                  Map<String, Integer> porTipo, boolean alerta) {
     }
 
+    public record Revision(String resultado, String nota, String usuario, LocalDateTime fecha) {
+    }
+
+    /** llave = huella de la alerta para su seguimiento; revision = la última, o null si no se ha revisado. */
     public record Alerta(String gravedad, String tipo, String titulo, String detalle, String quien, String clave, String lote, String folio,
-                         LocalDateTime fecha) {
+                         LocalDateTime fecha, String llave, Revision revision) {
+        Alerta(String gravedad, String tipo, String titulo, String detalle, String quien, String clave, String lote, String folio,
+               LocalDateTime fecha) {
+            this(gravedad, tipo, titulo, detalle, quien, clave, lote, folio, fecha, null, null);
+        }
+    }
+
+    /** Alertas que suman casos: si el número cambia es otra alerta (se vuelve a revisar). En las demás, el número de días no cuenta. */
+    private static final java.util.Set<String> CON_CUENTA = java.util.Set.of("ERRORES", "CLAVE_DEVOLUCIONES", "CAMBIOS_FECHA", "EXTRAVIOS", "FUERA_TURNO");
+
+    static String llave(Alerta a) {
+        String texto = String.join("|", a.tipo(), String.valueOf(a.quien()), String.valueOf(a.clave()), String.valueOf(a.lote()),
+                String.valueOf(a.folio()), String.valueOf(a.fecha()), CON_CUENTA.contains(a.tipo()) ? a.titulo() + "|" + a.detalle() : "");
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(texto.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private final JdbcTemplate jdbc;
@@ -77,17 +100,39 @@ public class ServicioAlertasAuditoria {
     private final int diasParaAlerta;
     private final int diasHabilesSinEntrar;
     private final int diasSinEntrarDiurno;
+    private final int[] matutino;
+    private final int[] vespertino;
 
     public ServicioAlertasAuditoria(JdbcTemplate jdbc,
                                     @Value("${auditoria.alerta.errores:5}") int erroresParaAlerta,
                                     @Value("${auditoria.alerta.dias:30}") int diasParaAlerta,
                                     @Value("${auditoria.alerta.dias-sin-entrar:2}") int diasHabilesSinEntrar,
-                                    @Value("${auditoria.alerta.dias-sin-entrar-diurno:7}") int diasSinEntrarDiurno) {
+                                    @Value("${auditoria.alerta.dias-sin-entrar-diurno:7}") int diasSinEntrarDiurno,
+                                    @Value("${auditoria.turno.matutino:07:00-15:00}") String matutino,
+                                    @Value("${auditoria.turno.vespertino:13:00-22:00}") String vespertino) {
         this.jdbc = jdbc;
         this.erroresParaAlerta = erroresParaAlerta;
         this.diasParaAlerta = diasParaAlerta;
         this.diasHabilesSinEntrar = diasHabilesSinEntrar;
         this.diasSinEntrarDiurno = diasSinEntrarDiurno;
+        this.matutino = horario(matutino);
+        this.vespertino = horario(vespertino);
+    }
+
+    /** "07:00-15:00" → {420, 900} (minutos del día). */
+    public static int[] horario(String texto) {
+        String[] p = texto.strip().split("-");
+        if (p.length != 2) throw new IllegalArgumentException("El horario debe ser HH:MM-HH:MM: " + texto);
+        return new int[] {minutos(p[0]), minutos(p[1])};
+    }
+
+    private static int minutos(String hhmm) {
+        String[] p = hhmm.strip().split(":");
+        return Integer.parseInt(p[0]) * 60 + (p.length > 1 ? Integer.parseInt(p[1]) : 0);
+    }
+
+    private static String hora(int minutos) {
+        return String.format("%02d:%02d", minutos / 60, minutos % 60);
     }
 
     /** Días que no usó el sistema, sin contar hoy: de lunes a viernes para matutino y vespertino, todos los días para los demás. */
@@ -289,9 +334,130 @@ public class ServicioAlertasAuditoria {
                     ultima == null ? null : ultima.toLocalDateTime()));
         });
 
+        // 11. Recetas cerradas como "entregado antes de SICOMED": se cierran sin mover inventario.
+        jdbc.query("""
+                SELECT MAX(f.fecha), u.nombre_completo, r.folio, SUM(f.piezas), COUNT(*), MAX(f.motivo)
+                FROM farmacia_receta_faltante f JOIN farmacia_receta_clave rc ON rc.id = f.receta_clave_id JOIN farmacia_receta r ON r.id = rc.receta_id
+                LEFT JOIN usuario u ON u.id = f.usuario_id
+                WHERE f.tipo = 'ANTES_HAERO' AND f.fecha >= ? GROUP BY r.folio, u.nombre_completo""", rs -> {
+            a.add(new Alerta("MEDIA", "RECETA_ANTES_SICOMED", "Receta cerrada como entregada antes de SICOMED",
+                    rs.getInt(4) + " piezas de " + rs.getInt(5) + (rs.getInt(5) == 1 ? " clave" : " claves") + " sin mover inventario"
+                    + (rs.getString(6) == null ? "" : ": " + rs.getString(6)), rs.getString(2), null, null, rs.getString(3),
+                    rs.getTimestamp(1).toLocalDateTime()));
+        }, Date.valueOf(inicio));
+        // 12. Muchos cambios de fecha de surtidos (sin contar los capturados después, que ya son irregularidad).
+        jdbc.query("""
+                SELECT u.nombre_completo, COUNT(*), MAX(c.fecha) FROM farmacia_cambio_fecha c JOIN usuario u ON u.id = c.usuario_id
+                WHERE c.fecha >= ? AND c.motivo NOT LIKE 'Capturado despu%' GROUP BY u.nombre_completo HAVING COUNT(*) >= ?""", rs -> {
+            a.add(new Alerta("MEDIA", "CAMBIOS_FECHA", rs.getString(1) + " cambió la fecha de " + rs.getInt(2) + " surtidos en " + diasParaAlerta + " días",
+                    "Sin contar los capturados después; el último el " + rs.getTimestamp(3).toLocalDateTime().toLocalDate()
+                    .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")), rs.getString(1), null, null, null, null));
+        }, Date.valueOf(inicio), erroresParaAlerta);
+        // 13. La misma persona con varios extravíos.
+        jdbc.query("""
+                SELECT u.nombre_completo, COUNT(*), SUM(b.piezas) FROM farmacia_baja b JOIN usuario u ON u.id = b.usuario_id
+                WHERE b.motivo = 'EXTRAVIO' AND b.fecha >= ? GROUP BY u.nombre_completo HAVING COUNT(*) >= 2""", rs -> {
+            a.add(new Alerta("ALTA", "EXTRAVIOS", rs.getString(1) + " registró " + rs.getInt(2) + " extravíos en " + diasParaAlerta + " días",
+                    rs.getInt(3) + " piezas en total", rs.getString(1), null, null, null, null));
+        }, Date.valueOf(inicio));
+        // 14. Entradas directas sin motivo: medicamento que entró a Farmacia sin venir de Almacén y sin decir por qué.
+        jdbc.query("""
+                SELECT m.fecha, u.nombre_completo, fl.medicamento_clave, fl.numero_lote, m.piezas
+                FROM farmacia_movimiento m JOIN farmacia_entrada_directa ed ON ed.id = m.referencia_id JOIN farmacia_lote fl ON fl.id = m.farmacia_lote_id
+                LEFT JOIN usuario u ON u.id = m.usuario_id
+                WHERE m.tipo = 'ENTRADA_DIRECTA' AND m.fecha >= ? AND (ed.motivo IS NULL OR LTRIM(RTRIM(ed.motivo)) = '')""", rs -> {
+            a.add(new Alerta("MEDIA", "ENTRADA_SIN_MOTIVO", "Entrada directa sin motivo", rs.getInt(5) + " piezas entraron a Farmacia sin venir de Almacén",
+                    rs.getString(2), rs.getString(3), rs.getString(4), null, rs.getTimestamp(1).toLocalDateTime()));
+        }, Date.valueOf(inicio));
+        // 15. Surtidos fuera del turno (matutino y vespertino, de lunes a viernes). Los capturados después no cuentan: su hora no es real.
+        jdbc.query("""
+                SELECT u.nombre_completo, u.turno, COUNT(*), MAX(e.fecha) FROM farmacia_entrega e JOIN usuario u ON u.id = e.usuario_id
+                WHERE e.fecha >= ? AND u.turno IN ('MATUTINO', 'VESPERTINO')
+                  AND NOT EXISTS (SELECT 1 FROM farmacia_cambio_fecha c WHERE c.entrega_id = e.id)
+                  AND (DATEDIFF(DAY, '19000101', e.fecha) % 7 >= 5
+                       OR DATEPART(HOUR, e.fecha) * 60 + DATEPART(MINUTE, e.fecha) < CASE u.turno WHEN 'MATUTINO' THEN ? ELSE ? END
+                       OR DATEPART(HOUR, e.fecha) * 60 + DATEPART(MINUTE, e.fecha) >= CASE u.turno WHEN 'MATUTINO' THEN ? ELSE ? END)
+                GROUP BY u.nombre_completo, u.turno""", rs -> {
+            int[] h = "MATUTINO".equals(rs.getString(2)) ? matutino : vespertino;
+            LocalDateTime ultimo = rs.getTimestamp(4).toLocalDateTime();
+            a.add(new Alerta("MEDIA", "FUERA_TURNO", rs.getString(1) + " surtió " + rs.getInt(3) + " veces fuera de su turno en " + diasParaAlerta + " días",
+                    "Turno " + rs.getString(2).toLowerCase() + " (" + hora(h[0]) + " a " + hora(h[1]) + ", lunes a viernes); la última el "
+                    + ultimo.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")), rs.getString(1), null, null, null, null));
+        }, Date.valueOf(inicio), matutino[0], vespertino[0], matutino[1], vespertino[1]);
+
         a.sort(Comparator.comparing((Alerta x) -> "ALTA".equals(x.gravedad()) ? 0 : 1)
                 .thenComparing(Alerta::fecha, Comparator.nullsFirst(Comparator.reverseOrder())));
-        return a;
+        Map<String, Revision> revisiones = new java.util.HashMap<>();
+        jdbc.query("""
+                SELECT r.llave, r.resultado, r.nota, u.nombre_completo, r.fecha FROM auditoria_alerta_revision r JOIN usuario u ON u.id = r.usuario_id
+                WHERE NOT EXISTS (SELECT 1 FROM auditoria_alerta_revision r2 WHERE r2.llave = r.llave AND (r2.fecha > r.fecha OR (r2.fecha = r.fecha AND r2.id > r.id)))""",
+                rs -> {
+                    if (!REABRIR.equals(rs.getString(2))) {
+                        revisiones.put(rs.getString(1).trim(), new Revision(rs.getString(2), rs.getString(3), rs.getString(4), rs.getTimestamp(5).toLocalDateTime()));
+                    }
+                });
+        return a.stream().map(x -> {
+            String k = llave(x);
+            return new Alerta(x.gravedad(), x.tipo(), x.titulo(), x.detalle(), x.quien(), x.clave(), x.lote(), x.folio(), x.fecha(), k, revisiones.get(k));
+        }).toList();
+    }
+
+    // ---------- Seguimiento: la auditora marca la alerta como revisada ----------
+
+    static final String REABRIR = "Reabrir";
+    static final java.util.Set<String> RESULTADOS = java.util.Set.of("Se habló con el químico", "Error justificado", "Se corrigió",
+            "Sin novedad", "Se turnó a la jefa de área", REABRIR);
+    /** Quién da seguimiento a las alertas. */
+    static final java.util.Set<String> PUEDEN_REVISAR = java.util.Set.of("AUXILIAR_AUDITORIA", "JEFE_GENERAL");
+
+    /** Registra la revisión de una alerta que existe hoy; guarda cómo se veía. */
+    public Alerta revisar(String llave, String resultado, String nota, String nombreUsuario) {
+        var u = jdbc.queryForList("SELECT id, puesto FROM usuario WHERE nombre_usuario = ?", nombreUsuario);
+        if (u.isEmpty() || !PUEDEN_REVISAR.contains((String) u.get(0).get("puesto"))) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN,
+                    "Las alertas las revisan Auditoría y el jefe general");
+        }
+        if (resultado == null || !RESULTADOS.contains(resultado.strip())) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "Elige qué se hizo con la alerta");
+        }
+        String n = nota == null || nota.isBlank() ? null : nota.strip();
+        if (n != null && n.length() > 500) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "La nota no puede pasar de 500 caracteres");
+        }
+        Alerta alerta = alertas().stream().filter(x -> x.llave().equals(llave)).findFirst()
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND,
+                        "Esa alerta ya no está activa; actualiza la lista"));
+        jdbc.update("""
+                INSERT INTO auditoria_alerta_revision (llave, tipo, titulo, detalle, quien, resultado, nota, usuario_id, fecha)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", llave, alerta.tipo(), recorta(alerta.titulo(), 300), recorta(alerta.detalle(), 600),
+                recorta(alerta.quien(), 200), resultado.strip(), n, ((Number) u.get(0).get("id")).longValue(), Timestamp.valueOf(LocalDateTime.now()));
+        return alertas().stream().filter(x -> x.llave().equals(llave)).findFirst().orElse(alerta);
+    }
+
+    private static String recorta(String t, int largo) {
+        return t == null || t.length() <= largo ? t : t.substring(0, largo);
+    }
+
+    public record RevisionGuardada(String titulo, String detalle, String resultado, String nota, String usuario, LocalDateTime fecha) {
+    }
+
+    /** Todas las revisiones de una alerta, la más reciente primero. */
+    public List<RevisionGuardada> historialRevision(String llave) {
+        return jdbc.query("""
+                SELECT r.titulo, r.detalle, r.resultado, r.nota, u.nombre_completo, r.fecha FROM auditoria_alerta_revision r
+                JOIN usuario u ON u.id = r.usuario_id WHERE r.llave = ? ORDER BY r.fecha DESC, r.id DESC""",
+                (rs, n) -> new RevisionGuardada(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5),
+                        rs.getTimestamp(6).toLocalDateTime()), llave);
+    }
+
+    /** Todo lo revisado (también de alertas que ya no están activas): para el informe de la auditora. */
+    public List<RevisionGuardada> revisadas(LocalDate desde, LocalDate hasta) {
+        ServicioAuditoria.validarPeriodo(desde, hasta);
+        return jdbc.query("""
+                SELECT r.titulo, r.detalle, r.resultado, r.nota, u.nombre_completo, r.fecha FROM auditoria_alerta_revision r
+                JOIN usuario u ON u.id = r.usuario_id WHERE r.fecha >= ? AND r.fecha < ? ORDER BY r.fecha DESC, r.id DESC""",
+                (rs, n) -> new RevisionGuardada(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5),
+                        rs.getTimestamp(6).toLocalDateTime()), Date.valueOf(desde), Date.valueOf(hasta.plusDays(1)));
     }
 
     /** Los documentos firmados (HU61) solo se piden desde que se instaló esa versión. */

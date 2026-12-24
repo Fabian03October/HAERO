@@ -59,9 +59,12 @@ public class ServicioPermisos {
     /** Lo único que un auxiliar sí registra: Transparencia lleva la carta canje, los contactos de proveedores (HU70, HU71) y el fabricante del lote (HU68). */
     public static final String RUTA_CARTA_CANJE = "/api/supervision/transparencia/carta-canje/";
     public static final String RUTA_FABRICANTE = "/api/supervision/transparencia/fabricante";
+    /** Auditoría anota el seguimiento de sus alertas. */
+    public static final String RUTA_REVISION_ALERTAS = "/api/supervision/alertas/revision";
 
     public static boolean escrituraPropia(String puesto, String uri) {
-        return "AUXILIAR_TRANSPARENCIA".equals(puesto) && (uri.startsWith(RUTA_CARTA_CANJE) || uri.equals(RUTA_FABRICANTE));
+        return ("AUXILIAR_TRANSPARENCIA".equals(puesto) && (uri.startsWith(RUTA_CARTA_CANJE) || uri.equals(RUTA_FABRICANTE)))
+                || ("AUXILIAR_AUDITORIA".equals(puesto) && uri.equals(RUTA_REVISION_ALERTAS));
     }
 
     /** Consultas con nombres de pacientes: Transparencia y Contabilidad no las ven (HU57, HU64). */

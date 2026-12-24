@@ -5,7 +5,7 @@ import { AuditoriaApi, filtroGuardado, mesActual, periodoTexto } from './auditor
 import { veePacientes } from './entradas-salidas';
 import { Columna, Fila, TablaReporte } from './tabla-reporte';
 
-interface Movimiento {
+export interface Movimiento {
   fecha: string; registrado: string | null; area: string; donde: string | null; tipo: string; usuarioId: number | null; usuario: string | null;
   clave: string | null; lote: string | null; cantidad: number | null; unidad: string | null; motivo: string | null; detalle: string | null; folio: string | null;
 }
@@ -31,8 +31,21 @@ const TIPOS = {
     'Subió documento de carta canje'],
 };
 
-const fechaHora = (f: string | null) => (f ? new Date(f).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' }) : null);
+export const fechaHora = (f: string | null) => (f ? new Date(f).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' }) : null);
 const otroDia = (m: Movimiento) => !!m.registrado && m.registrado.slice(0, 10) !== m.fecha.slice(0, 10);
+
+/** Columnas y renglón de un movimiento: los usa también la ficha por químico. */
+export const COLUMNAS_MOVIMIENTOS: Columna[] = [
+  { id: 'fecha', titulo: 'Cuándo' }, { id: 'registrado', titulo: 'Capturado el' }, { id: 'usuario', titulo: 'Quién' },
+  { id: 'area', titulo: 'Área' }, { id: 'donde', titulo: 'Dónde' }, { id: 'tipo', titulo: 'Qué hizo' }, { id: 'clave', titulo: 'Clave' },
+  { id: 'lote', titulo: 'Lote' }, { id: 'cantidad', titulo: 'Cantidad' }, { id: 'unidad', titulo: 'Unidad' },
+  { id: 'motivo', titulo: 'Por qué' }, { id: 'detalle', titulo: 'Detalle' }, { id: 'folio', titulo: 'Folio' },
+];
+export const filaMovimiento = (m: Movimiento): Fila => ({
+  fecha: fechaHora(m.fecha), registrado: otroDia(m) ? `${fechaHora(m.registrado)} (otro día)` : null, usuario: m.usuario,
+  area: m.area === 'ALMACEN' ? 'Almacén' : 'Farmacia', donde: m.donde, tipo: m.tipo, clave: m.clave, lote: m.lote,
+  cantidad: m.cantidad === null ? null : m.cantidad.toLocaleString('es-MX'), unidad: m.unidad, motivo: m.motivo, detalle: m.detalle, folio: m.folio,
+});
 
 // Bitácoras de Auditoría: movimientos (qué hizo cada persona, cuándo, dónde, con qué y por qué), consultas (quién buscó qué)
 // y usuarios y permisos (altas, puestos, permisos, contraseñas, claves a cargo).
@@ -135,12 +148,7 @@ export class Bitacora {
   readonly periodo = signal('');
   readonly marcar = (f: Fila) => String(f['registrado'] ?? '').includes('otro día');
 
-  readonly columnas: Columna[] = [
-    { id: 'fecha', titulo: 'Cuándo' }, { id: 'registrado', titulo: 'Capturado el' }, { id: 'usuario', titulo: 'Quién' },
-    { id: 'area', titulo: 'Área' }, { id: 'donde', titulo: 'Dónde' }, { id: 'tipo', titulo: 'Qué hizo' }, { id: 'clave', titulo: 'Clave' },
-    { id: 'lote', titulo: 'Lote' }, { id: 'cantidad', titulo: 'Cantidad' }, { id: 'unidad', titulo: 'Unidad' },
-    { id: 'motivo', titulo: 'Por qué' }, { id: 'detalle', titulo: 'Detalle' }, { id: 'folio', titulo: 'Folio' },
-  ];
+  readonly columnas = COLUMNAS_MOVIMIENTOS;
   readonly columnasConsultas: Columna[] = [
     { id: 'fecha', titulo: 'Cuándo' }, { id: 'usuario', titulo: 'Quién' }, { id: 'area', titulo: 'Área' }, { id: 'que', titulo: 'Qué consultó' },
     { id: 'valor', titulo: 'Qué buscó' },
@@ -150,11 +158,7 @@ export class Bitacora {
     { id: 'accion', titulo: 'Qué hizo' }, { id: 'detalle', titulo: 'Detalle' },
   ];
 
-  readonly filas = computed<Fila[]>(() => this.datos().map((m) => ({
-    fecha: fechaHora(m.fecha), registrado: otroDia(m) ? `${fechaHora(m.registrado)} (otro día)` : null, usuario: m.usuario,
-    area: m.area === 'ALMACEN' ? 'Almacén' : 'Farmacia', donde: m.donde, tipo: m.tipo, clave: m.clave, lote: m.lote,
-    cantidad: m.cantidad === null ? null : m.cantidad.toLocaleString('es-MX'), unidad: m.unidad, motivo: m.motivo, detalle: m.detalle, folio: m.folio,
-  })));
+  readonly filas = computed<Fila[]>(() => this.datos().map(filaMovimiento));
   readonly filasConsultas = computed<Fila[]>(() => this.consultas().map((c) => ({ ...c, fecha: fechaHora(c.fecha) })));
   readonly filasUsuarios = computed<Fila[]>(() => this.cambios().map((c) => ({ ...c, fecha: fechaHora(c.fecha) })));
   readonly personasEnLista = computed(() => new Set(this.datos().map((m) => m.usuarioId)).size);

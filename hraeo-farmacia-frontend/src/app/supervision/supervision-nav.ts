@@ -36,6 +36,7 @@ export const SUPERVISION_MENU: ItemMenu[] = [
     hijos: [
       { etiqueta: 'Alertas de auditoría', routerLink: '/supervision/auditoria/alertas' },
       { etiqueta: 'Errores por químico', routerLink: '/supervision/auditoria/errores' },
+      { etiqueta: 'Ficha por químico', routerLink: '/supervision/auditoria/ficha' },
       { etiqueta: 'Bitácoras', routerLink: '/supervision/auditoria/bitacora' },
       { etiqueta: 'Trazabilidad del medicamento', routerLink: '/supervision/auditoria/trazabilidad' },
       { etiqueta: 'Caducados', routerLink: '/supervision/auditoria/caducados' },

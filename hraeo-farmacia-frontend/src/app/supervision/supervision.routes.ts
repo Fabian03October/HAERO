@@ -23,7 +23,7 @@ import { RecetasReporte } from './reportes/recetas-reporte';
 import { AbastoReporte } from './reportes/abasto-reporte';
 import { CaducadosReporte } from './reportes/caducados-reporte';
 import { Bitacora } from './reportes/bitacora';
-import { AlertasAuditoria, ErroresQuimicos, InventarioAuditoria, ResponsablesAuditoria } from './reportes/auditoria-quimicos';
+import { AlertasAuditoria, ErroresQuimicos, FichaQuimico, InventarioAuditoria, ResponsablesAuditoria } from './reportes/auditoria-quimicos';
 import { DatosCompra } from './reportes/datos-compra';
 import { ReportesInstituto } from './reportes/reportes-instituto';
 import { InventarioGenerico } from './reportes/inventario-generico';
@@ -85,6 +85,7 @@ export const SUPERVISION_ROUTES: Routes = [
       { path: 'bitacora', component: Bitacora },
       { path: 'alertas', component: AlertasAuditoria },
       { path: 'errores', component: ErroresQuimicos },
+      { path: 'ficha', component: FichaQuimico },
       { path: 'responsables', component: ResponsablesAuditoria },
       { path: 'inventario', component: InventarioAuditoria },
     ],

@@ -86,4 +86,33 @@ public class BitacoraController {
     public List<ServicioAlertasAuditoria.Alerta> alertas() {
         return alertas.alertas();
     }
+
+    public record RevisionRequest(String llave, String resultado, String nota) {
+    }
+
+    /** Seguimiento: la auditora (o el jefe general) anota qué se hizo con una alerta. */
+    @org.springframework.web.bind.annotation.PostMapping("/alertas/revision")
+    public ServicioAlertasAuditoria.Alerta revisar(@org.springframework.web.bind.annotation.RequestBody RevisionRequest r,
+                                                   org.springframework.security.core.Authentication auth) {
+        return alertas.revisar(r.llave(), r.resultado(), r.nota(), auth.getName());
+    }
+
+    @GetMapping("/alertas/revision")
+    public List<ServicioAlertasAuditoria.RevisionGuardada> historialRevision(@RequestParam String llave) {
+        return alertas.historialRevision(llave);
+    }
+
+    @GetMapping("/alertas/revisadas")
+    public List<ServicioAlertasAuditoria.RevisionGuardada> revisadas(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta) {
+        return alertas.revisadas(desde, hasta);
+    }
+
+    @GetMapping("/quimicos/{id}/ficha")
+    public ServicioBitacora.Ficha ficha(@org.springframework.web.bind.annotation.PathVariable long id,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta) {
+        return servicio.ficha(id, desde, hasta);
+    }
 }
