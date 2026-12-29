@@ -1368,6 +1368,11 @@ public class ServicioQuimioterapia {
         // misma solicitud. Con "otro día del tratamiento" se vuelve a dar lo entregado en un día anterior; el mismo día no.
         LocalDate diaDelSurtido = request.fecha() != null ? request.fecha() : LocalDate.now();
         Map<String, LocalDate> ultimoDia = ultimoDiaEntregado(folio);
+        String justificacionRepetida = ServicioInventarioFarmacia.texto(request.justificacionRepetida());
+        if (justificacionRepetida != null && justificacionRepetida.length() > 300) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La justificación para surtir otra vez no puede pasar de 300 caracteres");
+        }
+        boolean seRepitio = false;
         for (String clave : surtidas) {
             if (sinDevolver.getOrDefault(clave, 0) > 0 && !parciales.contains(clave)) {
                 LocalDate ultimo = ultimoDia.get(clave);
@@ -1375,11 +1380,16 @@ public class ServicioQuimioterapia {
                 if (request.otroDiaDelTratamiento() && diaAnterior) {
                     continue;
                 }
+                if (justificacionRepetida != null) {
+                    seRepitio = true;
+                    continue;
+                }
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "La clave " + clave + " ya se entregó "
                         + (diaAnterior ? "el " + ultimo.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) : "este mismo día")
                         + " en otra sesión de la solicitud " + folio + " y no se ha devuelto. "
                         + (diaAnterior ? "Si la indicación es de varios días o por ciclo y hoy toca otra dosis, marca «Es otro día del tratamiento»"
-                                : "Si hay que cambiarla, registra primero la devolución"));
+                                : "Si hay que cambiarla, registra primero la devolución")
+                        + ", o escribe la justificación y da «Permitir surtir otra vez».");
             }
         }
         for (String clave : noSurtidas.keySet()) {
@@ -1419,6 +1429,10 @@ public class ServicioQuimioterapia {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Marca al menos un medicamento como surtido para registrar la quimioterapia");
         }
         EntregaResponse registrada = servicioEntregas.registrar(entrega, nombreUsuario);
+        // Queda quién, cuándo (los de la entrega) y por qué se volvió a surtir, como en Ventanilla.
+        if (seRepitio) {
+            haero.update("UPDATE farmacia_entrega SET justificacion_repetida = ? WHERE id = ?", justificacionRepetida, registrada.getId());
+        }
 
         String nota = ServicioInventarioFarmacia.texto(request.notaMedico());
         if (nota != null && nota.length() > 2000) {

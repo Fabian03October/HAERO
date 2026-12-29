@@ -948,10 +948,31 @@ export class Quimioterapia {
   );
   /** Lo que de verdad no se puede volver a dar: lo entregado el mismo día, o de otro día si no se marcó el ciclo. */
   readonly entregadoQueBloquea = computed(() => {
+    if (this.permitirRepetida()) return new Map<string, { sesion: number; folioEntrega: string; piezas: number; dia: string }>();
+    return this.bloqueadoSinPermiso();
+  });
+  /** Lo bloqueado antes de "Permitir surtir otra vez": de aquí sale si se ofrece la justificación. */
+  readonly bloqueadoSinPermiso = computed(() => {
     const otroDia = this.otroDiaTratamiento();
     const dia = this.fechaSurtido();
     return new Map([...this.entregadoSinDevolver()].filter(([, e]) => !(otroDia && !!e.dia && e.dia < dia)));
   });
+  /**
+   * Como en Ventanilla: con una justificación se vuelve a surtir lo ya entregado, sea el día que sea (otro tratamiento
+   * que el sistema no distingue, o la baja atrasada de días anteriores). Queda guardado en la entrega.
+   */
+  readonly clavesBloqueadas = computed(() => [...this.bloqueadoSinPermiso().keys()].join(', '));
+  readonly justificacionRepetida = signal('');
+  readonly permitirRepetida = signal(false);
+  readonly abiertoRepetida = signal(false);
+  permitirSurtirOtraVez(): void {
+    if (!this.justificacionRepetida().trim()) return;
+    this.permitirRepetida.set(true);
+    this.abiertoRepetida.set(false);
+  }
+  quitarPermisoRepetida(): void {
+    this.permitirRepetida.set(false);
+  }
 
   /** Si este medicamento de la nota ya se entregó y no se ha devuelto, no se puede elegir otra vez. */
   bloqueoDe(m: MedicamentoEnNota): { clave: string; sesion: number; folioEntrega: string; piezas: number; dia: string } | null {
@@ -1558,6 +1579,8 @@ export class Quimioterapia {
   private consultarSesiones(): void {
     this.sesiones.set(null);
     this.otroDiaTratamiento.set(false);
+    this.justificacionRepetida.set('');
+    this.permitirRepetida.set(false);
     const folio = this.folio().trim();
     this.api.sesionesQuimio(folio).subscribe({
       next: (s) => {
@@ -2150,6 +2173,7 @@ export class Quimioterapia {
         justificacionSinIntelisis: this.sinIntelisis() ? this.justificacionSinIntelisis().trim() : null,
         fecha: this.fechaSurtido(),
         otroDiaDelTratamiento: this.otroDiaTratamiento() && this.entregadoOtroDia(),
+        justificacionRepetida: this.permitirRepetida() ? this.justificacionRepetida().trim() : undefined,
       })
       .subscribe({
         next: (registrada) => {
@@ -2190,6 +2214,8 @@ export class Quimioterapia {
     this.cambiarPaciente();
     this.sesiones.set(null);
     this.otroDiaTratamiento.set(false);
+    this.justificacionRepetida.set('');
+    this.permitirRepetida.set(false);
     this.intelisisCaido.set(false);
     this.nombreManual.set('');
     this.justificacionSinIntelisis.set('');

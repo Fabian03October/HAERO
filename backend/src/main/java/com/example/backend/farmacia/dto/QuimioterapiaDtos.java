@@ -49,7 +49,10 @@ public final class QuimioterapiaDtos {
                                          java.time.LocalDate fecha,
                                          // Tratamiento de varios días o por ciclo: lo ya entregado en un día ANTERIOR de la
                                          // misma solicitud se vuelve a dar (el mismo día sigue bloqueado).
-                                         boolean otroDiaDelTratamiento) {
+                                         boolean otroDiaDelTratamiento,
+                                         // Como en Ventanilla: con justificación se vuelve a dar lo ya entregado, sea el día que
+                                         // sea (otro tratamiento que el sistema no distingue, baja atrasada de días anteriores).
+                                         String justificacionRepetida) {
     }
 
     /** nombreIndicada y nombreAlternativa sirven para repetir lo de un ciclo anterior. */

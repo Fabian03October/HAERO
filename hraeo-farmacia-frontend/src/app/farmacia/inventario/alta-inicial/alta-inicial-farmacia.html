@@ -94,8 +94,9 @@
                                  (keydown.enter)="enterCantidad($event, r)" (blur)="guardarCantidad(r)"
                                  [attr.aria-label]="unidadTitulo + ' de ' + r.medicamento + ' lote ' + r.lote" />
                           @if (desglose(r, valor(r)); as d) { <small class="sub desglose">{{ d }}</small> }
+                          @if (avisoMismoLote(r); as a) { <small class="sub mismo-lote" [class.con-cantidad]="a.conCantidad">{{ a.conCantidad ? '⚠ ' : '' }}{{ a.texto }}</small> }
                           @if (sugerida(r); as n) {
-                            <button class="link sugerida" type="button" title="Lo que debe haber de este lote en Almacén según Intelisis. Toca para usarlo." (click)="usarSugerida(r)">Intelisis: ~{{ n | number: '1.0-1' }} {{ unidad }}@if (enAlmacen && (r.piezasPorCaja ?? 1) > 1) { ({{ sugeridaPiezas(r) | number: '1.0-0' }} pz)}</button>
+                            <button class="link sugerida" type="button" title="Lo que Intelisis tiene de este lote, menos lo que ya pusiste en otros estantes. Toca para usarlo." (click)="usarSugerida(r)">Intelisis: ~{{ n | number: '1.0-1' }} {{ unidad }}@if (enAlmacen && (r.piezasPorCaja ?? 1) > 1) { ({{ sugeridaPiezas(r) | number: '1.0-0' }} pz)}</button>
                           }
                         }
                       </td>
@@ -360,8 +361,11 @@
                            autocomplete="off" [(ngModel)]="piezasCaptura" />
                   </div>
                 }
+                @if (avisoMismoLote(r); as a) {
+                  <p class="previo">{{ a.conCantidad ? '⚠ ' : '' }}{{ a.texto }}.</p>
+                }
                 @if (enAlmacen && sugerida(r) !== null) {
-                  <p class="previo">Según Intelisis debería haber <strong>~{{ sugerida(r) | number: '1.0-1' }} {{ unidad }}</strong>@if ((r.piezasPorCaja ?? 1) > 1) { ({{ sugeridaPiezas(r) | number: '1.0-0' }} piezas)} de este lote en Almacén.
+                  <p class="previo">Según Intelisis faltaría poner <strong>~{{ sugerida(r) | number: '1.0-1' }} {{ unidad }}</strong>@if ((r.piezasPorCaja ?? 1) > 1) { ({{ sugeridaPiezas(r) | number: '1.0-0' }} piezas)} de este lote en Almacén.
                     <button class="link" type="button" (click)="piezasCaptura = '' + sugerida(r)!.toFixed(0)">Usar</button></p>
                 }
                 @if (errorCaptura()) {
@@ -415,8 +419,9 @@
                                  (keydown.enter)="enterCantidad($event, r)" (blur)="guardarCantidad(r)"
                                  [attr.aria-label]="unidadTitulo + ' de ' + r.medicamento + ' lote ' + r.lote" />
                           @if (desglose(r, valor(r)); as d) { <small class="sub desglose">{{ d }}</small> }
+                          @if (avisoMismoLote(r); as a) { <small class="sub mismo-lote" [class.con-cantidad]="a.conCantidad">{{ a.conCantidad ? '⚠ ' : '' }}{{ a.texto }}</small> }
                           @if (sugerida(r); as n) {
-                            <button class="link sugerida" type="button" title="Lo que debe haber de este lote en Almacén según Intelisis. Toca para usarlo." (click)="usarSugerida(r)">Intelisis: ~{{ n | number: '1.0-1' }} {{ unidad }}@if (enAlmacen && (r.piezasPorCaja ?? 1) > 1) { ({{ sugeridaPiezas(r) | number: '1.0-0' }} pz)}</button>
+                            <button class="link sugerida" type="button" title="Lo que Intelisis tiene de este lote, menos lo que ya pusiste en otros estantes. Toca para usarlo." (click)="usarSugerida(r)">Intelisis: ~{{ n | number: '1.0-1' }} {{ unidad }}@if (enAlmacen && (r.piezasPorCaja ?? 1) > 1) { ({{ sugeridaPiezas(r) | number: '1.0-0' }} pz)}</button>
                           }
                         }
                       </td>
