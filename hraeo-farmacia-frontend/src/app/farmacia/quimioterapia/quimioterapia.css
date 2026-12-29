@@ -71,10 +71,6 @@ tr.fila-solicitud:hover td { background: var(--color-guinda-suave); }
 .otro-dia input { margin-top: 3px; width: 16px; height: 16px; }
 .otro-dia small { display: block; margin-top: 2px; color: #4a5f75; font-size: 12px; }
 .otro-dia.activo { border-color: #1f5a8f; background: #e6f0fa; }
-.surtir-otra-vez { display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin: -4px 0 8px; font-size: 12px; }
-.surtir-otra-vez input { width: 260px; max-width: 100%; padding: 4px 8px; font-size: 12px; }
-.surtir-otra-vez .permitido { color: #24502a; max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.surtir-otra-vez .link-chico { border: 0; background: none; padding: 2px 4px; color: #8a6a1f; font-size: 12px; text-decoration: underline; cursor: pointer; }
 .resumen-sesiones { display: grid; gap: 4px; margin-bottom: 8px; padding: 10px 12px; border-radius: 8px; background: #eef4fb; color: #2b3a4d; font-size: 13px; }
 .sesiones-previas summary { cursor: pointer; font-weight: 700; color: var(--color-guinda); }
 .sesion-previa { display: grid; gap: 4px; margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: #eef4fb; color: #2b3a4d; font-size: 13px; }

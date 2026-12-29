@@ -523,27 +523,6 @@
             </label>
           }
 
-          @if (bloqueadoSinPermiso().size || permitirRepetida()) {
-            <!-- Como en Ventanilla: con justificación se vuelve a surtir lo ya entregado, sea el día que sea. Discreto, a la derecha. -->
-            <div class="surtir-otra-vez">
-              @if (permitirRepetida()) {
-                <span class="permitido" title="Se permitió surtir otra vez">✔ Surtir otra vez: {{ justificacionRepetida() }}</span>
-                <button class="link-chico" type="button" (click)="quitarPermisoRepetida()">Quitar</button>
-              } @else if (abiertoRepetida()) {
-                <input [ngModel]="justificacionRepetida()" (ngModelChange)="justificacionRepetida.set($event)" maxlength="300"
-                       (keydown.enter)="permitirSurtirOtraVez()" (keydown.escape)="abiertoRepetida.set(false)"
-                       aria-label="Justificación para surtir otra vez" placeholder="¿Por qué se surte otra vez?" />
-                <button class="btn chico" type="button" [disabled]="!justificacionRepetida().trim()" (click)="permitirSurtirOtraVez()">Permitir</button>
-                <button class="link-chico" type="button" (click)="abiertoRepetida.set(false)">Cancelar</button>
-              } @else {
-                <button class="link-chico" type="button" (click)="abiertoRepetida.set(true)"
-                        [title]="'Ya se entregó y no se ha devuelto: ' + clavesBloqueadas() + '. Para darlo otra vez escribe por qué.'">
-                  ↻ Surtir otra vez ({{ clavesBloqueadas() }})
-                </button>
-              }
-            </div>
-          }
-
           <!-- Tabla de 1 clic: un renglón por medicamento de la nota; clic en la clave = se agrega. -->
           @if (detalle()?.medicamentos?.length) {
             <p class="eyebrow titulo-tabla">{{ detalle()!.notas ? 'Medicamentos de la nota' : 'Medicamentos ya capturados de esta solicitud' }}</p>

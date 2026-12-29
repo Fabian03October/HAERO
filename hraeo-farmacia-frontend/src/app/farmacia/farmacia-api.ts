@@ -801,7 +801,6 @@ export interface RegistrarQuimio {
   fecha?: string | null;
   // Tratamiento de varios días o por ciclo: se vuelve a dar lo entregado en un día anterior de la misma solicitud.
   otroDiaDelTratamiento?: boolean;
-  justificacionRepetida?: string;
 }
 
 export interface QuimioRegistrada {
