@@ -48,6 +48,7 @@ public class ServicioInventarioFarmacia {
 
     // Igual que en Almacén: un lote está "por caducar" si le quedan 9 meses o menos.
     static final int MESES_POR_CADUCAR = 9;
+    static final java.time.format.DateTimeFormatter DIA_MES_ANIO = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
     // A mano solo daño o extravío: lo caducado se da de baja solo.
     private static final Set<String> MOTIVOS_BAJA = Set.of(BajaFarmacia.DANO, BajaFarmacia.EXTRAVIO, BajaFarmacia.STOCK_AREA);
     /** Usuario con el que el sistema registra lo automático (V50; no puede iniciar sesión). */
@@ -169,7 +170,7 @@ public class ServicioInventarioFarmacia {
         LocalDate hoy = LocalDate.now();
         Map<String, Long> fefo = new HashMap<>();
         lotes.stream()
-                .filter(l -> l.getPiezas() > 0 && l.getCaducidad().isAfter(hoy))
+                .filter(l -> l.getPiezas() > 0 && !l.getCaducidad().isBefore(hoy))
                 .sorted(Comparator.comparing(LoteFarmacia::getCaducidad).thenComparing(LoteFarmacia::getId))
                 .forEach(l -> fefo.putIfAbsent(l.getMedicamento().getClave(), l.getId()));
         return fefo;
@@ -182,8 +183,8 @@ public class ServicioInventarioFarmacia {
     LoteFarmaciaResponse aRespuesta(LoteFarmacia lote, Map<String, Long> fefo, List<String> codigos) {
         LocalDate hoy = LocalDate.now();
         Medicamento medicamento = lote.getMedicamento();
-        // Caduca hoy = ya no se entrega desde las 00:00 de ese día.
-        boolean vencido = !lote.getCaducidad().isAfter(hoy);
+        // El lote sirve hasta el final de su último día: el que caduca hoy todavía se entrega hoy.
+        boolean vencido = lote.getCaducidad().isBefore(hoy);
         String estado = vencido ? "VENCIDO" : lote.getId().equals(fefo.get(medicamento.getClave())) ? "FEFO" : "ESPERA";
         Integer piezasPorCaja = medicamento.getPiezasPorCaja();
         Integer cajas = piezasPorCaja != null && piezasPorCaja > 0 ? lote.getPiezas() / piezasPorCaja : null;
@@ -241,7 +242,7 @@ public class ServicioInventarioFarmacia {
     public int existenciaDe(String clave) {
         LocalDate hoy = LocalDate.now();
         return loteFarmaciaRepository.findByMedicamentoClave(clave).stream()
-                .filter(l -> l.getCaducidad().isAfter(hoy)).mapToInt(LoteFarmacia::getPiezas).sum();
+                .filter(l -> !l.getCaducidad().isBefore(hoy)).mapToInt(LoteFarmacia::getPiezas).sum();
     }
 
     public List<String> estantes() {
@@ -338,7 +339,7 @@ public class ServicioInventarioFarmacia {
     // ---------- HU35: caducados y mermas ----------
 
     /**
-     * Los lotes que caducan hoy o antes pasan solos a Caducados y mermas, a nombre del usuario "sistema" (corre a las
+     * Los lotes cuyo último día ya pasó salen solos a Caducados y mermas, a nombre del usuario "sistema" (corre a las
      * 00:00, al arrancar y al abrir la pantalla). Todo movimiento guarda quién y cuándo; el detalle dice que fue automática.
      */
     @Transactional
@@ -346,18 +347,71 @@ public class ServicioInventarioFarmacia {
         String nombreUsuario = USUARIO_SISTEMA;
         LocalDate hoy = LocalDate.now();
         List<LoteFarmacia> vencidos = loteFarmaciaRepository.findAllConMedicamento().stream()
-                .filter(l -> l.getPiezas() > 0 && !l.getCaducidad().isAfter(hoy))
+                .filter(l -> l.getPiezas() > 0 && l.getCaducidad().isBefore(hoy))
                 .toList();
         if (vencidos.isEmpty()) return 0;
         Usuario usuario = usuario(nombreUsuario);
         for (LoteFarmacia lote : vencidos) {
             int piezas = lote.getPiezas();
             String detalle = "Baja automática: el lote venció el "
-                    + lote.getCaducidad().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+                    + lote.getCaducidad().format(DIA_MES_ANIO);
             BajaFarmacia baja = guardarBaja(lote, piezas, BajaFarmacia.CADUCIDAD, detalle, null, usuario);
             mover(lote, MovimientoFarmacia.BAJA, -piezas, baja.getId(), usuario);
         }
         return vencidos.size();
+    }
+
+    /** Motivo que se escribió al confirmar (puede ir vacío); null si la petición no trae la confirmación. */
+    static String confirmacionCaducado() {
+        // Va en un encabezado para que valga igual en Ventanilla, Quimioterapia y Hospitalización sin cambiar cada solicitud.
+        if (!(org.springframework.web.context.request.RequestContextHolder.getRequestAttributes()
+                instanceof org.springframework.web.context.request.ServletRequestAttributes peticion)) return null;
+        String valor = peticion.getRequest().getHeader("X-Confirma-Caducado");
+        if (valor == null) return null;
+        try {
+            return java.net.URLDecoder.decode(valor, java.nio.charset.StandardCharsets.UTF_8).trim();
+        } catch (IllegalArgumentException e) {
+            return "";
+        }
+    }
+
+    /**
+     * Surtido que se captura tarde: el lote estaba vigente el día que se entregó, pero ya se dio de baja solo por caducidad.
+     * Sus piezas dejan de contar como caducadas para registrarlas como surtidas (no se descuentan dos veces). Solo si esa
+     * baja no ha ido en un acta a Almacén. Queda quién, cuándo y por qué en las correcciones del lote (Bitácora).
+     */
+    void recuperarCaducado(LoteFarmacia lote, int piezas, LocalDate dia, String motivo, Usuario usuario) {
+        List<BajaFarmacia> bajas = bajaRepository.caducadasSinActa(lote.getId());
+        int disponibles = bajas.stream().mapToInt(BajaFarmacia::getPiezas).sum();
+        if (disponibles < piezas) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Del lote " + lote.getNumeroLote() + " solo quedan " + disponibles
+                    + " piezas caducadas en Farmacia (lo demás ya se surtió o ya fue en un acta a Almacén)");
+        }
+        String detalle = "Se surtió el " + dia.format(DIA_MES_ANIO) + ", antes de caducar, y se capturó después"
+                + (motivo == null || motivo.isBlank() ? "" : ". Motivo: " + motivo);
+        bajaRepository.anotarRecuperado(lote.getId(), lote.getNumeroLote(), lote.getCaducidad(), lote.getPiezas(), lote.getPiezas() + piezas,
+                detalle.length() > 300 ? detalle.substring(0, 300) : detalle, usuario.getId(), LocalDateTime.now());
+        int faltan = piezas;
+        for (BajaFarmacia baja : bajas) {
+            if (faltan == 0) break;
+            int toma = Math.min(faltan, baja.getPiezas());
+            // Con la fecha de la baja, para que ese día no aparezca caducado lo que se surtió.
+            mover(lote, MovimientoFarmacia.BAJA, toma, baja.getId(), usuario).setFecha(baja.getFecha());
+            if (toma == baja.getPiezas()) bajaRepository.delete(baja);
+            else baja.setPiezas(baja.getPiezas() - toma);
+            faltan -= toma;
+        }
+    }
+
+    /** Lotes ya caducados que todavía estaban vigentes ese día, con las piezas que se pueden registrar como surtidas. */
+    @Transactional(readOnly = true)
+    public List<LoteFarmaciaResponse> caducadosVigentesEl(LocalDate dia) {
+        Map<Long, LoteFarmaciaResponse> porLote = new java.util.LinkedHashMap<>();
+        for (BajaFarmacia baja : bajaRepository.caducadasSinActaVigentesEl(dia, LocalDate.now())) {
+            LoteFarmaciaResponse r = porLote.computeIfAbsent(baja.getLote().getId(), id -> aRespuesta(baja.getLote(), Map.of()));
+            r.setPiezas(r.getPiezas() + baja.getPiezas());
+        }
+        return List.copyOf(porLote.values());
     }
 
     /** CA1: los lotes vencidos con piezas que todavía no se dan de baja (con la baja automática, casi siempre vacío). */
@@ -376,12 +430,12 @@ public class ServicioInventarioFarmacia {
         String motivo = request.getMotivo() == null ? null : request.getMotivo().trim().toUpperCase();
         if (BajaFarmacia.CADUCIDAD.equals(motivo)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Lo caducado se da de baja solo (a las 00:00 del día que caduca); a mano solo se da de baja por daño, extravío o stock de un área");
+                    "Lo caducado se da de baja solo (al terminar el día que caduca); a mano solo se da de baja por daño, extravío o stock de un área");
         }
         if (!MOTIVOS_BAJA.contains(motivo)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El motivo debe ser daño, extravío o stock de un área");
         }
-        if (!lote.getCaducidad().isAfter(LocalDate.now())) {
+        if (lote.getCaducidad().isBefore(LocalDate.now())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El lote " + lote.getNumeroLote()
                     + " ya caducó: pasa solo a Caducados y mermas, no se da de baja a mano");
         }

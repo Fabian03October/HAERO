@@ -54,6 +54,14 @@ public class InventarioFarmaciaController {
         return ResponseEntity.ok(servicio.existencias());
     }
 
+    /** Lotes que ya caducaron pero estaban vigentes ese día: para capturar tarde lo que se surtió entonces. */
+    @GetMapping("/existencias/caducados-vigentes")
+    public ResponseEntity<List<LoteFarmaciaResponse>> caducadosVigentes(
+            @org.springframework.web.bind.annotation.RequestParam
+            @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate dia) {
+        return ResponseEntity.ok(servicio.caducadosVigentesEl(dia));
+    }
+
     public record UbicacionRequest(String ubicacion) {
     }
 

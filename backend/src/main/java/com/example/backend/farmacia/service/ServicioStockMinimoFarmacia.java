@@ -61,7 +61,7 @@ public class ServicioStockMinimoFarmacia {
         String origen = conSicomed ? "SICOMED" : "INTELISIS";
 
         Map<String, Integer> existencia = new HashMap<>();
-        haero.query("SELECT medicamento_clave, SUM(piezas) FROM farmacia_lote WHERE piezas > 0 AND caducidad > ? GROUP BY medicamento_clave",
+        haero.query("SELECT medicamento_clave, SUM(piezas) FROM farmacia_lote WHERE piezas > 0 AND caducidad >= ? GROUP BY medicamento_clave",
                 rs -> {
                     existencia.put(rs.getString(1), rs.getInt(2));
                 }, Date.valueOf(hoy));

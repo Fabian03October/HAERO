@@ -9,7 +9,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Lo que caduca hoy deja de entregarse desde las 00:00: a esa hora pasa solo a Caducados y mermas (Farmacia) y al
+ * El lote se entrega hasta el final de su último día; a las 00:00 del siguiente pasa solo a Caducados y mermas (Farmacia) y al
  * apartado de caducados (Almacén). También al arrancar, por si el servidor estaba apagado a medianoche.
  */
 @Component

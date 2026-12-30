@@ -1,7 +1,7 @@
 import type { ActaCaducos, PendienteActa } from '../shared/actas-caducos/actas-caducos';
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, catchError, forkJoin, map, of } from 'rxjs';
 import { API_BASE_URL } from '../api-config';
 import { Session } from '../auth/session';
 
@@ -28,6 +28,8 @@ export interface LoteFarmacia {
   codigos: string[];
   // Estante donde está en Farmacia.
   ubicacion: string | null;
+  // Ya caducó, pero estaba vigente el día del surtido que se captura tarde.
+  caducoDespues?: boolean;
 }
 
 // HU25: conteo del inventario inicial (V41). Primero se registran los códigos y lotes de cada
@@ -902,6 +904,15 @@ export class FarmaciaApi {
   /** Corrige número de lote, caducidad y piezas (solo responsables; con motivo). */
   corregirLote(loteId: number, correccion: { lote: string; caducidad: string; piezas: number; motivo: string }): Observable<LoteFarmacia> {
     return this.http.put<LoteFarmacia>(`${this.base}/existencias/${loteId}/correccion`, correccion, this.cabeceras());
+  }
+
+  /** Lotes para surtir con esa fecha: los de hoy y, si es un día anterior, los que caducaron después (sus piezas recuperables). */
+  existenciasEl(dia: string): Observable<LoteFarmacia[]> {
+    if (dia >= new Date().toLocaleDateString('en-CA')) return this.existencias();
+    const caducados = this.http.get<LoteFarmacia[]>(`${this.base}/existencias/caducados-vigentes`, { ...this.cabeceras(), params: { dia } });
+    return forkJoin([this.existencias(), caducados.pipe(catchError(() => of([] as LoteFarmacia[])))]).pipe(
+      map(([hoy, antes]) => [...hoy, ...antes.map((l) => ({ ...l, caducoDespues: true }))]),
+    );
   }
 
   existencias(): Observable<LoteFarmacia[]> {

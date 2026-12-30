@@ -117,6 +117,8 @@ public class ServicioEntregas {
         this.inventario = inventario;
     }
 
+    // Inicio del mensaje 409 de un lote que caducó después de surtirse: la pantalla pregunta si se registra (lote-caducado-interceptor).
+    static final String LOTE_CADUCADO = "LOTE CADUCADO: ";
     // Inicio del mensaje 409 de una receta cancelada: Ventanilla lo reconoce para ofrecer reabrirla.
     public static final String RECETA_CANCELADA = "RECETA CANCELADA: la receta ";
 
@@ -241,11 +243,15 @@ public class ServicioEntregas {
             List<LoteFarmacia> lotes = lotesPorClave.computeIfAbsent(clave, loteFarmaciaRepository::findByMedicamentoClave);
             lotes.forEach(l -> restante.putIfAbsent(l.getId(), l.getPiezas()));
             String numeroLote = ServicioInventarioFarmacia.texto(caja.getLote());
+            LocalDate dia = request.getFecha() == null ? LocalDate.now() : request.getFecha();
+            if (numeroLote != null && dia.isBefore(LocalDate.now())) {
+                recuperarSiCaducoDespues(numeroLote, caja.getPiezas(), dia, lotes, restante, usuario);
+            }
             nuevasPorClave.merge(clave, caja.getPiezas(), Integer::sum);
 
             if (numeroLote != null) {
                 // Caja con lote (GS1): sale de ese lote, que debe ser el FEFO.
-                LoteFarmacia lote = elegirLote(clave, numeroLote, lotes, restante);
+                LoteFarmacia lote = elegirLote(clave, numeroLote, lotes, restante, dia);
                 int disponibles = restante.get(lote.getId());
                 if (caja.getPiezas() > disponibles) {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -260,7 +266,7 @@ public class ServicioEntregas {
             while (faltan > 0) {
                 LoteFarmacia lote;
                 try {
-                    lote = elegirLote(clave, null, lotes, restante);
+                    lote = elegirLote(clave, null, lotes, restante, dia);
                 } catch (ResponseStatusException sinExistencia) {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No hay existencia suficiente de la clave " + clave
                             + " en Farmacia: faltan " + faltan + " piezas");
@@ -524,14 +530,34 @@ public class ServicioEntregas {
         return receta;
     }
 
+    /** Capturado tarde: el lote ya caducó, pero el día que se surtió estaba vigente. Se registra solo si el despachador lo confirma. */
+    private void recuperarSiCaducoDespues(String numeroLote, int piezas, LocalDate dia, List<LoteFarmacia> lotes, Map<Long, Integer> restante, Usuario usuario) {
+        LoteFarmacia lote = lotes.stream().filter(l -> l.getNumeroLote().equalsIgnoreCase(numeroLote)).findFirst().orElse(null);
+        if (lote == null || !lote.getCaducidad().isBefore(LocalDate.now()) || lote.getCaducidad().isBefore(dia)) return;
+        int faltan = piezas - restante.get(lote.getId());
+        if (faltan <= 0) return;
+        String motivo = ServicioInventarioFarmacia.confirmacionCaducado();
+        if (motivo == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, LOTE_CADUCADO + "El lote " + lote.getNumeroLote() + " caducó el "
+                    + lote.getCaducidad().format(ServicioInventarioFarmacia.DIA_MES_ANIO) + ", pero estaba vigente el "
+                    + dia.format(ServicioInventarioFarmacia.DIA_MES_ANIO) + ", cuando se surtió.");
+        }
+        inventario.recuperarCaducado(lote, faltan, dia, motivo, usuario);
+        restante.merge(lote.getId(), faltan, Integer::sum);
+    }
+
     /**
      * HU30: la caja con lote (código GS1) debe ser del lote que sale primero; sin lote se
      * toma ese lote. Un lote vencido nunca se entrega. A igual caducidad no se bloquea.
      */
     static LoteFarmacia elegirLote(String clave, String numeroLote, List<LoteFarmacia> lotes, Map<Long, Integer> restante) {
-        LocalDate hoy = LocalDate.now();
+        return elegirLote(clave, numeroLote, lotes, restante, LocalDate.now());
+    }
+
+    /** dia = cuándo se surtió: la caducidad se revisa contra ese día, y el lote sirve hasta el final de su último día. */
+    static LoteFarmacia elegirLote(String clave, String numeroLote, List<LoteFarmacia> lotes, Map<Long, Integer> restante, LocalDate dia) {
         LoteFarmacia fefo = lotes.stream()
-                .filter(l -> restante.getOrDefault(l.getId(), l.getPiezas()) > 0 && l.getCaducidad().isAfter(hoy))
+                .filter(l -> restante.getOrDefault(l.getId(), l.getPiezas()) > 0 && !l.getCaducidad().isBefore(dia))
                 .min(Comparator.comparing(LoteFarmacia::getCaducidad).thenComparing(LoteFarmacia::getId))
                 .orElse(null);
         if (numeroLote == null) {
@@ -543,8 +569,7 @@ public class ServicioEntregas {
         LoteFarmacia lote = lotes.stream().filter(l -> l.getNumeroLote().equalsIgnoreCase(numeroLote)).findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         "El lote " + numeroLote + " de la clave " + clave + " no está en el inventario de Farmacia"));
-        // Caduca hoy = ya no se entrega.
-        if (!lote.getCaducidad().isAfter(hoy)) {
+        if (lote.getCaducidad().isBefore(dia)) {
             // HU30 CA4.
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El lote " + lote.getNumeroLote() + " venció el "
                     + lote.getCaducidad() + ". No se puede entregar; apártalo para darlo de baja");
@@ -566,7 +591,7 @@ public class ServicioEntregas {
         String c = clave.getMedicamento().getClave();
         LocalDate hoy = LocalDate.now();
         int existencia = loteFarmaciaRepository.findByMedicamentoClave(c).stream()
-                .filter(l -> l.getCaducidad().isAfter(hoy)).mapToInt(LoteFarmacia::getPiezas).sum(); // caduca hoy = ya no cuenta
+                .filter(l -> !l.getCaducidad().isBefore(hoy)).mapToInt(LoteFarmacia::getPiezas).sum();
         if (escrito != null && !diceSinExistencia(escrito)) {
             return escrito;
         }
@@ -599,7 +624,7 @@ public class ServicioEntregas {
         }
         // "Sin existencia suficiente" (escrito o automático) solo si ya no queda nada vigente después de esta entrega.
         LocalDate hoy = LocalDate.now();
-        int queda = lotes == null ? 0 : lotes.stream().filter(l -> l.getCaducidad().isAfter(hoy))
+        int queda = lotes == null ? 0 : lotes.stream().filter(l -> !l.getCaducidad().isBefore(hoy))
                 .mapToInt(l -> restante.getOrDefault(l.getId(), l.getPiezas())).sum();
         if (queda > 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, escrito == null

@@ -3,6 +3,7 @@ import { provideRouter } from '@angular/router';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 
 import { routes } from './app.routes';
+import { loteCaducadoInterceptor } from './shared/lote-caducado-interceptor';
 import { sesionInterceptor } from './auth/sesion-interceptor';
 
 // Las alertas de stock (HU17) las abre y cierra el backend (ServicioRotacion,
@@ -13,6 +14,6 @@ export const appConfig: ApplicationConfig = {
     provideBrowserGlobalErrorListeners(),
     provideRouter(routes),
     // Avisa y manda al login cuando la sesión dejó de ser válida (servidor reiniciado, inactividad…).
-    provideHttpClient(withInterceptors([sesionInterceptor])),
+    provideHttpClient(withInterceptors([sesionInterceptor, loteCaducadoInterceptor])),
   ]
 };

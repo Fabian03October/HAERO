@@ -16,6 +16,7 @@ public class LoteFarmaciaResponse {
     private Integer piezasPorCaja;
     private String lote;
     private LocalDate caducidad;
+    @lombok.Setter
     private Integer piezas;
     // Cajas completas (piezas / piezas por caja); null si el catálogo no trae piezas por caja.
     private Integer cajas;

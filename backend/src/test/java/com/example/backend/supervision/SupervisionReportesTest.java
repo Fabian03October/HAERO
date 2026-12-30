@@ -381,7 +381,7 @@ class SupervisionReportesTest {
         haero.update("UPDATE farmacia_lote SET caducidad = ? WHERE id = ?", java.sql.Date.valueOf(LocalDate.now().plusDays(20)), lote.get(0).get("id"));
         assertThat(alertas.alertas()).anyMatch(a -> a.tipo().equals("POR_CADUCAR") && a.gravedad().equals("AVISO")
                 && lote.get(0).get("lote").equals(a.lote()) && a.detalle().contains("le quedan 20 días"));
-        haero.update("UPDATE farmacia_lote SET caducidad = ? WHERE id = ?", java.sql.Date.valueOf(LocalDate.now()), lote.get(0).get("id"));
+        haero.update("UPDATE farmacia_lote SET caducidad = ? WHERE id = ?", java.sql.Date.valueOf(LocalDate.now().minusDays(1)), lote.get(0).get("id"));
         assertThat(alertas.alertas()).anyMatch(a -> a.tipo().equals("CADUCADO_EXISTENCIA") && a.gravedad().equals("ALTA") && lote.get(0).get("lote").equals(a.lote()));
 
         haero.update("INSERT INTO farmacia_receta_faltante (receta_clave_id, tipo, piezas, motivo, fecha, usuario_id) VALUES (?, 'NO_DISPENSADA', 3, 'Sin existencia', ?, ?)",
@@ -397,7 +397,8 @@ class SupervisionReportesTest {
         assertThat(t.apply(LocalDate.of(2027, 3, 1))).isEqualTo("2 meses y 1 día");
         assertThat(t.apply(LocalDate.of(2027, 1, 28))).isEqualTo("1 mes");
         assertThat(t.apply(LocalDate.of(2026, 12, 29))).isEqualTo("1 día");
-        assertThat(t.apply(hoy)).isEqualTo("ya caducó");
+        assertThat(t.apply(hoy)).isEqualTo("solo hoy");
+        assertThat(t.apply(hoy.minusDays(1))).isEqualTo("ya caducó");
     }
 
     @Test

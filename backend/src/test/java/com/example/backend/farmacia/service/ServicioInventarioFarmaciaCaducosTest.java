@@ -29,7 +29,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Lo que caduca hoy pasa solo a Caducados y mermas desde las 00:00; a mano solo daño o extravío de lotes vigentes. */
+/** El lote sirve hasta el final de su último día; al siguiente pasa solo a Caducados y mermas; a mano solo daño o extravío de lotes vigentes. */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class ServicioInventarioFarmaciaCaducosTest {
@@ -72,10 +72,10 @@ class ServicioInventarioFarmaciaCaducosTest {
     }
 
     @Test
-    void loQueCaducaHoy_seDaDeBajaSolo() {
-        LoteFarmacia hoy = lote(LocalDate.now(), 10);
-        LoteFarmacia manana = lote(LocalDate.now().plusDays(1), 5);
-        when(lotes.findAllConMedicamento()).thenReturn(List.of(hoy, manana));
+    void loQueYaCaduco_seDaDeBajaSolo_yLoQueCaducaHoyTodaviaNo() {
+        LoteFarmacia ayer = lote(LocalDate.now().minusDays(1), 10);
+        LoteFarmacia hoy = lote(LocalDate.now(), 5);
+        when(lotes.findAllConMedicamento()).thenReturn(List.of(ayer, hoy));
 
         assertThat(servicio.bajasAutomaticasPorCaducidad()).isEqualTo(1);
         verify(usuarios).findByNombreUsuario(ServicioInventarioFarmacia.USUARIO_SISTEMA);
@@ -92,7 +92,7 @@ class ServicioInventarioFarmaciaCaducosTest {
 
     @Test
     void aMano_noSeDaDeBajaUnLoteQueYaCaduco() {
-        when(lotes.findById(1L)).thenReturn(Optional.of(lote(LocalDate.now(), 10)));
+        when(lotes.findById(1L)).thenReturn(Optional.of(lote(LocalDate.now().minusDays(1), 10)));
         assertThatThrownBy(() -> servicio.registrarBaja(baja(BajaFarmacia.DANO), "farmacia1"))
                 .hasMessageContaining("ya caducó");
         verify(bajas, never()).save(any());

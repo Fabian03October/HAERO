@@ -988,7 +988,7 @@
                               <select class="celda" [ngModel]="r.lote" (ngModelChange)="cambiarRenglon(r.id, { lote: $event })" aria-label="Lote">
                                 <option value="">Automático: el que caduca primero</option>
                                 @for (l of lotesDe(r); track l.id) {
-                                  <option [value]="l.lote">{{ l.lote }} · cad. {{ l.caducidad | date: 'MM/yyyy' }} · {{ l.piezas }} pz</option>
+                                  <option [value]="l.lote">{{ l.lote }} · cad. {{ l.caducidad | date: 'MM/yyyy' }} · {{ l.piezas }} pz{{ l.caducoDespues ? ' · ya caducó' : '' }}</option>
                                 }
                               </select>
                             } @else if (lotesEscaneados(r).length) {

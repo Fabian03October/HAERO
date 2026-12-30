@@ -190,7 +190,7 @@ public class ServicioMovimientosEspeciales {
         if (pendientes) {
             LocalDate hoy = LocalDate.now();
             return loteRepository.findByEstatus("DISPONIBLE").stream()
-                    .filter(lote -> !lote.getCaducidad().isAfter(hoy))
+                    .filter(lote -> lote.getCaducidad().isBefore(hoy))
                     .map(lote -> {
                         List<UbicacionCantidad> ubicaciones = existenciaRepository.findByLoteId(lote.getId()).stream()
                                 .filter(e -> e.getCantidadCajas() > 0)
@@ -218,7 +218,7 @@ public class ServicioMovimientosEspeciales {
     }
 
     /**
-     * Los lotes del Almacén que caducan hoy o antes pasan solos al apartado de caducados, a nombre del usuario
+     * Los lotes del Almacén cuyo último día ya pasó salen solos al apartado de caducados, a nombre del usuario
      * "sistema" (a las 00:00, al arrancar y al abrir la pantalla).
      */
     @Transactional
@@ -238,7 +238,7 @@ public class ServicioMovimientosEspeciales {
         if (!"DISPONIBLE".equals(lote.getEstatus())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El lote ya no está en el inventario disponible");
         }
-        if (lote.getCaducidad().isAfter(LocalDate.now())) {
+        if (!lote.getCaducidad().isBefore(LocalDate.now())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El lote todavía no caduca; solo se apartan lotes vencidos");
         }
         Usuario usuario = buscarUsuario(nombreUsuario);

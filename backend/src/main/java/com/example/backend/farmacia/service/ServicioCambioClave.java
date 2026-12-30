@@ -53,7 +53,7 @@ public class ServicioCambioClave {
         if (base == null) return List.of();
         return haero.query("""
                 SELECT m.clave, m.nombre_generico,
-                       COALESCE((SELECT SUM(l.piezas) FROM farmacia_lote l WHERE l.medicamento_clave = m.clave AND l.piezas > 0 AND l.caducidad > ?), 0)
+                       COALESCE((SELECT SUM(l.piezas) FROM farmacia_lote l WHERE l.medicamento_clave = m.clave AND l.piezas > 0 AND l.caducidad >= ?), 0)
                 FROM medicamento m WHERE m.clave LIKE ? ORDER BY m.clave
                 """, (rs, n) -> new ClaveHermana(rs.getString(1), rs.getString(2), rs.getInt(3)), java.sql.Date.valueOf(LocalDate.now()), base + ".%");
     }
