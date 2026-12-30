@@ -65,6 +65,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     rechazar(response, "Tu puesto solo permite consultar y generar reportes");
                     return;
                 }
+                if (usuario != null && ServicioPermisos.fueraDeSuSeccion(usuario.getRol().getNombre(), usuario.getPuesto(), request.getRequestURI())) {
+                    rechazar(response, "Tu puesto no tiene acceso a esta sección");
+                    return;
+                }
                 if (usuario != null && ServicioPermisos.noVePacientes(usuario.getPuesto(), request.getRequestURI())) {
                     rechazar(response, "Tu puesto no ve datos de pacientes");
                     return;

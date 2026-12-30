@@ -103,3 +103,6 @@ tfoot td { border-top: 2px solid var(--color-guinda-borde); }
 .tabla-reporte th { white-space: nowrap; }
 .tabla-reporte td { min-width: 90px; }
 .tabla-reporte { width: max-content; min-width: 100%; }
+
+/* Gráficas arriba de la tabla (grafica-barras.ts): dos por renglón si caben. */
+.graficas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); column-gap: 32px; }

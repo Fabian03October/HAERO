@@ -3,8 +3,9 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { Session } from '../../auth/session';
 import { AuditoriaApi, filtroGuardado, mesActual, periodoTexto } from './auditoria-api';
+import { GraficaBarras, sumarPor } from './grafica-barras';
 import { Columna, Fila, TablaReporte } from './tabla-reporte';
-import { fechaHora, contadores, Alerta, RevisionGuardada, Persona, nombreTipo } from './auditoria-comun';
+import { CADUCADO_SIN_TERMINAR, GRAVEDAD, fechaHora, contadores, Alerta, RevisionGuardada, Persona, nombreTipo } from './auditoria-comun';
 
 type Estado = 'PENDIENTES' | 'REVISADAS' | 'TODAS';
 const RESULTADOS = ['Se habló con el químico', 'Error justificado', 'Se corrigió', 'Se turnó a la jefa de área', 'Sin novedad'];
@@ -12,7 +13,7 @@ const RESULTADOS = ['Se habló con el químico', 'Error justificado', 'Se corrig
 // Alertas de auditoría: lo que el sistema detecta solo, y su seguimiento (quién la revisó, qué se hizo y cuándo).
 @Component({
   selector: 'app-alertas-auditoria',
-  imports: [FormsModule, TablaReporte],
+  imports: [FormsModule, GraficaBarras, TablaReporte],
   styleUrls: ['../../almacen/recepcion-almacen/recepcion-comun.css', '../../almacen/despacho/despacho-comun.css', './reportes.css'],
   template: `
     <header class="screen-heading">
@@ -22,13 +23,20 @@ const RESULTADOS = ['Se habló con el químico', 'Error justificado', 'Se corrig
         sin mandar a Almacén, actas sin recibir, sin firmar o con piezas de menos, despachos con cajas de menos o sin vale firmado,
         claves con muchas devoluciones (posible mal uso), conteos que no cuadran con el sistema (el químico no lo ve), extravíos,
         préstamos vencidos, químicos que no han entrado al sistema, recetas cerradas como entregadas antes de SICOMED, muchos cambios
-        de fecha, extravíos repetidos, entradas directas sin motivo y surtidos fuera del turno.
+        de fecha, extravíos repetidos, entradas directas sin motivo, surtidos fuera del turno, claves en desabasto y lotes caducados que
+        siguen en existencia. Los que están por caducar van aparte, al final, con el tiempo que les queda.
         Da clic en una alerta para anotar qué se hizo; en el nombre de la persona, para ver su ficha.</p>
     </header>
+    @if (caducados().length) {
+      <div class="banner error caducados" role="alert">
+        <strong>Medicamento caducado o dañado sin terminar</strong>
+        @for (t of caducados(); track t[0]) { <button type="button" class="link-button" (click)="ver(t[0])">{{ t[0] }} ({{ t[1] }})</button> }
+      </div>
+    }
     <div class="counters-row">
       <span>Por revisar: <strong>{{ pendientes() }}</strong></span>
       <span>Graves por revisar: <strong>{{ graves() }}</strong></span>
-      <span>Revisadas: <strong>{{ datos().length - pendientes() }}</strong></span>
+      <span>Revisadas: <strong>{{ alertas().length - pendientes() }}</strong></span>
     </div>
     <section class="card">
       <div class="report-filters">
@@ -77,10 +85,17 @@ const RESULTADOS = ['Se habló con el químico', 'Error justificado', 'Se corrig
           }
         </div>
       }
+      <app-grafica-barras titulo="Alertas por tipo" [filas]="graficaTipo()" [clicable]="true" (elegir)="tipo.set($any($event)['etiqueta'])" />
       <app-tabla-reporte id="alertas-auditoria" titulo="Alertas de auditoría" [periodo]="hoy" [columnas]="columnas" [filas]="filas()"
         [clicable]="true" [resaltar]="marcar" (elegir)="elegir($event)" (elegirCelda)="verFicha($event)"
         [vacio]="estado() === 'PENDIENTES' ? 'No hay alertas por revisar.' : 'No hay alertas con estos filtros.'" />
     </section>
+    @if (porCaducar().length) {
+      <details class="card">
+        <summary><strong>Lotes por caducar en 3 meses o menos: {{ porCaducar().length }}</strong> (solo aviso, el más próximo primero)</summary>
+        <app-tabla-reporte id="alertas-por-caducar" titulo="Lotes por caducar" [periodo]="hoy" [columnas]="columnasPorCaducar" [filas]="porCaducar()" />
+      </details>
+    }
     <section class="card">
       <p><strong>Informe de seguimiento</strong>: todo lo que se revisó en el periodo, aunque la alerta ya no esté activa.</p>
       <div class="report-filters">
@@ -92,7 +107,8 @@ const RESULTADOS = ['Se habló con el químico', 'Error justificado', 'Se corrig
         [filas]="filasRevisadas()" vacio="No se revisó ninguna alerta en este periodo." />
     </section>
   `,
-  styles: [contadores, `.revision-form { margin-bottom: 12px; } .revision-form p { margin: 4px 0; } .revision-form input { min-width: 280px; }
+  styles: [contadores, `.caducados { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 12px; } summary { cursor: pointer; }
+    .revision-form { margin-bottom: 12px; } .revision-form p { margin: 4px 0; } .revision-form input { min-width: 280px; }
     .revision-form ul { margin: 4px 0 0; font-size: 13px; }`],
 })
 export class AlertasAuditoria {
@@ -126,17 +142,33 @@ export class AlertasAuditoria {
     { id: 'fecha', titulo: 'Cuándo se revisó' }, { id: 'usuario', titulo: 'Quién la revisó' }, { id: 'titulo', titulo: 'Alerta' },
     { id: 'detalle', titulo: 'Detalle' }, { id: 'resultado', titulo: 'Qué se hizo' }, { id: 'nota', titulo: 'Nota' },
   ];
-  readonly visibles = computed(() => this.datos().filter((a) =>
+  /** Las alertas por revisar; los avisos de lotes por caducar no cuentan aquí. */
+  readonly alertas = computed(() => this.datos().filter((a) => a.gravedad !== 'AVISO'));
+  readonly porCaducar = computed<Fila[]>(() => this.datos().filter((a) => a.gravedad === 'AVISO')
+    .map((a) => ({ clave: a.clave, lote: a.lote, detalle: a.detalle, quien: a.quien })));
+  readonly columnasPorCaducar: Columna[] = [
+    { id: 'clave', titulo: 'Clave' }, { id: 'lote', titulo: 'Lote' }, { id: 'detalle', titulo: 'Cuánto le queda' }, { id: 'quien', titulo: 'Responsable' },
+  ];
+  /** Lo caducado que no se ha terminado, por tipo: sigue en existencia, sin acta, sin recibir o sin firmar. */
+  readonly caducados = computed(() => {
+    const m = new Map<string, number>();
+    for (const a of this.alertas()) {
+      if (!a.revision && CADUCADO_SIN_TERMINAR.includes(a.tipo)) m.set(nombreTipo(a), (m.get(nombreTipo(a)) ?? 0) + 1);
+    }
+    return [...m.entries()];
+  });
+  readonly visibles = computed(() => this.alertas().filter((a) =>
     this.estado() === 'TODAS' || (this.estado() === 'PENDIENTES') === !a.revision));
   readonly porTipo = computed(() => {
     const m = new Map<string, number>();
     for (const a of this.visibles()) m.set(nombreTipo(a), (m.get(nombreTipo(a)) ?? 0) + 1);
     return [...m.entries()];
   });
-  readonly pendientes = computed(() => this.datos().filter((a) => !a.revision).length);
-  readonly graves = computed(() => this.datos().filter((a) => !a.revision && a.gravedad === 'ALTA').length);
+  readonly graficaTipo = computed(() => sumarPor(this.visibles(), nombreTipo));
+  readonly pendientes = computed(() => this.alertas().filter((a) => !a.revision).length);
+  readonly graves = computed(() => this.alertas().filter((a) => !a.revision && a.gravedad === 'ALTA').length);
   readonly filas = computed<Fila[]>(() => this.visibles().filter((a) => !this.tipo() || nombreTipo(a) === this.tipo()).map((a) => ({
-    llave: a.llave, gravedad: a.gravedad === 'ALTA' ? 'Alta' : 'Media', titulo: a.titulo, detalle: a.detalle, quien: a.quien, clave: a.clave,
+    llave: a.llave, gravedad: GRAVEDAD[a.gravedad], titulo: a.titulo, detalle: a.detalle, quien: a.quien, clave: a.clave,
     lote: a.lote, folio: a.folio, fecha: fechaHora(a.fecha),
     seguimiento: a.revision ? `${a.revision.resultado} · ${a.revision.usuario}, ${fechaHora(a.revision.fecha)}` : null,
   })));
@@ -158,6 +190,11 @@ export class AlertasAuditoria {
       next: (l) => { this.revisadas.set(l); this.periodoRevisadas.set(periodoTexto(this.desde(), this.hasta())); },
       error: (e) => this.error.set(e?.error?.mensaje ?? 'No se pudo consultar el seguimiento.'),
     });
+  }
+
+  ver(tipo: string): void {
+    this.estado.set('PENDIENTES');
+    this.tipo.set(tipo);
   }
 
   elegir(f: Fila): void {

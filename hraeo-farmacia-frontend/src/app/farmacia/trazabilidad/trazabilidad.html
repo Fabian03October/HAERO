@@ -117,6 +117,7 @@
                 <h2>{{ modo() === 'RECETA' ? 'Receta y surtido' : modo() === 'LOTE' ? 'Del pedido al paciente' : 'Entregas del paciente' }}</h2>
               </div>
               <div class="en-linea">
+                <button class="btn secondary" type="button" (click)="dibujo.set(!dibujo())">{{ dibujo() ? 'Ver en tablas' : 'Ver dibujo' }}</button>
                 <button class="btn secondary" type="button" [disabled]="buscando() || consultaActualAgregada()" (click)="agregarConsultaActual()">
                   {{ consultaActualAgregada() ? 'Agregado al reporte' : 'Agregar al reporte' }}
                 </button>
@@ -125,7 +126,10 @@
               </div>
             </div>
             <!-- La línea de tiempo solo con datos de SICOMED; lo que viene solo de Intelisis se muestra en tablas. -->
-            @if (mostrarLinea()) {
+            @if (dibujo()) {
+              <app-camino-visual [porLote]="modo() === 'LOTE'" [pasos]="recorrido()" [entregas]="entregasFiltradas()" [sinPacientes]="enAlmacen"
+                (verPaciente)="verPacienteDe($any($event))" (verLote)="verLote($event.lote, $event.clave)" />
+            } @else if (mostrarLinea()) {
               <ol class="recorrido">
                 @for (paso of recorrido(); track paso.etapa) {
                   <li [class.hecho]="!!paso.fuente">
@@ -224,6 +228,7 @@
           }
         }
 
+          @if (!dibujo() || !modo()) {
           <section class="card">
             <div class="card-heading">
               <div>
@@ -286,6 +291,7 @@
               <p class="hint">Las entregas desde que Farmacia usa SICOMED salen de SICOMED; las anteriores, de las bajas de Farmacia en Intelisis (el paciente es el nombre registrado en la baja).</p>
             }
           </section>
+          }
       </div>
     </main>
   </div>

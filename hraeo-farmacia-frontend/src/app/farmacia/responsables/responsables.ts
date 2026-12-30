@@ -1,15 +1,14 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { forkJoin, of } from 'rxjs';
+import { forkJoin } from 'rxjs';
 import { ROL_ETIQUETA, Session } from '../../auth/session';
 import { Topbar } from '../../shared/topbar/topbar';
 import { Sidebar } from '../../shared/sidebar/sidebar';
 import { mensajeDeError } from '../../almacen/almacen-api';
-import { FARMACIA_MENU } from '../farmacia-nav';
-import { SUPERVISION_MENU } from '../../supervision/supervision-nav';
+import { menuSupervision } from '../../supervision/supervision-nav';
 import { Asignacion, ClaveSinResponsable, ConteoRegistrado, Quimico, ResponsablesApi } from './responsables-api';
 
-// HU59: la jefa de área asigna a cada químico las claves que tiene a su cargo; los demás solo consultan.
+// HU59: desde Supervisión, la jefa de área o el jefe general asignan a cada químico las claves que tiene a su cargo.
 @Component({
   selector: 'app-responsables',
   imports: [FormsModule, Topbar, Sidebar],
@@ -19,11 +18,10 @@ import { Asignacion, ClaveSinResponsable, ConteoRegistrado, Quimico, Responsable
 export class Responsables {
   protected readonly session = inject(Session);
   protected readonly rolEtiqueta = ROL_ETIQUETA;
-  readonly items = this.session.usuarioActual()?.rol === 'SUPERVISION' ? SUPERVISION_MENU : FARMACIA_MENU;
+  readonly items = menuSupervision(this.session.usuarioActual()?.puesto);
   private readonly api = inject(ResponsablesApi);
 
-  readonly puedeAsignar = this.session.usuarioActual()?.rol === 'FARMACIA'
-    && ['JEFA_AREA', 'JEFE_GENERAL'].includes(this.session.usuarioActual()?.puesto ?? '');
+  readonly puedeAsignar = ['JEFA_AREA', 'JEFE_GENERAL'].includes(this.session.usuarioActual()?.puesto ?? '');
 
   readonly asignaciones = signal<Asignacion[]>([]);
   readonly sinResponsable = signal<ClaveSinResponsable[]>([]);
@@ -62,9 +60,7 @@ export class Responsables {
 
   cargar(): void {
     this.cargando.set(true);
-    // Conteo a ciegas: Farmacia no ve lo contado contra el sistema (el servidor le da 403).
-    const conteos = this.session.usuarioActual()?.rol === 'SUPERVISION' ? this.api.conteos() : of([] as ConteoRegistrado[]);
-    forkJoin([this.api.asignaciones(), this.api.sinResponsable(), this.api.quimicos(), conteos]).subscribe({
+    forkJoin([this.api.asignaciones(), this.api.sinResponsable(), this.api.quimicos(), this.api.conteos()]).subscribe({
       next: ([a, s, q, c]) => {
         this.conteos.set(c);
         this.asignaciones.set(a);

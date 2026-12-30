@@ -2,7 +2,6 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AuditoriaApi } from './auditoria-api';
 import { Columna, Fila, TablaReporte } from './tabla-reporte';
-import { ConteoRegistrado, ResponsablesApi } from '../../farmacia/responsables/responsables-api';
 import { fechaHora, dia, contadores } from './auditoria-comun';
 
 interface Responsable { clave: string; descripcion: string; piezas: number; responsable: string | null; desde: string | null; asignadoPor: string | null }
@@ -36,13 +35,6 @@ interface PeriodoResponsable { responsable: string; desde: string; asignadoPor: 
           vacio="Esta clave nunca ha tenido responsable." />
       }
     </section>
-    <section class="card">
-      <p>Conteos de los químicos (últimos 30 días). Cuentan a ciegas: ellos no ven lo que dice el sistema ni la diferencia, solo Auditoría.
-        Los que no cuadran también salen en Alertas de auditoría.</p>
-      <label><input type="checkbox" [ngModel]="soloDiferencias()" (ngModelChange)="soloDiferencias.set($event)" /> Solo los que no cuadran</label>
-      <app-tabla-reporte id="conteos-auditoria" titulo="Conteos de los químicos" [columnas]="columnasConteos" [filas]="filasConteos()"
-        [resaltar]="marcarConteo" vacio="Ningún químico ha contado en estos días." />
-    </section>
   `,
   styles: [contadores],
 })
@@ -50,16 +42,6 @@ export class ResponsablesAuditoria {
   private readonly api = inject(AuditoriaApi);
   readonly datos = signal<Responsable[]>([]);
   readonly historial = signal<PeriodoResponsable[]>([]);
-  readonly conteos = signal<ConteoRegistrado[]>([]);
-  readonly soloDiferencias = signal(false);
-  readonly marcarConteo = (f: Fila) => Number(f['diferencia']) < 0;
-  readonly columnasConteos: Columna[] = [
-    { id: 'dia', titulo: 'Día' }, { id: 'quimico', titulo: 'Químico' }, { id: 'clave', titulo: 'Clave' }, { id: 'lote', titulo: 'Lote' },
-    { id: 'estante', titulo: 'Estante' }, { id: 'numero', titulo: 'Conteo' }, { id: 'cantidad', titulo: 'Contó', numero: true },
-    { id: 'sistema', titulo: 'Sistema', numero: true }, { id: 'diferencia', titulo: 'Diferencia', numero: true }, { id: 'registradoEn', titulo: 'Registrado' },
-  ];
-  readonly filasConteos = computed<Fila[]>(() => this.conteos().filter((c) => !this.soloDiferencias() || c.cantidad !== c.sistema)
-    .map((c) => ({ ...c, dia: dia(c.dia), diferencia: c.cantidad - c.sistema, registradoEn: fechaHora(c.registradoEn) })));
   readonly buscar = signal('');
   readonly elegida = signal('');
   readonly marcar = (f: Fila) => !f['responsable'];
@@ -81,7 +63,6 @@ export class ResponsablesAuditoria {
 
   constructor() {
     this.api.get<Responsable[]>('responsables').subscribe({ next: (l) => this.datos.set(l), error: () => {} });
-    inject(ResponsablesApi).conteos().subscribe({ next: (l) => this.conteos.set(l), error: () => {} });
   }
 
   verHistorial(f: Fila): void {

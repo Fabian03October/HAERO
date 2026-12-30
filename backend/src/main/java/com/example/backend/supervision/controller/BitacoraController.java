@@ -21,8 +21,11 @@ public class BitacoraController {
 
     private final ServicioBitacora servicio;
     private final ServicioAlertasAuditoria alertas;
+    private final com.example.backend.farmacia.service.ServicioResponsables responsables;
 
-    public BitacoraController(ServicioBitacora servicio, ServicioAlertasAuditoria alertas) {
+    public BitacoraController(ServicioBitacora servicio, ServicioAlertasAuditoria alertas,
+                              com.example.backend.farmacia.service.ServicioResponsables responsables) {
+        this.responsables = responsables;
         this.servicio = servicio;
         this.alertas = alertas;
     }
@@ -65,6 +68,15 @@ public class BitacoraController {
     @GetMapping("/responsables/historial")
     public List<ServicioBitacora.PeriodoResponsable> historialResponsable(@RequestParam String clave) {
         return servicio.historialResponsable(clave);
+    }
+
+    /** Quién contó sus claves cada día, quién no y qué contestó. */
+    @GetMapping("/responsables/conteo-por-dia")
+    public List<com.example.backend.farmacia.service.ServicioResponsables.ConteoDelDia> conteoPorDia(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta) {
+        com.example.backend.supervision.service.ServicioAuditoria.validarPeriodo(desde, hasta);
+        return responsables.conteoPorDia(desde, hasta);
     }
 
     @GetMapping("/errores")

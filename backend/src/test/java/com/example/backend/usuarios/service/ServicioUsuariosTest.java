@@ -254,6 +254,24 @@ class ServicioUsuariosTest {
     }
 
     @Test
+    void cadaAuxiliarDeSupervisionSoloEntraASuSeccion() {
+        String auditoria = "AUXILIAR_AUDITORIA", transparencia = "AUXILIAR_TRANSPARENCIA", contabilidad = "AUXILIAR_CONTABILIDAD";
+        assertThat(java.util.List.of("/api/supervision/alertas", "/api/supervision/pacientes/desglose", "/api/supervision/transparencia/inventario",
+                "/api/farmacia/trazabilidad/lotes", "/api/farmacia/documentos-firmados/todos", "/api/farmacia/responsables/conteos", "/api/almacen/caducados",
+                "/api/usuarios/me/contrasena")).noneMatch(r -> ServicioPermisos.fueraDeSuSeccion("SUPERVISION", auditoria, r));
+        assertThat(java.util.List.of("/api/supervision/transparencia/datos-compra", "/api/supervision/transparencia/inventario-x", "/api/farmacia/inventario",
+                "/api/almacen/existencias")).allMatch(r -> ServicioPermisos.fueraDeSuSeccion("SUPERVISION", auditoria, r));
+        assertThat(ServicioPermisos.fueraDeSuSeccion("SUPERVISION", transparencia, "/api/supervision/transparencia/carta-canje/lotes")).isFalse();
+        assertThat(java.util.List.of("/api/supervision/alertas", "/api/supervision/bitacora", "/api/farmacia/inventario"))
+                .allMatch(r -> ServicioPermisos.fueraDeSuSeccion("SUPERVISION", transparencia, r));
+        assertThat(ServicioPermisos.fueraDeSuSeccion("SUPERVISION", contabilidad, "/api/supervision/alertas")).isTrue();
+        // El jefe general y quien no es auxiliar ven todo; en las otras áreas no cambia nada.
+        assertThat(ServicioPermisos.fueraDeSuSeccion("SUPERVISION", "JEFE_GENERAL", "/api/supervision/bitacora")).isFalse();
+        assertThat(ServicioPermisos.fueraDeSuSeccion("SUPERVISION", "DESPACHADOR", "/api/almacen/existencias")).isFalse();
+        assertThat(ServicioPermisos.fueraDeSuSeccion("ALMACEN", auditoria, "/api/almacen/existencias")).isFalse();
+    }
+
+    @Test
     void editarUsuario_conTurnoInvalido_lanza400() {
         EditarUsuarioRequest request = new EditarUsuarioRequest();
         request.setCorreo("jperez.nuevo@hraeo.test");

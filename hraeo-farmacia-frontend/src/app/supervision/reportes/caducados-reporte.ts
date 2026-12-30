@@ -4,6 +4,7 @@ import { Session } from '../../auth/session';
 import { DocumentoFirmado, DocumentosFirmadosApi } from '../../shared/documento-firmado/documentos-firmados-api';
 import { AuditoriaApi, SIN_FUENTE, mesActual, periodoTexto, filtroGuardado } from './auditoria-api';
 import { veePacientes } from './entradas-salidas';
+import { GraficaBarras, Serie, sumarPor } from './grafica-barras';
 import { Columna, Fila, TablaReporte } from './tabla-reporte';
 
 interface Caducado {
@@ -37,7 +38,7 @@ function paso(c: Caducado): string {
 // Caducados con trazabilidad: general por clave (los lotes sumados) → por lote con toda su cadena → pacientes a los que se les dio.
 @Component({
   selector: 'app-caducados-reporte',
-  imports: [FormsModule, TablaReporte],
+  imports: [FormsModule, GraficaBarras, TablaReporte],
   styleUrls: ['../../almacen/recepcion-almacen/recepcion-comun.css', '../../almacen/despacho/despacho-comun.css', './reportes.css'],
   template: `
     <header class="screen-heading">
@@ -84,6 +85,13 @@ function paso(c: Caducado): string {
       }
       @switch (vista()) {
         @case ('CLAVE') {
+          <div class="graficas">
+            <app-grafica-barras titulo="Farmacia: piezas caducadas por clave" [filas]="porClave()" [series]="seriePiezas" etiqueta="clave" detalle="descripcion"
+              [clicable]="true" (elegir)="verLotes($event)" />
+            <app-grafica-barras titulo="Almacén: cajas caducadas por clave" [filas]="porClave()" [series]="serieCajas" etiqueta="clave" detalle="descripcion"
+              [clicable]="true" (elegir)="verLotes($event)" />
+            <app-grafica-barras titulo="En qué paso va cada baja" [filas]="graficaPaso()" [series]="serieBajas" />
+          </div>
           <app-tabla-reporte id="caducados-clave" titulo="Caducados por clave" [periodo]="periodo()" [columnas]="columnasClave"
             [filas]="porClave()" [clicable]="true" [resaltar]="marcarClave" (elegir)="verLotes($event)" vacio="No caducó nada en este periodo." />
         }
@@ -120,6 +128,9 @@ export class CaducadosReporte {
   readonly marcarClave = (f: Fila) => Number(f['sinActa']) > 0 || Number(f['sinFirma']) > 0 || Number(f['diferencias']) > 0;
   readonly marcarLote = (f: Fila) => f['firmada'] === 'Falta' || !!f['diferencia'] || String(f['paso']).startsWith('El acta se deshizo');
 
+  readonly seriePiezas: Serie[] = [{ id: 'piezas', titulo: 'Piezas' }];
+  readonly serieCajas: Serie[] = [{ id: 'cajas', titulo: 'Cajas' }];
+  readonly serieBajas: Serie[] = [{ id: 'valor', titulo: 'Bajas' }];
   readonly columnasClave: Columna[] = [
     { id: 'clave', titulo: 'Clave' }, { id: 'descripcion', titulo: 'Medicamento' }, { id: 'lotes', titulo: 'Lotes', numero: true },
     { id: 'piezas', titulo: 'Farmacia (piezas)', numero: true }, { id: 'cajas', titulo: 'Almacén (cajas)', numero: true },
@@ -148,6 +159,7 @@ export class CaducadosReporte {
   private readonly filtrados = computed(() => this.datos().filter((c) =>
     (!this.clave().trim() || c.clave === this.clave().trim()) && (!this.lote().trim() || c.lote === this.lote().trim())));
 
+  readonly graficaPaso = computed(() => sumarPor(this.filtrados(), paso));
   readonly porClave = computed<Fila[]>(() => {
     const grupos = new Map<string, Caducado[]>();
     for (const c of this.filtrados()) grupos.set(c.clave, [...(grupos.get(c.clave) ?? []), c]);

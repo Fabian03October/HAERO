@@ -84,6 +84,8 @@ public class SecurityConfig {
                         // Conteo a ciegas: lo contado contra el sistema solo lo ve Supervisión (auditoría), nunca Farmacia.
                         .requestMatchers(HttpMethod.GET, "/api/farmacia/responsables/conteos").hasRole("SUPERVISION")
                         .requestMatchers(HttpMethod.GET, "/api/farmacia/**").hasAnyRole("FARMACIA", "SUPERVISION")
+                        // Las claves a cargo de cada químico se asignan desde Supervisión (el servicio revisa el puesto).
+                        .requestMatchers(HttpMethod.PUT, "/api/farmacia/responsables").hasRole("SUPERVISION")
                         .requestMatchers("/api/farmacia/**").hasRole("FARMACIA")
                         // Reportes de auditoría y transparencia (HU62–HU72): solo Supervisión.
                         .requestMatchers("/api/supervision/**").hasRole("SUPERVISION")

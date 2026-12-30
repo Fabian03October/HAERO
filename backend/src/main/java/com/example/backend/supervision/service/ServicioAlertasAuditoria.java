@@ -385,7 +385,45 @@ public class ServicioAlertasAuditoria {
                     + ultimo.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")), rs.getString(1), null, null, null, null));
         }, Date.valueOf(inicio), matutino[0], vespertino[0], matutino[1], vespertino[1]);
 
-        a.sort(Comparator.comparing((Alerta x) -> "ALTA".equals(x.gravedad()) ? 0 : 1)
+        // 16. Claves en desabasto: faltaron a pacientes en los últimos días y Farmacia sigue sin existencia vigente. La fecha es la
+        // última vez que faltó: si vuelve a faltarle a alguien, es otra alerta.
+        jdbc.query("""
+                SELECT z.*, u.nombre_completo FROM (
+                    SELECT x.clave, MAX(m.nombre_generico) AS nombre, COUNT(DISTINCT COALESCE(x.paciente_expediente, x.paciente_nombre)) AS pacientes,
+                           SUM(x.piezas) AS piezas, MAX(x.fecha) AS ultima,
+                           (SELECT COALESCE(SUM(e.cantidad_cajas), 0) FROM existencia e JOIN lote l ON l.id = e.lote_id
+                            WHERE l.medicamento_clave = x.clave AND l.caducidad > ?) AS cajas
+                    FROM (""" + ServicioAuditoria.DESABASTO_SQL + """
+                    ) x JOIN medicamento m ON m.clave = x.clave
+                    WHERE NOT EXISTS (SELECT 1 FROM farmacia_lote fl WHERE fl.medicamento_clave = x.clave AND fl.piezas > 0 AND fl.caducidad > ?)
+                    GROUP BY x.clave) z
+                LEFT JOIN clave_responsable cr ON cr.medicamento_clave = z.clave LEFT JOIN usuario u ON u.id = cr.usuario_id""", rs -> {
+            long cajas = rs.getLong(6);
+            a.add(new Alerta(cajas == 0 ? "ALTA" : "MEDIA", "DESABASTO", "Clave en desabasto", rs.getString(2) + ": faltaron " + rs.getLong(4)
+                    + " piezas a " + rs.getInt(3) + (rs.getInt(3) == 1 ? " paciente" : " pacientes") + " en " + diasParaAlerta + " días. "
+                    + (cajas == 0 ? "Tampoco hay en Almacén" : "En Almacén hay " + cajas + " cajas: falta que lleguen a Farmacia"),
+                    rs.getString(7), rs.getString(1), null, null, rs.getTimestamp(5).toLocalDateTime()));
+        }, Date.valueOf(hoy), Date.valueOf(inicio), Date.valueOf(hoy.plusDays(1)), Date.valueOf(hoy));
+        // 17. Lotes con existencia que caducan en 3 meses o menos (AVISO: solo informa cuánto les queda, no cuenta como alerta por
+        // revisar) y los que ya caducaron y nadie ha dado de baja (ALTA).
+        jdbc.query("""
+                SELECT z.*, u.nombre_completo FROM (
+                    SELECT x.clave, MAX(m.nombre_generico) AS nombre, x.lote, MIN(x.caducidad) AS caducidad, SUM(x.piezas) AS piezas, SUM(x.cajas) AS cajas
+                    FROM (""" + ServicioTransparencia.LOTES_SQL + """
+                    ) x JOIN medicamento m ON m.clave = x.clave WHERE x.caducidad <= ? GROUP BY x.clave, x.lote) z
+                LEFT JOIN clave_responsable cr ON cr.medicamento_clave = z.clave LEFT JOIN usuario u ON u.id = cr.usuario_id ORDER BY z.caducidad, z.clave""", rs -> {
+            LocalDate caducidad = rs.getDate(4).toLocalDate();
+            boolean caducado = !caducidad.isAfter(hoy);
+            long piezas = rs.getLong(5), cajas = rs.getLong(6);
+            String donde = (piezas > 0 ? piezas + " piezas en Farmacia" : "") + (piezas > 0 && cajas > 0 ? " y " : "") + (cajas > 0 ? cajas + " cajas en Almacén" : "");
+            a.add(new Alerta(caducado ? "ALTA" : "AVISO", caducado ? "CADUCADO_EXISTENCIA" : "POR_CADUCAR",
+                    caducado ? "Lote caducado que sigue en existencia" : "Lote por caducar", rs.getString(2) + (caducado ? ": caducó el "
+                    : ": le quedan " + com.example.backend.farmacia.service.ServicioResponsables.tiempoRestante(hoy, caducidad) + ", caduca el ")
+                    + caducidad.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) + "; " + donde,
+                    rs.getString(7), rs.getString(1), rs.getString(3), null, null));
+        }, Date.valueOf(hoy.plusMonths(3)));
+
+        a.sort(Comparator.comparing((Alerta x) -> "ALTA".equals(x.gravedad()) ? 0 : "AVISO".equals(x.gravedad()) ? 2 : 1)
                 .thenComparing(Alerta::fecha, Comparator.nullsFirst(Comparator.reverseOrder())));
         Map<String, Revision> revisiones = new java.util.HashMap<>();
         jdbc.query("""

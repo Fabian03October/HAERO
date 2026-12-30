@@ -14,7 +14,8 @@ export interface LoteAContar {
 export interface ConteoRegistrado {
   dia: string; quimico: string; clave: string; lote: string; estante: string | null; numero: number; cantidad: number; sistema: number; registradoEn: string;
 }
-export interface LotePorCaducar { clave: string; medicamento: string; lote: string; caducidad: string; piezas: number }
+export interface RespuestaConteo { respuesta: 'DESPUES' | 'HOY_NO' | null; motivo: string | null }
+export interface LotePorCaducar { clave: string; medicamento: string; lote: string; caducidad: string; piezas: number; restante: string }
 
 /** HU59: químicos responsables por clave. */
 @Injectable({ providedIn: 'root' })
@@ -33,6 +34,11 @@ export class ResponsablesApi {
   miConteo(): Observable<LoteAContar[]> { return this.http.get<LoteAContar[]>(`${this.base}/mi-conteo`, this.cabeceras()); }
   contar(loteId: number, numero: number, cantidad: number): Observable<LoteAContar> {
     return this.http.put<LoteAContar>(`${this.base}/mi-conteo`, { loteId, numero, cantidad }, this.cabeceras());
+  }
+  /** Lo que contestó hoy a "¿Quieres contar tus claves?" (null = nada todavía). */
+  respuestaDeHoy(): Observable<RespuestaConteo> { return this.http.get<RespuestaConteo>(`${this.base}/mi-conteo/respuesta`, this.cabeceras()); }
+  responderConteo(respuesta: 'DESPUES' | 'HOY_NO', motivo?: string): Observable<RespuestaConteo> {
+    return this.http.post<RespuestaConteo>(`${this.base}/mi-conteo/respuesta`, { respuesta, motivo }, this.cabeceras());
   }
   conteos(): Observable<ConteoRegistrado[]> { return this.http.get<ConteoRegistrado[]>(`${this.base}/conteos`, this.cabeceras()); }
   asignar(usuarioId: number | null, claves: string[], motivo?: string): Observable<number> {

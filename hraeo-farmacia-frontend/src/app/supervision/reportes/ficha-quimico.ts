@@ -5,8 +5,9 @@ import { forkJoin } from 'rxjs';
 import { PUESTO_ETIQUETA, Puesto } from '../../admin/usuarios-api';
 import { AuditoriaApi, periodoTexto } from './auditoria-api';
 import { COLUMNAS_MOVIMIENTOS, Movimiento, filaMovimiento } from './bitacora';
+import { GraficaBarras, sumarPor } from './grafica-barras';
 import { Columna, Fila, TablaReporte } from './tabla-reporte';
-import { fechaHora, contadores, Caso, Alerta, Persona, hace } from './auditoria-comun';
+import { GRAVEDAD, fechaHora, contadores, Caso, Alerta, Persona, hace } from './auditoria-comun';
 
 interface Ficha {
   id: number; nombre: string; usuario: string; rol: string; puesto: string | null; turno: string | null; activo: boolean; ultimoAcceso: string | null;
@@ -17,7 +18,7 @@ interface Ficha {
 // Ficha por químico: todo lo que hizo una persona en un periodo, para llamarla a auditoría sabiendo qué pasó.
 @Component({
   selector: 'app-ficha-quimico',
-  imports: [FormsModule, TablaReporte],
+  imports: [FormsModule, GraficaBarras, TablaReporte],
   styleUrls: ['../../almacen/recepcion-almacen/recepcion-comun.css', '../../almacen/despacho/despacho-comun.css', './reportes.css'],
   template: `
     <header class="screen-heading">
@@ -60,6 +61,10 @@ interface Ficha {
         </div>
       </section>
       <section class="card">
+        <div class="graficas">
+          <app-grafica-barras titulo="Qué hizo en el periodo" [filas]="graficaTipo()" />
+          <app-grafica-barras titulo="Sus errores e irregularidades" [filas]="graficaCasos()" />
+        </div>
         <app-tabla-reporte id="ficha-alertas" [titulo]="'Alertas de ' + f.nombre" [periodo]="'Últimos 30 días'" [columnas]="columnasAlertas"
           [filas]="filasAlertas()" vacio="Sin alertas activas." />
         <app-tabla-reporte id="ficha-casos" [titulo]="'Errores e irregularidades de ' + f.nombre" [periodo]="periodo()" [columnas]="columnasCasos"
@@ -101,10 +106,12 @@ export class FichaQuimico {
   readonly irregularidades = computed(() => this.casos().length - this.errores());
   readonly bajas = computed(() => Object.entries(this.ficha()?.bajas ?? {}));
   readonly filasAlertas = computed<Fila[]>(() => this.alertas().filter((a) => a.quien === this.ficha()?.nombre).map((a) => ({
-    gravedad: a.gravedad === 'ALTA' ? 'Alta' : 'Media', titulo: a.titulo, detalle: a.detalle, clave: a.clave, lote: a.lote, folio: a.folio,
+    gravedad: GRAVEDAD[a.gravedad], titulo: a.titulo, detalle: a.detalle, clave: a.clave, lote: a.lote, folio: a.folio,
     fecha: fechaHora(a.fecha), seguimiento: a.revision ? `${a.revision.resultado} · ${a.revision.usuario}` : 'Por revisar',
   })));
   readonly filasCasos = computed<Fila[]>(() => this.casos().map((c) => ({ ...c, fecha: fechaHora(c.fecha), categoria: c.categoria === 'ERROR' ? 'Error' : 'Irregularidad' })));
+  readonly graficaTipo = computed(() => sumarPor(this.movimientos(), (m) => m.tipo));
+  readonly graficaCasos = computed(() => sumarPor(this.casos(), (c) => c.tipo));
   readonly filasMovimientos = computed<Fila[]>(() => this.movimientos().map(filaMovimiento));
 
   constructor() {

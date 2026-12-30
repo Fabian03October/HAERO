@@ -11,7 +11,7 @@
           <div>
             <p class="eyebrow">Responsables</p>
             <h1>Químicos responsables por clave</h1>
-            <p class="hero-text">Cada clave tiene un químico a cargo: a él le llegan los avisos de caducidad de sus claves. {{ puedeAsignar ? 'Tú las asignas como jefa de área.' : 'Las asigna la jefa de área.' }}</p>
+            <p class="hero-text">Cada clave tiene un químico a cargo: a él le llegan los avisos de caducidad de sus claves. {{ puedeAsignar ? 'Elige al químico, agrega sus claves y guarda.' : 'Las asigna la jefa de área o el jefe general.' }}</p>
           </div>
         </header>
 
@@ -80,7 +80,6 @@
             </div>
           }
         </section>
-        @if (session.usuarioActual()?.rol === 'SUPERVISION') {
         <section class="card">
           <h2>Conteos de los químicos <small class="sub">(últimos 30 días)</small></h2>
           @if (!conteos().length) {
@@ -100,7 +99,6 @@
             </table>
           }
         </section>
-        }
       </div>
     </main>
   </div>

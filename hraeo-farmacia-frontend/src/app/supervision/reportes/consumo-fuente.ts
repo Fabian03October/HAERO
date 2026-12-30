@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AREAS_ENTREGA, AuditoriaApi, ConsumoFuente, SIN_FUENTE, mesActual, periodoTexto, filtroGuardado } from './auditoria-api';
+import { GraficaBarras, sumarPor } from './grafica-barras';
 import { Columna, Fila, TablaReporte } from './tabla-reporte';
 
 type Agrupar = 'DETALLE' | 'FUENTE' | 'CLAVE' | 'AREA';
@@ -9,7 +10,7 @@ type Agrupar = 'DETALLE' | 'FUENTE' | 'CLAVE' | 'AREA';
 // HU62 CA3: cuánto se consumió de cada fuente de financiamiento en un periodo, por clave y por área.
 @Component({
   selector: 'app-consumo-fuente',
-  imports: [FormsModule, RouterLink, TablaReporte],
+  imports: [FormsModule, RouterLink, GraficaBarras, TablaReporte],
   styleUrls: ['../../almacen/recepcion-almacen/recepcion-comun.css', '../../almacen/despacho/despacho-comun.css', './reportes.css'],
   template: `
     <header class="screen-heading">
@@ -49,6 +50,10 @@ type Agrupar = 'DETALLE' | 'FUENTE' | 'CLAVE' | 'AREA';
         <button type="button" class="export-button" (click)="consultar()" [disabled]="cargando()">{{ cargando() ? 'Consultando…' : 'Consultar' }}</button>
       </div>
       @if (error()) { <div class="message error">{{ error() }}</div> }
+      <div class="graficas">
+        <app-grafica-barras titulo="Piezas por fuente" [filas]="graficaFuente()" />
+        <app-grafica-barras titulo="Piezas por área" [filas]="graficaArea()" />
+      </div>
       <app-tabla-reporte id="consumo-fuente" titulo="Consumo por fuente de financiamiento" [periodo]="periodo()"
         [columnas]="columnas()" [filas]="filas()" [resaltar]="marcar" />
     </section>
@@ -70,6 +75,8 @@ export class ConsumoFuenteReporte {
 
   readonly fuentes = computed(() => [...new Set([...this.datos().map((d) => d.fuente), SIN_FUENTE])].sort());
   readonly sinFuente = computed(() => this.datos().filter((d) => d.fuente === SIN_FUENTE).reduce((t, d) => t + d.piezas, 0));
+  readonly graficaFuente = computed(() => sumarPor(this.datos(), (d) => d.fuente, (d) => d.piezas));
+  readonly graficaArea = computed(() => sumarPor(this.datos(), (d) => AREAS_ENTREGA[d.area] ?? d.area, (d) => d.piezas));
   readonly marcar = (f: Fila) => f['fuente'] === SIN_FUENTE;
 
   readonly columnas = computed<Columna[]>(() => {

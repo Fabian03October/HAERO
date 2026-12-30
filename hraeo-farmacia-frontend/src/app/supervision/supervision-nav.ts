@@ -1,75 +1,100 @@
+import { inject } from '@angular/core';
+import { CanActivateChildFn, Router } from '@angular/router';
+import { Session } from '../auth/session';
 import { ItemMenu } from '../shared/sidebar/sidebar';
 
-// Menú de Supervisión compartido por todas sus pantallas. Todo es de solo lectura:
-// Supervisión consulta, no registra movimientos.
-export const SUPERVISION_MENU: ItemMenu[] = [
+const AUD = '/supervision/auditoria';
+const TRANS = '/supervision/transparencia';
+
+// Lo que ha hecho cada persona. El jefe general lo tiene aparte; la auditora, dentro de su Auditoría.
+const PERSONAL: ItemMenu[] = [
+  { etiqueta: 'Movimientos', routerLink: `${AUD}/bitacora` },
+  { etiqueta: 'Ficha por químico', routerLink: `${AUD}/ficha` },
+  { etiqueta: 'Errores por químico', routerLink: `${AUD}/errores` },
+  { etiqueta: 'Quién contó', routerLink: `${AUD}/conteos` },
+];
+const REVISAR: ItemMenu[] = [
+  { etiqueta: 'Alertas de auditoría', routerLink: `${AUD}/alertas` },
+  { etiqueta: 'Caducados', routerLink: `${AUD}/caducados` },
+  { etiqueta: 'Documentos firmados', routerLink: '/supervision/reportes/documentos' },
+];
+const MEDICAMENTO: ItemMenu[] = [
+  { etiqueta: 'Trazabilidad', routerLink: `${AUD}/trazabilidad` },
+  { etiqueta: 'Inventario por folio', routerLink: `${AUD}/inventario` },
+  { etiqueta: 'Responsables por clave', routerLink: `${AUD}/responsables` },
+  { etiqueta: 'Entradas y salidas', routerLink: `${AUD}/entradas-salidas` },
+  { etiqueta: 'Consumo por fuente', routerLink: `${AUD}/consumo-fuente` },
+];
+const PACIENTES: ItemMenu[] = [
+  { etiqueta: 'Recetas surtidas', routerLink: `${AUD}/recetas` },
+  { etiqueta: 'Desabasto y sobreabasto', routerLink: `${AUD}/abasto` },
+];
+const TRANSPARENCIA: ItemMenu[] = [
+  { etiqueta: 'Reportes del instituto', routerLink: `${TRANS}/instituto` },
+  { etiqueta: 'Datos de compra por lote', routerLink: `${TRANS}/datos-compra` },
+  { etiqueta: 'Inventario y consumo por área', routerLink: `${TRANS}/inventario` },
+  { etiqueta: 'Recetas por clave', routerLink: `${TRANS}/recetas` },
+  { etiqueta: 'Carta canje', routerLink: `${TRANS}/carta-canje` },
+];
+
+// Jefe general: todo, agrupado por área. Contabilidad se agrega cuando existan sus pantallas (las hacen otros compañeros).
+const MENU_JEFE: ItemMenu[] = [
   { etiqueta: 'Inicio', routerLink: '/supervision', icono: 'inicio' },
-  { etiqueta: 'Alertas de stock', routerLink: '/supervision/alertas', icono: 'alertas' },
-  { etiqueta: 'CPM por clave', routerLink: '/supervision/cpm', icono: 'grafica' },
+  { etiqueta: 'Personal', icono: 'usuarios', hijos: PERSONAL },
   {
-    etiqueta: 'Consultas',
-    icono: 'consultas',
-    routerLink: '/supervision/consultas',
-    hijos: [
-      { etiqueta: 'Existencias', routerLink: '/supervision/consultas/existencias' },
-      { etiqueta: 'Salidas registradas', routerLink: '/supervision/consultas/salidas' },
-      { etiqueta: 'Préstamos y transferencias', routerLink: '/supervision/consultas/prestamos' },
-      { etiqueta: 'SICOMED contra Intelisis', routerLink: '/supervision/consultas/intelisis' },
-    ],
+    etiqueta: 'Auditoría', icono: 'grafica', routerLink: AUD,
+    hijos: [{ etiqueta: 'Revisar' }, ...REVISAR, { etiqueta: 'Medicamento' }, ...MEDICAMENTO, { etiqueta: 'Pacientes' }, ...PACIENTES],
   },
   {
-    // HU57: lo de Farmacia, de solo consulta.
-    // shortcut: Transparencia y Contabilidad ven aquí Surtidos aunque el servidor les niega los pacientes (403); ocultarlos si estorba.
-    etiqueta: 'Farmacia',
-    icono: 'ventanilla',
-    routerLink: '/supervision/farmacia',
+    etiqueta: 'Farmacia', icono: 'ventanilla', routerLink: '/supervision/farmacia',
     hijos: [
       { etiqueta: 'Existencias de Farmacia', routerLink: '/supervision/farmacia/existencias' },
+      { etiqueta: 'Asignar claves a químicos', routerLink: '/supervision/farmacia/responsables' },
       { etiqueta: 'Surtidos y hojas de baja', routerLink: '/supervision/farmacia/hojas-baja' },
     ],
   },
   {
-    // HU62–HU69: reportes de auditoría.
-    etiqueta: 'Auditoría',
-    icono: 'grafica',
-    routerLink: '/supervision/auditoria',
+    etiqueta: 'Almacén', icono: 'consultas', routerLink: '/supervision/consultas',
     hijos: [
-      { etiqueta: 'Alertas de auditoría', routerLink: '/supervision/auditoria/alertas' },
-      { etiqueta: 'Errores por químico', routerLink: '/supervision/auditoria/errores' },
-      { etiqueta: 'Ficha por químico', routerLink: '/supervision/auditoria/ficha' },
-      { etiqueta: 'Bitácoras', routerLink: '/supervision/auditoria/bitacora' },
-      { etiqueta: 'Trazabilidad del medicamento', routerLink: '/supervision/auditoria/trazabilidad' },
-      { etiqueta: 'Caducados', routerLink: '/supervision/auditoria/caducados' },
-      { etiqueta: 'Responsables por clave', routerLink: '/supervision/auditoria/responsables' },
-      { etiqueta: 'Inventario', routerLink: '/supervision/auditoria/inventario' },
-      { etiqueta: 'Consumo por fuente', routerLink: '/supervision/auditoria/consumo-fuente' },
-      { etiqueta: 'Entradas y salidas', routerLink: '/supervision/auditoria/entradas-salidas' },
-      { etiqueta: 'Recetas surtidas', routerLink: '/supervision/auditoria/recetas' },
-      { etiqueta: 'Desabasto y sobreabasto', routerLink: '/supervision/auditoria/abasto' },
-    ],
-  },
-  {
-    // HU67–HU71: Transparencia y carta canje.
-    etiqueta: 'Transparencia',
-    icono: 'reportes',
-    routerLink: '/supervision/transparencia',
-    hijos: [
-      { etiqueta: 'Reportes del instituto', routerLink: '/supervision/transparencia/instituto' },
-      { etiqueta: 'Datos de compra por lote', routerLink: '/supervision/transparencia/datos-compra' },
-      { etiqueta: 'Inventario y consumo por área', routerLink: '/supervision/transparencia/inventario' },
-      { etiqueta: 'Recetas por clave', routerLink: '/supervision/transparencia/recetas' },
-      { etiqueta: 'Carta canje', routerLink: '/supervision/transparencia/carta-canje' },
-    ],
-  },
-  {
-    etiqueta: 'Reportes',
-    icono: 'reportes',
-    routerLink: '/supervision/reportes',
-    hijos: [
-      { etiqueta: 'Mermas por caducidad', routerLink: '/supervision/reportes/mermas' },
-      { etiqueta: 'Trazabilidad de canjes', routerLink: '/supervision/reportes/canjes' },
+      { etiqueta: 'Existencias', routerLink: '/supervision/consultas/existencias' },
+      { etiqueta: 'CPM por clave', routerLink: '/supervision/cpm' },
+      { etiqueta: 'Salidas registradas', routerLink: '/supervision/consultas/salidas' },
+      { etiqueta: 'Préstamos y transferencias', routerLink: '/supervision/consultas/prestamos' },
       { etiqueta: 'Otras instituciones', routerLink: '/supervision/reportes/instituciones' },
-      { etiqueta: 'Documentos firmados', routerLink: '/supervision/reportes/documentos' },
+      { etiqueta: 'Trazabilidad de canjes', routerLink: '/supervision/reportes/canjes' },
     ],
   },
+  { etiqueta: 'Transparencia', icono: 'reportes', routerLink: TRANS, hijos: TRANSPARENCIA },
 ];
+
+// Cada auxiliar solo ve lo suyo (el servidor también lo exige: ServicioPermisos.fueraDeSuSeccion).
+const MENU_AUXILIAR: Record<string, ItemMenu[]> = {
+  AUXILIAR_AUDITORIA: [
+    { etiqueta: 'Revisar', icono: 'alertas', hijos: REVISAR },
+    { etiqueta: 'Personal', icono: 'usuarios', hijos: PERSONAL },
+    { etiqueta: 'Medicamento', icono: 'consultas', hijos: MEDICAMENTO },
+    { etiqueta: 'Pacientes', icono: 'ventanilla', hijos: PACIENTES },
+  ],
+  AUXILIAR_TRANSPARENCIA: [{ etiqueta: 'Transparencia', icono: 'reportes', routerLink: TRANS, hijos: TRANSPARENCIA }],
+  AUXILIAR_CONTABILIDAD: [{ etiqueta: 'Inicio', routerLink: '/supervision', icono: 'inicio' }],
+};
+
+/** Menú de Supervisión según el puesto; quien no es auxiliar ve todo. */
+export function menuSupervision(puesto: string | undefined): ItemMenu[] {
+  return MENU_AUXILIAR[puesto ?? ''] ?? MENU_JEFE;
+}
+
+/** A dónde se manda a ese puesto si abre una pantalla que no le toca; null si sí puede verla. */
+export function destinoSiNoLeToca(puesto: string | undefined, url: string): string | null {
+  const menu = MENU_AUXILIAR[puesto ?? ''];
+  if (!menu) return null;
+  const rutas = menu.flatMap((g) => (g.hijos ?? [g]).map((i) => i.routerLink!));
+  return rutas.includes(url.split(/[?#]/)[0]) ? null : rutas[0];
+}
+
+export const puestoGuard: CanActivateChildFn = (_, state) => {
+  const session = inject(Session);
+  session.restaurarSesion();
+  const destino = destinoSiNoLeToca(session.usuarioActual()?.puesto, state.url);
+  return destino ? inject(Router).parseUrl(destino) : true;
+};

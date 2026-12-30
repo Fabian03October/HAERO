@@ -34,7 +34,8 @@ public class ServicioResponsables {
     public record Quimico(long id, String nombre) {
     }
 
-    public record LotePorCaducar(String clave, String medicamento, String lote, LocalDate caducidad, int piezas) {
+    /** restante = cuánto le queda ("2 meses y 5 días"). */
+    public record LotePorCaducar(String clave, String medicamento, String lote, LocalDate caducidad, int piezas, String restante) {
     }
 
     /** HU60: un lote de mis claves con lo contado hoy (null = aún no). Conteo a ciegas: lo que dice el sistema no se le manda al químico. */
@@ -93,6 +94,56 @@ public class ServicioResponsables {
                     VALUES (?, ?, ?, ?, ?, ?, ?)""", loteId, usuarioId, java.sql.Date.valueOf(LocalDate.now()), numero, cantidad, lote.sistema(), ahora);
         }
         return miConteo(nombreUsuario).stream().filter(l -> l.loteId() == loteId).findFirst().orElseThrow();
+    }
+
+    /** Lo último que contestó hoy a "¿Quieres contar tus claves?": DESPUES o HOY_NO; null si no ha contestado. */
+    public String respuestaDeHoy(String nombreUsuario) {
+        return haero.queryForList("""
+                SELECT TOP 1 r.respuesta FROM conteo_responsable_respuesta r JOIN usuario u ON u.id = r.usuario_id
+                WHERE u.nombre_usuario = ? AND r.dia = ? ORDER BY r.id DESC""", String.class, nombreUsuario, java.sql.Date.valueOf(LocalDate.now()))
+                .stream().findFirst().orElse(null);
+    }
+
+    /** Guarda "Después" u "Hoy no" (el motivo es opcional) de un químico con claves a su cargo. */
+    public void responder(String nombreUsuario, String respuesta, String motivo) {
+        if (!"DESPUES".equals(respuesta) && !"HOY_NO".equals(respuesta)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La respuesta es Después u Hoy no");
+        }
+        String texto = motivo == null || motivo.isBlank() ? null : motivo.trim();
+        if (texto != null && texto.length() > 200) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El motivo no puede pasar de 200 caracteres");
+        int guardadas = haero.update("""
+                INSERT INTO conteo_responsable_respuesta (usuario_id, dia, respuesta, motivo, registrado_en)
+                SELECT u.id, ?, ?, ?, ? FROM usuario u WHERE u.nombre_usuario = ? AND EXISTS (SELECT 1 FROM clave_responsable c WHERE c.usuario_id = u.id)""",
+                java.sql.Date.valueOf(LocalDate.now()), respuesta, texto, Timestamp.valueOf(LocalDateTime.now()), nombreUsuario);
+        if (guardadas == 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No tienes claves a tu cargo");
+    }
+
+    /** Un día de un químico: cuántos lotes contó y, si no contó, qué contestó y por qué. */
+    public record ConteoDelDia(LocalDate dia, String quimico, int lotesContados, String respuesta, String motivo, LocalDateTime contestadoEn) {
+    }
+
+    /**
+     * Quién contó y quién no, por día. Sale cada químico que contó o contestó, y los que surtieron ese día con claves a su
+     * cargo sin contar ni contestar (los que no surtieron no se listan: pudo ser su descanso).
+     */
+    public List<ConteoDelDia> conteoPorDia(LocalDate desde, LocalDate hasta) {
+        java.sql.Date d = java.sql.Date.valueOf(desde), h = java.sql.Date.valueOf(hasta);
+        return haero.query("""
+                SELECT x.dia, u.nombre_completo,
+                       (SELECT COUNT(DISTINCT c.farmacia_lote_id) FROM conteo_responsable c WHERE c.usuario_id = x.usuario_id AND c.dia = x.dia),
+                       z.respuesta, z.motivo, z.registrado_en
+                FROM (SELECT dia, usuario_id FROM conteo_responsable WHERE dia BETWEEN ? AND ?
+                      UNION SELECT dia, usuario_id FROM conteo_responsable_respuesta WHERE dia BETWEEN ? AND ?
+                      UNION SELECT CAST(e.fecha AS DATE), e.usuario_id FROM farmacia_entrega e
+                            WHERE e.fecha >= ? AND e.fecha < DATEADD(DAY, 1, CAST(? AS DATETIME2))
+                              AND EXISTS (SELECT 1 FROM clave_responsable_historial k WHERE k.usuario_id = e.usuario_id
+                                          AND CAST(k.desde AS DATE) <= CAST(e.fecha AS DATE) AND (k.hasta IS NULL OR k.hasta > e.fecha))) x
+                JOIN usuario u ON u.id = x.usuario_id
+                OUTER APPLY (SELECT TOP 1 r.respuesta, r.motivo, r.registrado_en FROM conteo_responsable_respuesta r
+                             WHERE r.usuario_id = x.usuario_id AND r.dia = x.dia ORDER BY r.id DESC) z
+                ORDER BY x.dia DESC, u.nombre_completo""",
+                (rs, i) -> new ConteoDelDia(rs.getDate(1).toLocalDate(), rs.getString(2), rs.getInt(3), rs.getString(4), rs.getString(5),
+                        rs.getTimestamp(6) == null ? null : rs.getTimestamp(6).toLocalDateTime()), d, h, d, h, d, h);
     }
 
     public List<ConteoRegistrado> conteos(LocalDate desde, LocalDate hasta) {
@@ -176,6 +227,16 @@ public class ServicioResponsables {
         return cambiadas;
     }
 
+    /** "2 meses y 5 días", "1 mes", "12 días"; "ya caducó" si es hoy o antes (el día que caduca ya no se surte). */
+    public static String tiempoRestante(LocalDate hoy, LocalDate caducidad) {
+        if (!caducidad.isAfter(hoy)) return "ya caducó";
+        java.time.Period p = hoy.until(caducidad);
+        long meses = p.toTotalMonths();
+        String m = meses == 0 ? "" : meses + (meses == 1 ? " mes" : " meses");
+        String d = p.getDays() == 0 ? "" : p.getDays() + (p.getDays() == 1 ? " día" : " días");
+        return m.isEmpty() ? d : d.isEmpty() ? m : m + " y " + d;
+    }
+
     /** Lotes por caducar (9 meses o menos) de las claves a cargo del químico. */
     public List<LotePorCaducar> misPorCaducar(String nombreUsuario) {
         return haero.query("""
@@ -183,7 +244,8 @@ public class ServicioResponsables {
                 FROM farmacia_lote l JOIN medicamento m ON m.clave = l.medicamento_clave
                 JOIN clave_responsable r ON r.medicamento_clave = l.medicamento_clave JOIN usuario u ON u.id = r.usuario_id
                 WHERE u.nombre_usuario = ? AND l.piezas > 0 AND l.caducidad <= ? ORDER BY l.caducidad""",
-                (rs, i) -> new LotePorCaducar(rs.getString(1), rs.getString(2), rs.getString(3), rs.getDate(4).toLocalDate(), rs.getInt(5)),
+                (rs, i) -> new LotePorCaducar(rs.getString(1), rs.getString(2), rs.getString(3), rs.getDate(4).toLocalDate(), rs.getInt(5),
+                        tiempoRestante(LocalDate.now(), rs.getDate(4).toLocalDate())),
                 nombreUsuario, java.sql.Date.valueOf(LocalDate.now().plusMonths(ServicioInventarioFarmacia.MESES_POR_CADUCAR)));
     }
 

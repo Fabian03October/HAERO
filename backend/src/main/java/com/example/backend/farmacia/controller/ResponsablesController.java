@@ -51,6 +51,21 @@ public class ResponsablesController {
         return servicio.contar(authentication.getName(), conteo.loteId(), conteo.numero(), conteo.cantidad());
     }
 
+    public record Respuesta(String respuesta, String motivo) {
+    }
+
+    /** Lo que contestó hoy a la pregunta del Inicio (respuesta null = aún nada). */
+    @GetMapping("/mi-conteo/respuesta")
+    public Respuesta respuestaDeHoy(Authentication authentication) {
+        return new Respuesta(servicio.respuestaDeHoy(authentication.getName()), null);
+    }
+
+    @PostMapping("/mi-conteo/respuesta")
+    public Respuesta responder(@RequestBody Respuesta r, Authentication authentication) {
+        servicio.responder(authentication.getName(), r.respuesta(), r.motivo());
+        return r;
+    }
+
     @GetMapping("/conteos")
     public List<ServicioResponsables.ConteoRegistrado> conteos(
             @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate desde,

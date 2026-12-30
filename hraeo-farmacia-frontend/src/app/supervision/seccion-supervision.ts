@@ -5,7 +5,7 @@ import { Topbar } from '../shared/topbar/topbar';
 import { Sidebar } from '../shared/sidebar/sidebar';
 import { recargarAlmacen } from '../almacen/recargar-almacen';
 import { MovimientosEspecialesAlmacen } from '../almacen/movimientos-especiales-almacen';
-import { SUPERVISION_MENU } from './supervision-nav';
+import { menuSupervision } from './supervision-nav';
 
 // Contenedor de Consultas y Reportes de Supervisión: barra superior + menú lateral,
 // y cada consulta o reporte es una página hija. Todo es de solo lectura (GET).
@@ -33,11 +33,13 @@ import { SUPERVISION_MENU } from './supervision-nav';
 export class SeccionSupervision {
   protected readonly session = inject(Session);
   protected readonly rolEtiqueta = ROL_ETIQUETA;
-  readonly items = SUPERVISION_MENU;
+  readonly items = menuSupervision(this.session.usuarioActual()?.puesto);
 
   constructor() {
     // Al entrar se lee lo vigente en el servidor.
-    recargarAlmacen();
-    inject(MovimientosEspecialesAlmacen).recargar();
+    // Los auxiliares no usan las existencias de Almacén; la auditora, solo los caducados del reporte de mermas.
+    const puesto = this.session.usuarioActual()?.puesto ?? '';
+    if (!puesto.startsWith('AUXILIAR_')) recargarAlmacen();
+    if (!puesto.startsWith('AUXILIAR_') || puesto === 'AUXILIAR_AUDITORIA') inject(MovimientosEspecialesAlmacen).recargar();
   }
 }

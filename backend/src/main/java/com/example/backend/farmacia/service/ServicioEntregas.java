@@ -477,6 +477,12 @@ public class ServicioEntregas {
         partida.setPiezas(partida.getPiezas() + piezas);
     }
 
+    /** La CURP no es obligatoria: si Intelisis la trae incompleta o mal escrita se guarda sin ella y la receta se surte igual. */
+    static String curpCompleta(String valor) {
+        String curp = ServicioInventarioFarmacia.texto(valor);
+        return curp == null || curp.length() != LARGO_CURP ? null : curp.toUpperCase(Locale.ROOT);
+    }
+
     private Receta nuevaReceta(String folio, PacienteRequest paciente, List<ClaveRecetaRequest> claves, Usuario usuario) {
         String nombre = paciente == null ? null : ServicioInventarioFarmacia.texto(paciente.getNombre());
         if (nombre == null) {
@@ -485,15 +491,11 @@ public class ServicioEntregas {
         if (claves.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Agrega al menos una clave de la receta");
         }
-        String curp = ServicioInventarioFarmacia.texto(paciente.getCurp());
-        if (curp != null && curp.length() != LARGO_CURP) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La CURP debe tener 18 caracteres");
-        }
         Receta receta = new Receta();
         receta.setFolio(folio);
         receta.setPacienteNombre(nombre);
         receta.setPacienteExpediente(ServicioInventarioFarmacia.texto(paciente.getExpediente()));
-        receta.setPacienteCurp(curp == null ? null : curp.toUpperCase(Locale.ROOT));
+        receta.setPacienteCurp(curpCompleta(paciente.getCurp()));
         receta.setEstado(Receta.PARCIAL);
         receta.setUsuario(usuario);
         // Ventanilla: el médico se toma de Intelisis por el folio (nunca de la pantalla). Sin Intelisis queda vacío.

@@ -40,9 +40,16 @@ public class AuditoriaController {
             @RequestParam String area,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
-            @RequestParam(required = false) String clave, @RequestParam(required = false) String fuente) {
+            @RequestParam(required = false) String clave, @RequestParam(required = false) String fuente,
+            @RequestParam(required = false) String agrupar) {
         ServicioAuditoria.validarPeriodo(desde, hasta);
-        return servicio.entradasSalidas(area, desde, hasta, clave, fuente);
+        return servicio.entradasSalidas(area, desde, hasta, clave, fuente, agrupar);
+    }
+
+    /** Censo por estante con su folio; sin clave = todo el inventario. */
+    @GetMapping("/inventario-estantes")
+    public List<ServicioAuditoria.LoteEnEstante> inventarioPorEstante(@RequestParam(required = false) String clave) {
+        return servicio.inventarioPorEstante(clave);
     }
 
     @GetMapping("/pacientes/desglose")

@@ -22,9 +22,11 @@ public class ServicioAuditoria {
     static final String SIN_FUENTE = "Sin fuente identificada";
 
     private final JdbcTemplate jdbc;
+    private final com.example.backend.farmacia.service.ServicioFolioEstante folios;
 
-    public ServicioAuditoria(JdbcTemplate jdbc) {
+    public ServicioAuditoria(JdbcTemplate jdbc, com.example.backend.farmacia.service.ServicioFolioEstante folios) {
         this.jdbc = jdbc;
+        this.folios = folios;
     }
 
     public record ConsumoFuente(String clave, String descripcion, String area, String fuente, long piezas, int lotes) {
@@ -53,64 +55,92 @@ public class ServicioAuditoria {
                 rs.getLong(5), rs.getInt(6)), conPrimero(SIN_FUENTE, p));
     }
 
-    public record EntradaSalida(String clave, String descripcion, long entradas, long salidas, long bajas, long ajustes, long existencia) {
+    /** clave, lote, caducidad y fuente van según cómo se agrupa; lo que no aplica es null. saldoFinal = al cierre del periodo. */
+    public record EntradaSalida(String clave, String descripcion, String lote, LocalDate caducidad, String fuente, long inicial, long entradas,
+                                long salidas, long bajas, long ajustes, long saldoFinal, long existencia) {
     }
 
     /**
-     * HU63 CA1: por clave, lo que entró y salió en el periodo y lo que hay hoy, con los lotes sumados. Almacén cuenta
-     * cajas (entradas = recepción, alta inicial y lo que llegó por canje, préstamo o transferencia; salidas = a Farmacia
-     * y a otras instituciones; bajas = caducados); Farmacia cuenta piezas (entradas = recepciones, entradas directas y
-     * devoluciones; salidas = entregas y cajas de quirófano; bajas = caducados, daños y extravíos).
+     * HU63 CA1: lo que había al empezar el periodo, lo que entró y salió, lo que quedó al cerrarlo y lo que hay hoy; por
+     * CLAVE (lotes sumados), por LOTE o por FUENTE. Almacén cuenta cajas (entradas = recepción, alta inicial y lo que llegó
+     * por canje, préstamo o transferencia; salidas = a Farmacia y a otras instituciones; bajas = caducados); Farmacia cuenta
+     * piezas (entradas = recepciones, entradas directas y devoluciones; salidas = entregas y cajas de quirófano; bajas =
+     * caducados, daños y extravíos; ajustes = lo demás, con el conteo inicial). Los saldos se sacan de la existencia de hoy
+     * hacia atrás, así inicial + entradas − salidas − bajas + ajustes = final siempre cuadra.
      */
-    public List<EntradaSalida> entradasSalidas(String area, LocalDate desde, LocalDate hasta, String clave, String fuente) {
-        boolean almacen = "ALMACEN".equals(area);
-        List<Object> p = new ArrayList<>(List.of(Date.valueOf(desde), Date.valueOf(hasta.plusDays(1))));
-        String filtroMov = filtro("l.medicamento_clave", clave, p) + filtro("COALESCE(lf.fuente, '" + SIN_FUENTE + "')", fuente, p);
-        String filtroExis = filtro("l.medicamento_clave", clave, p) + filtro("COALESCE(lf.fuente, '" + SIN_FUENTE + "')", fuente, p);
+    public List<EntradaSalida> entradasSalidas(String area, LocalDate desde, LocalDate hasta, String clave, String fuente, String agrupar) {
+        String fuenteSql = "COALESCE(lf.fuente, '" + SIN_FUENTE + "')";
+        List<Object> p = new ArrayList<>(List.of(Date.valueOf(hasta.plusDays(1)), Date.valueOf(desde)));
+        String filtroMov = filtro("l.medicamento_clave", clave, p) + filtro(fuenteSql, fuente, p);
+        String filtroExis = filtro("l.medicamento_clave", clave, p) + filtro(fuenteSql, fuente, p);
+        String lote = " SELECT l.medicamento_clave AS clave, l.numero_lote AS lote, l.caducidad, " + fuenteSql + " AS fuente, ";
         String fuenteJoin = " LEFT JOIN lote_fuente lf ON lf.medicamento_clave = l.medicamento_clave AND lf.numero_lote = l.numero_lote ";
-        String sql = almacen ? """
-                SELECT y.clave, MAX(m.nombre_generico), SUM(y.entradas), SUM(y.salidas), SUM(y.bajas), SUM(y.ajustes), SUM(y.existencia)
-                FROM (
-                    SELECT l.medicamento_clave AS clave,
-                           SUM(CASE WHEN x.tipo IN ('ENTRADA', 'CARGA_INICIAL') OR (x.tipo NOT IN ('REUBICACION', 'AJUSTE', 'BAJA_CADUCIDAD') AND x.sentido = 'ENTRADA') THEN x.cantidad_cajas ELSE 0 END) AS entradas,
-                           SUM(CASE WHEN x.tipo = 'SALIDA' OR (x.tipo NOT IN ('REUBICACION', 'AJUSTE', 'BAJA_CADUCIDAD', 'ENTRADA', 'CARGA_INICIAL') AND x.sentido = 'SALIDA') THEN x.cantidad_cajas ELSE 0 END) AS salidas,
-                           SUM(CASE WHEN x.tipo = 'BAJA_CADUCIDAD' THEN x.cantidad_cajas ELSE 0 END) AS bajas,
-                           SUM(CASE WHEN x.tipo = 'AJUSTE' THEN CASE WHEN x.sentido = 'SALIDA' THEN -x.cantidad_cajas ELSE x.cantidad_cajas END ELSE 0 END) AS ajustes,
-                           0 AS existencia
-                    FROM movimiento x JOIN existencia e ON e.id = x.existencia_id JOIN lote l ON l.id = e.lote_id""" + fuenteJoin + """
-                    WHERE x.fecha >= ? AND x.fecha < ?""" + filtroMov + """
-                    GROUP BY l.medicamento_clave
-                    UNION ALL
-                    SELECT l.medicamento_clave, 0, 0, 0, 0, SUM(e.cantidad_cajas)
-                    FROM existencia e JOIN lote l ON l.id = e.lote_id""" + fuenteJoin + """
-                    WHERE 1 = 1""" + filtroExis + """
-                    GROUP BY l.medicamento_clave
-                ) y JOIN medicamento m ON m.clave = y.clave
-                GROUP BY y.clave HAVING SUM(y.entradas) + SUM(y.salidas) + SUM(y.bajas) + ABS(SUM(y.ajustes)) + SUM(y.existencia) > 0
-                ORDER BY y.clave
-                """ : """
-                SELECT y.clave, MAX(m.nombre_generico), SUM(y.entradas), SUM(y.salidas), SUM(y.bajas), SUM(y.ajustes), SUM(y.existencia)
-                FROM (
-                    SELECT l.medicamento_clave AS clave,
-                           SUM(CASE WHEN x.tipo IN ('RECEPCION', 'ENTRADA_DIRECTA', 'DEVOLUCION') AND x.piezas > 0 THEN x.piezas ELSE 0 END) AS entradas,
-                           SUM(CASE WHEN x.tipo IN ('ENTREGA', 'CAJA_QUIROFANO') THEN -x.piezas ELSE 0 END) AS salidas,
-                           SUM(CASE WHEN x.tipo = 'BAJA' THEN -x.piezas ELSE 0 END) AS bajas,
-                           SUM(CASE WHEN x.tipo NOT IN ('RECEPCION', 'ENTRADA_DIRECTA', 'DEVOLUCION', 'ENTREGA', 'CAJA_QUIROFANO', 'BAJA') THEN x.piezas ELSE 0 END) AS ajustes,
-                           0 AS existencia
-                    FROM farmacia_movimiento x JOIN farmacia_lote l ON l.id = x.farmacia_lote_id""" + fuenteJoin + """
-                    WHERE x.fecha >= ? AND x.fecha < ?""" + filtroMov + """
-                    GROUP BY l.medicamento_clave
-                    UNION ALL
-                    SELECT l.medicamento_clave, 0, 0, 0, 0, SUM(l.piezas)
-                    FROM farmacia_lote l""" + fuenteJoin + """
-                    WHERE 1 = 1""" + filtroExis + """
-                    GROUP BY l.medicamento_clave
-                ) y JOIN medicamento m ON m.clave = y.clave
-                GROUP BY y.clave HAVING SUM(y.entradas) + SUM(y.salidas) + SUM(y.bajas) + ABS(SUM(y.ajustes)) + SUM(y.existencia) > 0
-                ORDER BY y.clave
-                """;
-        return jdbc.query(sql, (rs, n) -> new EntradaSalida(rs.getString(1), rs.getString(2), rs.getLong(3), rs.getLong(4),
-                rs.getLong(5), rs.getLong(6), rs.getLong(7)), p.toArray());
+        String movimientos = "ALMACEN".equals(area) ? """
+                CASE WHEN x.tipo IN ('ENTRADA', 'CARGA_INICIAL') OR (x.tipo NOT IN ('REUBICACION', 'AJUSTE', 'BAJA_CADUCIDAD') AND x.sentido = 'ENTRADA') THEN x.cantidad_cajas ELSE 0 END AS entrada,
+                CASE WHEN x.tipo = 'SALIDA' OR (x.tipo NOT IN ('REUBICACION', 'AJUSTE', 'BAJA_CADUCIDAD', 'ENTRADA', 'CARGA_INICIAL') AND x.sentido = 'SALIDA') THEN x.cantidad_cajas ELSE 0 END AS salida,
+                CASE WHEN x.tipo = 'BAJA_CADUCIDAD' THEN x.cantidad_cajas ELSE 0 END AS baja,
+                CASE WHEN x.tipo = 'AJUSTE' THEN CASE WHEN x.sentido = 'SALIDA' THEN -x.cantidad_cajas ELSE x.cantidad_cajas END ELSE 0 END AS ajuste,
+                0 AS existencia
+                FROM movimiento x JOIN existencia e ON e.id = x.existencia_id JOIN lote l ON l.id = e.lote_id""" : """
+                CASE WHEN x.tipo IN ('RECEPCION', 'ENTRADA_DIRECTA', 'DEVOLUCION') THEN x.piezas ELSE 0 END AS entrada,
+                CASE WHEN x.tipo IN ('ENTREGA', 'CAJA_QUIROFANO') THEN -x.piezas ELSE 0 END AS salida,
+                CASE WHEN x.tipo = 'BAJA' THEN -x.piezas ELSE 0 END AS baja,
+                CASE WHEN x.tipo NOT IN ('RECEPCION', 'ENTRADA_DIRECTA', 'DEVOLUCION', 'ENTREGA', 'CAJA_QUIROFANO', 'BAJA') THEN x.piezas ELSE 0 END AS ajuste,
+                0 AS existencia
+                FROM farmacia_movimiento x JOIN farmacia_lote l ON l.id = x.farmacia_lote_id""";
+        String existencias = "ALMACEN".equals(area) ? "e.cantidad_cajas FROM existencia e JOIN lote l ON l.id = e.lote_id" : "l.piezas FROM farmacia_lote l";
+        boolean porFuente = "FUENTE".equals(agrupar), porLote = "LOTE".equals(agrupar);
+        String grupo = porFuente ? "y.fuente" : porLote ? "y.clave, y.lote, y.fuente" : "y.clave";
+        String sql = "SELECT MAX(y.clave), MAX(m.nombre_generico), MAX(y.lote), MIN(y.caducidad), MAX(y.fuente), "
+                + " SUM(y.existencia) - SUM(y.entrada - y.salida - y.baja + y.ajuste) AS inicial,"
+                + " SUM(y.en_periodo * y.entrada) AS entradas, SUM(y.en_periodo * y.salida) AS salidas, SUM(y.en_periodo * y.baja) AS bajas,"
+                + " SUM(y.en_periodo * y.ajuste) AS ajustes, SUM(y.existencia) AS existencia FROM ("
+                + lote + "CASE WHEN x.fecha < ? THEN 1 ELSE 0 END AS en_periodo, " + movimientos + fuenteJoin + " WHERE x.fecha >= ?" + filtroMov
+                + " UNION ALL" + lote + "0, 0, 0, 0, 0, " + existencias + fuenteJoin + " WHERE 1 = 1" + filtroExis
+                + ") y JOIN medicamento m ON m.clave = y.clave GROUP BY " + grupo + " ORDER BY " + grupo;
+        return jdbc.query(sql, (rs, n) -> {
+            long inicial = rs.getLong(6), entradas = rs.getLong(7), salidas = rs.getLong(8), bajas = rs.getLong(9), ajustes = rs.getLong(10);
+            return new EntradaSalida(porFuente ? null : rs.getString(1), porFuente ? null : rs.getString(2), porLote ? rs.getString(3) : null,
+                    porLote ? rs.getDate(4).toLocalDate() : null, porFuente || porLote ? rs.getString(5) : null,
+                    inicial, entradas, salidas, bajas, ajustes, inicial + entradas - salidas - bajas + ajustes, rs.getLong(11));
+        }, p.toArray()).stream().filter(r -> r.inicial() != 0 || r.entradas() != 0 || r.salidas() != 0 || r.bajas() != 0 || r.ajustes() != 0
+                || r.saldoFinal() != 0 || r.existencia() != 0).toList();
+    }
+
+    public record LoteEnEstante(String area, String folio, String estante, String clave, String descripcion, String lote, LocalDate caducidad,
+                                long cantidad, String unidad, String fuente, String responsable) {
+    }
+
+    /** Censo de auditoría: lo que hay hoy en cada estante, en orden de folio (INV-001…), de Almacén y Farmacia; de una clave o de todas. */
+    public List<LoteEnEstante> inventarioPorEstante(String clave) {
+        java.util.Map<String, java.util.Map<String, String>> folio = new java.util.HashMap<>();
+        for (String area : List.of("ALMACEN", "FARMACIA")) {
+            java.util.Map<String, String> m = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+            m.putAll(folios.folios(area));
+            folio.put(area, m);
+        }
+        List<Object> p = new ArrayList<>();
+        String filtro = filtro("x.clave", clave, p);
+        return jdbc.query("""
+                SELECT x.area, LTRIM(RTRIM(x.estante)), x.clave, m.nombre_generico, x.lote, x.caducidad, x.cantidad, COALESCE(lf.fuente, '""" + SIN_FUENTE + """
+                '), u.nombre_completo
+                FROM (SELECT 'ALMACEN' AS area, e.ubicacion AS estante, l.medicamento_clave AS clave, l.numero_lote AS lote, l.caducidad, e.cantidad_cajas AS cantidad
+                      FROM existencia e JOIN lote l ON l.id = e.lote_id WHERE e.cantidad_cajas > 0
+                      UNION ALL
+                      SELECT 'FARMACIA', ubicacion, medicamento_clave, numero_lote, caducidad, piezas FROM farmacia_lote WHERE piezas > 0) x
+                JOIN medicamento m ON m.clave = x.clave
+                LEFT JOIN lote_fuente lf ON lf.medicamento_clave = x.clave AND lf.numero_lote = x.lote
+                LEFT JOIN clave_responsable cr ON cr.medicamento_clave = x.clave AND x.area = 'FARMACIA'
+                LEFT JOIN usuario u ON u.id = cr.usuario_id
+                WHERE 1 = 1""" + filtro, (rs, n) -> {
+            String area = rs.getString(1), estante = rs.getString(2);
+            boolean sinEstante = estante == null || estante.isEmpty();
+            return new LoteEnEstante(area, sinEstante ? null : folio.get(area).get(estante), sinEstante ? null : estante, rs.getString(3), rs.getString(4),
+                    rs.getString(5), rs.getDate(6).toLocalDate(), rs.getLong(7), "ALMACEN".equals(area) ? "cajas" : "piezas", rs.getString(8), rs.getString(9));
+        }, p.toArray()).stream().sorted(java.util.Comparator.comparing(LoteEnEstante::area)
+                .thenComparing(LoteEnEstante::folio, java.util.Comparator.nullsLast(java.util.Comparator.comparingInt(String::length)
+                        .thenComparing(java.util.Comparator.naturalOrder())))
+                .thenComparing(LoteEnEstante::clave).thenComparing(LoteEnEstante::caducidad).thenComparing(LoteEnEstante::lote)).toList();
     }
 
     public record Partida(java.time.LocalDateTime fecha, String area, String receta, String paciente, String expediente, String clave,
@@ -198,7 +228,7 @@ public class ServicioAuditoria {
     }
 
     /** Faltantes de Ventanilla, Quimio y Hospitalización por falta de existencia ("Sin existencia", "… suficiente"). */
-    private static final String DESABASTO_SQL = """
+    static final String DESABASTO_SQL = """
             SELECT f.fecha, c.medicamento_clave AS clave, f.piezas, f.motivo, r.folio, r.paciente_nombre, r.paciente_expediente,
                    u.nombre_completo AS registro,\s""" + AREA_SQL + """
              AS area

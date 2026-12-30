@@ -79,6 +79,28 @@ public class ServicioPermisos {
                 && RUTAS_CON_PACIENTES.stream().anyMatch(uri::startsWith);
     }
 
+    /** Lo propio de cada auxiliar de Supervisión, además de su cuenta. El jefe general y los demás puestos ven todo Supervisión. */
+    private static final Map<String, List<String>> RUTAS_DE_AUXILIAR = Map.of(
+            "AUXILIAR_AUDITORIA", List.of("/api/supervision", "/api/farmacia/trazabilidad", "/api/farmacia/documentos-firmados",
+                    "/api/farmacia/responsables", "/api/almacen/caducados"),
+            "AUXILIAR_TRANSPARENCIA", List.of("/api/supervision/transparencia", "/api/supervision/consumo-fuente"),
+            // Las pantallas de Contabilidad las hacen otros compañeros: aquí van sus rutas cuando existan.
+            "AUXILIAR_CONTABILIDAD", List.of());
+    private static final String TRANSPARENCIA = "/api/supervision/transparencia";
+
+    /** Si a ese puesto de Supervisión no le toca esa ruta: Auditoría, Transparencia y Contabilidad van separadas. */
+    public static boolean fueraDeSuSeccion(String rol, String puesto, String uri) {
+        List<String> suyas = "SUPERVISION".equals(rol) && puesto != null ? RUTAS_DE_AUXILIAR.get(puesto) : null;
+        if (suyas == null || bajo(uri, "/api/usuarios/me") || bajo(uri, "/api/auth")) return false;
+        // El inventario por clave es el mismo reporte en Auditoría y en Transparencia.
+        if ("AUXILIAR_AUDITORIA".equals(puesto) && bajo(uri, TRANSPARENCIA)) return !bajo(uri, TRANSPARENCIA + "/inventario");
+        return suyas.stream().noneMatch(r -> bajo(uri, r));
+    }
+
+    private static boolean bajo(String uri, String ruta) {
+        return uri.equals(ruta) || uri.startsWith(ruta + "/");
+    }
+
     private final JdbcTemplate haero;
 
     public ServicioPermisos(JdbcTemplate haero) {

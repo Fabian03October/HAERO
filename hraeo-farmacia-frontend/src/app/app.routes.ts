@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { puestoGuard } from './supervision/supervision-nav';
 import { PaginaError } from './shared/pagina-error/pagina-error';
 
 export const routes: Routes = [
@@ -17,6 +18,7 @@ export const routes: Routes = [
   },
   {
     path: 'supervision',
+    canActivateChild: [puestoGuard],
     loadChildren: () => import('./supervision/supervision.routes').then((m) => m.SUPERVISION_ROUTES),
   },
   {

@@ -17,7 +17,9 @@
         @if (estaAbierto(item)) {
           <div class="submenu">
             @for (hijo of item.hijos!; track hijo.etiqueta) {
-              @if (!hijo.oculto?.()) {
+              @if (!hijo.routerLink) {
+                <span class="subtitulo">{{ hijo.etiqueta }}</span>
+              } @else if (!hijo.oculto?.()) {
                 <a class="subitem" [routerLink]="hijo.routerLink" routerLinkActive="active" [routerLinkActiveOptions]="opcionesActivo">
                   <span>{{ hijo.etiqueta }}</span>
                   @if (hijo.etiquetaExtra) {

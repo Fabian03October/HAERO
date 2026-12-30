@@ -110,6 +110,14 @@ class ServicioEntregasTest {
         assertThat(fefo).containsEntry(CLAVE, 1L);
     }
 
+    @Test
+    void curpMalEscrita_noImpideSurtirYSeGuardaVacia() {
+        assertThat(ServicioEntregas.curpCompleta("GOMJ80")).isNull();
+        assertThat(ServicioEntregas.curpCompleta("XAXX010101HDFXXX0001")).isNull();
+        assertThat(ServicioEntregas.curpCompleta(" ")).isNull();
+        assertThat(ServicioEntregas.curpCompleta(" xaxx010101hdfxxx00 ")).isEqualTo("XAXX010101HDFXXX00");
+    }
+
     private LoteFarmacia lote(Long id, String numero, LocalDate caducidad, int piezas) {
         LoteFarmacia lote = new LoteFarmacia();
         lote.setId(id);

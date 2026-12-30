@@ -76,4 +76,30 @@ class ResponsablesTest {
                 .satisfies(c -> assertThat(c.cantidad() - c.sistema()).isEqualTo(-1));
         assertThatThrownBy(() -> servicio.contar(quimico, loteId, 4, 1)).isInstanceOf(ResponseStatusException.class);
     }
+
+    @Test
+    void quedaQuienNoContoYPorQue() {
+        List<ServicioResponsables.Quimico> quimicos = servicio.quimicos();
+        String clave = haero.queryForList("SELECT TOP 1 medicamento_clave FROM farmacia_lote WHERE piezas > 0", String.class).stream().findFirst().orElse(null);
+        Assumptions.assumeTrue(quimicos.size() >= 2 && clave != null, "La base local no tiene químicos o existencias");
+        haero.update("UPDATE usuario SET puesto = 'JEFA_AREA' WHERE id = ?", quimicos.get(0).id());
+        String jefa = haero.queryForObject("SELECT nombre_usuario FROM usuario WHERE id = ?", String.class, quimicos.get(0).id());
+        String quimico = haero.queryForObject("SELECT nombre_usuario FROM usuario WHERE id = ?", String.class, quimicos.get(1).id());
+        haero.update("DELETE FROM clave_responsable WHERE usuario_id = ?", quimicos.get(1).id());
+        assertThatThrownBy(() -> servicio.responder(quimico, "HOY_NO", null)).isInstanceOf(ResponseStatusException.class);
+        servicio.asignar(quimicos.get(1).id(), List.of(clave), jefa, null);
+        assertThatThrownBy(() -> servicio.responder(quimico, "NUNCA", null)).isInstanceOf(ResponseStatusException.class);
+
+        servicio.responder(quimico, "DESPUES", null);
+        assertThat(servicio.respuestaDeHoy(quimico)).isEqualTo("DESPUES");
+        servicio.responder(quimico, "HOY_NO", " Mucho trabajo ");
+        assertThat(servicio.respuestaDeHoy(quimico)).isEqualTo("HOY_NO");
+        var hoy = java.time.LocalDate.now();
+        assertThat(servicio.conteoPorDia(hoy, hoy)).filteredOn(c -> c.quimico().equals(quimicos.get(1).nombre())).singleElement()
+                .satisfies(c -> {
+                    assertThat(c.lotesContados()).isZero();
+                    assertThat(c.respuesta()).isEqualTo("HOY_NO");
+                    assertThat(c.motivo()).isEqualTo("Mucho trabajo");
+                });
+    }
 }

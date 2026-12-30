@@ -80,26 +80,33 @@ export class PanelFarmacia {
 
   // HU59: aviso de caducidad de las claves a cargo de quien entró.
   readonly misPorCaducar = signal<LotePorCaducar[]>([]);
-  // HU61: actas y vales sin documento firmado de mis claves.
+  // HU61: caducados sin terminar (hasta que Almacén sube el acta firmada) y vales sin documento firmado.
   readonly docsPendientes = signal<PendienteDocumento[]>([]);
+  // Lo ya caducado va en rojo y no se puede cerrar; los vales, en un aviso plegado.
+  readonly caducados = computed(() => this.docsPendientes().filter((d) => d.tipo !== 'DESPACHO'));
+  readonly vales = computed(() => this.docsPendientes().filter((d) => d.tipo === 'DESPACHO'));
 
-  // HU60: se pregunta una vez al día a quien tiene claves a su cargo; "Ahora no" lo guarda en esta computadora.
-  private readonly hoyConteo = new Date().toDateString();
+  // HU60: "Después" quita la pregunta hasta que vuelva a abrir el Inicio; "Hoy no", hasta mañana. Las dos quedan guardadas para Auditoría.
+  private readonly responsablesApi = inject(ResponsablesApi);
+  readonly motivosNoContar = ['Mucho trabajo', 'No me dio tiempo', 'Faltó personal', 'Ya conté esta semana'];
   readonly tieneClaves = signal(false);
-  readonly noHoy = signal(this.leerNoHoy());
-  readonly preguntarConteo = computed(() => this.tieneClaves() && !this.noHoy());
-  noContarHoy(): void {
-    try { localStorage.setItem('farmacia.noContar', `${this.session.usuarioActual()?.nombreUsuario}|${this.hoyConteo}`); } catch { /* solo no se recuerda */ }
-    this.noHoy.set(true);
-  }
-  private leerNoHoy(): boolean {
-    try { return localStorage.getItem('farmacia.noContar') === `${inject(Session).usuarioActual()?.nombreUsuario}|${new Date().toDateString()}`; } catch { return false; }
+  readonly contestado = signal(true);
+  readonly preguntarConteo = computed(() => this.tieneClaves() && !this.contestado());
+  readonly pedirMotivo = signal(false);
+  readonly errorConteo = signal('');
+  responderConteo(respuesta: 'DESPUES' | 'HOY_NO', motivo?: string): void {
+    this.errorConteo.set('');
+    this.responsablesApi.responderConteo(respuesta, motivo).subscribe({
+      next: () => { this.contestado.set(true); this.pedirMotivo.set(respuesta === 'HOY_NO' && !motivo); },
+      error: () => this.errorConteo.set('No se pudo guardar tu respuesta. Intenta de nuevo.'),
+    });
   }
 
   constructor() {
-    inject(ResponsablesApi).miConteo().subscribe({ next: (l) => this.tieneClaves.set(l.length > 0 && l.every((x) => x.conteo1 === null)), error: () => this.tieneClaves.set(false) });
+    this.responsablesApi.respuestaDeHoy().subscribe({ next: (r) => this.contestado.set(r.respuesta === 'HOY_NO'), error: () => {} });
+    this.responsablesApi.miConteo().subscribe({ next: (l) => this.tieneClaves.set(l.length > 0 && l.every((x) => x.conteo1 === null)), error: () => this.tieneClaves.set(false) });
     inject(DocumentosFirmadosApi).pendientes().subscribe({ next: (l) => this.docsPendientes.set(l), error: () => this.docsPendientes.set([]) });
-    inject(ResponsablesApi).misPorCaducar().subscribe({ next: (l) => this.misPorCaducar.set(l), error: () => this.misPorCaducar.set([]) });
+    this.responsablesApi.misPorCaducar().subscribe({ next: (l) => this.misPorCaducar.set(l), error: () => this.misPorCaducar.set([]) });
     this.api.bajoMinimo().subscribe({ next: (r) => this.bajoMinimo.set(r), error: () => this.bajoMinimo.set(null) });
     const hoy = this.diaIso(new Date());
     this.api.corte(hoy).subscribe({

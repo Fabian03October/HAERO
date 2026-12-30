@@ -15,33 +15,57 @@
           </div>
         </header>
 
+        @if (caducados().length) {
+          <div class="banner error mis-claves" role="alert">
+            <strong>Medicamento caducado o dañado sin terminar</strong>
+            <ul>
+              @for (d of caducados(); track d.tipo + d.referenciaId) {
+                <li>
+                  @if (d.tipo === 'BAJA') { Falta mandarlo a Almacén: haz el acta en <a routerLink="/farmacia/inventario/bajas">Caducados y mermas</a>. }
+                  @else if (d.tipo === 'ACTA_ENVIADA') { Acta <strong>{{ d.folio }}</strong>: Almacén todavía no la recibe. }
+                  @else { Acta <strong>{{ d.folio }}</strong>: pídele a Almacén que suba el acta firmada. }
+                  <small class="sub">{{ d.claves }}</small>
+                </li>
+              }
+            </ul>
+            <small>Este aviso se quita solo cuando Almacén sube el acta firmada.</small>
+          </div>
+        }
         @if (preguntarConteo()) {
           <div class="banner info mis-claves">
             <strong>¿Quieres contar tus claves hoy?</strong> Es opcional: tus movimientos se guardan igual.
             <a class="btn chico" routerLink="/farmacia/responsables/mi-conteo">Contar mis claves</a>
-            <button class="link" type="button" (click)="noContarHoy()">Ahora no</button>
+            <button class="link" type="button" (click)="responderConteo('DESPUES')">Después</button>
+            <button class="link" type="button" (click)="responderConteo('HOY_NO')">Hoy no</button>
           </div>
         }
-        @if (docsPendientes().length) {
+        @if (pedirMotivo()) {
+          <div class="banner info mis-claves">
+            <strong>Listo, hoy no cuentas.</strong> Si quieres, di por qué (opcional):
+            <span class="motivos-rapidos">
+              @for (m of motivosNoContar; track m) { <button type="button" class="chip" (click)="responderConteo('HOY_NO', m)">{{ m }}</button> }
+            </span>
+            <button class="link" type="button" (click)="pedirMotivo.set(false)">Cerrar</button>
+          </div>
+        }
+        @if (errorConteo()) { <div class="banner warn" role="alert">{{ errorConteo() }}</div> }
+        @if (vales().length) {
           <details class="banner warn mis-claves">
-            <summary><strong>Faltan {{ docsPendientes().length }} {{ docsPendientes().length === 1 ? 'documento firmado' : 'documentos firmados' }}</strong> de tus claves</summary>
+            <summary><strong>Faltan {{ vales().length }} {{ vales().length === 1 ? 'vale firmado' : 'vales firmados' }}</strong> de tus claves</summary>
             <ul>
-              @for (d of docsPendientes(); track d.tipo + d.referenciaId) {
-                <li>
-                  @if (d.tipo === 'ACTA') { Acta <strong>{{ d.folio }}</strong>: pídele a Almacén que suba el acta firmada. }
-                  @else { Despacho <strong>{{ d.folio }}</strong>: sube el vale firmado en <a routerLink="/farmacia/inventario/recepcion">Recepción de despachos</a>. }
-                  <small class="sub">{{ d.claves }}</small>
-                </li>
+              @for (d of vales(); track d.referenciaId) {
+                <li>Despacho <strong>{{ d.folio }}</strong>: sube el vale firmado en <a routerLink="/farmacia/inventario/recepcion">Recepción de despachos</a>.
+                  <small class="sub">{{ d.claves }}</small></li>
               }
             </ul>
           </details>
         }
         @if (misPorCaducar().length) {
-          <details class="banner warn mis-claves">
+          <details class="banner info mis-claves">
             <summary><strong>Tus claves: {{ misPorCaducar().length }} {{ misPorCaducar().length === 1 ? 'lote por caducar' : 'lotes por caducar' }}</strong> (eres responsable de estas claves)</summary>
             <ul>
               @for (l of misPorCaducar(); track l.clave + l.lote) {
-                <li><strong>{{ l.clave }}</strong> {{ l.medicamento }} · lote {{ l.lote }} · caduca {{ l.caducidad }} · {{ l.piezas.toLocaleString('es-MX') }} pz</li>
+                <li><strong>{{ l.clave }}</strong> {{ l.medicamento }} · lote {{ l.lote }} · le quedan <strong>{{ l.restante }}</strong> (caduca {{ l.caducidad }}) · {{ l.piezas.toLocaleString('es-MX') }} pz</li>
               }
             </ul>
           </details>

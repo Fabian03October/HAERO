@@ -230,7 +230,7 @@ public class ServicioTransparencia {
                                   Long totalPiezas, int lotes) {
     }
 
-    private static final String LOTES_SQL = """
+    static final String LOTES_SQL = """
             SELECT l.medicamento_clave AS clave, l.numero_lote AS lote, MIN(l.caducidad) AS caducidad, SUM(e.cantidad_cajas) AS cajas, 0 AS piezas
             FROM lote l JOIN existencia e ON e.lote_id = l.id WHERE e.cantidad_cajas > 0 GROUP BY l.medicamento_clave, l.numero_lote
             UNION ALL

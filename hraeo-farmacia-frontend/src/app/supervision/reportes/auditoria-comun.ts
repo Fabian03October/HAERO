@@ -13,6 +13,10 @@ export interface Alerta {
 }
 export interface RevisionGuardada { titulo: string; detalle: string | null; resultado: string; nota: string | null; usuario: string; fecha: string }
 export interface Persona { id: number; nombre: string; area: string }
+/** AVISO = solo informa (lotes por caducar): no se cuenta como alerta por revisar. */
+export const GRAVEDAD: Record<string, string> = { ALTA: 'Alta', MEDIA: 'Media', AVISO: 'Aviso' };
+/** Lo caducado que no se ha terminado: sigue en existencia, sin acta, sin recibir en Almacén o sin documento firmado. */
+export const CADUCADO_SIN_TERMINAR = ['CADUCADO_EXISTENCIA', 'SIN_ACTA', 'ACTA_SIN_RECIBIR', 'ACTA_SIN_FIRMA'];
 /** El tipo de una alerta para agrupar ("Químico con muchos errores" y no "Juan tiene 6 errores"). */
 export function nombreTipo(a: Alerta): string {
   return TIPO_ALERTA[a.tipo] ?? a.titulo;

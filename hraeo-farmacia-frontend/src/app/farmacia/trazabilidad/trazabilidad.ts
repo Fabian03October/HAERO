@@ -8,7 +8,8 @@ import { leerGs1 } from '../../shared/gs1';
 import { mensajeDeError } from '../../almacen/almacen-api';
 import { Paginacion, Paginador } from '../../shared/paginador/paginador';
 import { FARMACIA_MENU } from '../farmacia-nav';
-import { SUPERVISION_MENU } from '../../supervision/supervision-nav';
+import { CaminoVisual } from './camino-visual';
+import { menuSupervision } from '../../supervision/supervision-nav';
 import { ALMACEN_MENU } from '../../almacen/almacen-nav';
 import { ActivatedRoute } from '@angular/router';
 import { cargarLogo } from '../../almacen/despacho/salidas-registradas/comprobante-salidas';
@@ -81,7 +82,7 @@ export function queBuscar(entrada: string): Busqueda {
 // Farmacia y Supervisión ven los datos de pacientes y cada consulta queda registrada.
 @Component({
   selector: 'app-trazabilidad',
-  imports: [FormsModule, Topbar, Sidebar, Paginador],
+  imports: [FormsModule, Topbar, Sidebar, Paginador, CaminoVisual],
   templateUrl: './trazabilidad.html',
   styleUrls: ['../panel-farmacia/panel-farmacia.css', '../farmacia-comun.css', './trazabilidad.css'],
 })
@@ -90,7 +91,10 @@ export class Trazabilidad {
   protected readonly rolEtiqueta = ROL_ETIQUETA;
   // La misma pantalla en Almacén: por lote, clave u orden de suministro, sin datos de pacientes.
   readonly enAlmacen = inject(ActivatedRoute).snapshot.data['area'] === 'ALMACEN';
-  readonly items = this.enAlmacen ? ALMACEN_MENU : this.session.usuarioActual()?.rol === 'SUPERVISION' ? SUPERVISION_MENU : FARMACIA_MENU;
+  readonly items = this.enAlmacen ? ALMACEN_MENU : this.session.usuarioActual()?.rol === 'SUPERVISION' ? menuSupervision(this.session.usuarioActual()?.puesto) : FARMACIA_MENU;
+
+  /** Dibujo o tablas. Supervisión empieza con el dibujo; Farmacia y Almacén, como siempre, con las tablas. */
+  readonly dibujo = signal(this.session.usuarioActual()?.rol === 'SUPERVISION');
 
   readonly busqueda = signal('');
   // Periodo opcional de las entregas a pacientes (no aplica a recetas, que ya tienen su ventana).

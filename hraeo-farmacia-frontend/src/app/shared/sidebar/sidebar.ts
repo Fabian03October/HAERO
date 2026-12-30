@@ -12,6 +12,7 @@ export interface ItemMenu {
   etiquetaExtra?: string;
   // Ícono de las opciones de primer nivel (ver iconos.ts).
   icono?: Icono;
+  // Un hijo sin routerLink es un subtítulo dentro del submenú.
   // Si tiene hijos se muestra como submenú desplegable; routerLink es el prefijo
   // de ruta del grupo y sirve para abrirlo cuando alguna de sus páginas está activa.
   hijos?: ItemMenu[];

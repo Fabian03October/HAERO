@@ -16,7 +16,7 @@ import java.util.Map;
 
 /**
  * Documentos firmados (HU61): Almacén sube el acta de caducados firmada y Farmacia el vale firmado de cada despacho que
- * recibe. Mientras falte, el aviso le sale al químico responsable de esas claves (HU59) y a la jefa de área.
+ * recibe. Mientras falte, el aviso le sale al químico responsable de esas claves (HU59) y a la jefa de área (ver pendientes).
  */
 @Service
 public class ServicioDocumentosFirmados {
@@ -30,7 +30,7 @@ public class ServicioDocumentosFirmados {
     public record Archivo(String nombre, String contentType, byte[] contenido) {
     }
 
-    /** Acta o despacho sin documento que le toca seguir a quien pregunta. */
+    /** Lo que le toca seguir a quien pregunta: baja sin acta, acta sin recibir o sin firmar, o despacho sin vale. */
     public record Pendiente(String tipo, long referenciaId, String folio, LocalDateTime fecha, String claves) {
     }
 
@@ -97,26 +97,40 @@ public class ServicioDocumentosFirmados {
     }
 
     /**
-     * Actas ya recibidas por Almacén y despachos ya recibidos por Farmacia (desde que existe esta función) que no tienen su
-     * documento, con alguna clave a cargo de quien pregunta. La jefa de área y el jefe general ven todos.
+     * Lo que le falta terminar a quien pregunta. Caducados y dañados: el aviso sigue desde la baja hasta que Almacén sube el
+     * acta firmada (BAJA = sin mandar, ACTA_ENVIADA = Almacén no la ha recibido, ACTA = recibida sin documento firmado).
+     * DESPACHO = despacho recibido sin su vale. Le sale al responsable de la clave; lo caducado, también a quien lo dio de
+     * baja o lo entregó (aunque la clave no tenga responsable). La jefa de área y el jefe general ven todos.
      */
     public List<Pendiente> pendientes(String nombreUsuario) {
         String puesto = haero.queryForList("SELECT puesto FROM usuario WHERE nombre_usuario = ?", String.class, nombreUsuario).stream().findFirst().orElse("");
         boolean todos = ServicioResponsables.PUEDEN_ASIGNAR.contains(puesto);
         String mias = todos ? "1 = 1" : "c.medicamento_clave IN (SELECT r.medicamento_clave FROM clave_responsable r JOIN usuario u ON u.id = r.usuario_id WHERE u.nombre_usuario = ?)";
+        String yo = "(SELECT id FROM usuario WHERE nombre_usuario = ?)";
         Object[] args = todos ? new Object[]{} : new Object[]{nombreUsuario};
         // Sin STRING_AGG: producción es SQL Server 2012. Un renglón por clave y se juntan aquí.
         Map<String, Pendiente> juntos = new LinkedHashMap<>();
         haero.query("""
-                SELECT DISTINCT a.id, a.fecha_recepcion, c.medicamento_clave
+                SELECT b.fecha, c.medicamento_clave, c.numero_lote, b.piezas
+                FROM farmacia_baja b JOIN farmacia_lote c ON c.id = b.farmacia_lote_id
+                WHERE b.motivo IN ('CADUCIDAD', 'DANO')
+                  AND NOT EXISTS (SELECT 1 FROM farmacia_acta_caducos_partida p WHERE p.baja_id = b.id AND p.deshecha = 0)
+                  AND (""" + mias + (todos ? "" : " OR b.usuario_id = " + yo) + ") ORDER BY b.fecha, c.medicamento_clave", rs -> {
+            juntar(juntos, new Pendiente("BAJA", 0, null, rs.getTimestamp(1).toLocalDateTime(),
+                    rs.getString(2) + " lote " + rs.getString(3) + " (" + rs.getInt(4) + " pz)"));
+        }, todos ? args : new Object[]{nombreUsuario, nombreUsuario});
+        haero.query("""
+                SELECT DISTINCT a.id, COALESCE(a.fecha_recepcion, a.fecha) AS desde, c.medicamento_clave, a.estatus
                 FROM farmacia_acta_caducos a
                 JOIN farmacia_acta_caducos_partida p ON p.acta_id = a.id JOIN farmacia_baja b ON b.id = p.baja_id
                 JOIN farmacia_lote c ON c.id = b.farmacia_lote_id
-                WHERE a.estatus = 'RECIBIDA' AND a.fecha_recepcion >= (SELECT MIN(installed_on) FROM flyway_schema_history WHERE version = '87')
-                  AND NOT EXISTS (SELECT 1 FROM documento_firmado d WHERE d.tipo = 'ACTA' AND d.referencia_id = a.id)
-                  AND\s""" + mias + " ORDER BY a.fecha_recepcion, c.medicamento_clave", rs -> {
-            juntar(juntos, new Pendiente("ACTA", rs.getLong(1), ServicioActasCaducos.folio(rs.getLong(1)), rs.getTimestamp(2).toLocalDateTime(), rs.getString(3)));
-        }, args);
+                WHERE (a.estatus = 'ENVIADA'
+                       OR (a.estatus = 'RECIBIDA' AND a.fecha_recepcion >= (SELECT MIN(installed_on) FROM flyway_schema_history WHERE version = '87')
+                           AND NOT EXISTS (SELECT 1 FROM documento_firmado d WHERE d.tipo = 'ACTA' AND d.referencia_id = a.id)))
+                  AND (""" + mias + (todos ? "" : " OR b.usuario_id = " + yo + " OR a.entrego_id = " + yo) + ") ORDER BY desde, c.medicamento_clave", rs -> {
+            juntar(juntos, new Pendiente("ENVIADA".equals(rs.getString(4)) ? "ACTA_ENVIADA" : "ACTA", rs.getLong(1),
+                    ServicioActasCaducos.folio(rs.getLong(1)), rs.getTimestamp(2).toLocalDateTime(), rs.getString(3)));
+        }, todos ? args : new Object[]{nombreUsuario, nombreUsuario, nombreUsuario});
         haero.query("""
                 SELECT DISTINCT r.id, r.solicitud_id, r.fecha, c.medicamento_clave
                 FROM farmacia_recepcion r JOIN farmacia_recepcion_partida p ON p.recepcion_id = r.id JOIN farmacia_lote c ON c.id = p.farmacia_lote_id

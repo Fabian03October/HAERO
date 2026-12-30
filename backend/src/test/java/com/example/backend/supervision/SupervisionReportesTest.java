@@ -75,12 +75,12 @@ class SupervisionReportesTest {
         Map<String, Object> l = loteEntregado();
         String clave = (String) l.get("clave"), lote = (String) l.get("lote");
 
-        var general = auditoria.entradasSalidas("FARMACIA", DESDE, HASTA, clave, null);
+        var general = auditoria.entradasSalidas("FARMACIA", DESDE, HASTA, clave, null, null);
         assertThat(general).singleElement().satisfies(g -> {
             assertThat(g.existencia()).isEqualTo(haero.queryForObject("SELECT SUM(piezas) FROM farmacia_lote WHERE medicamento_clave = ?", Long.class, clave));
             assertThat(g.salidas()).isPositive();
         });
-        assertThat(auditoria.entradasSalidas("ALMACEN", DESDE, HASTA, null, null)).allMatch(g -> g.existencia() >= 0);
+        assertThat(auditoria.entradasSalidas("ALMACEN", DESDE, HASTA, null, null, null)).allMatch(g -> g.existencia() >= 0);
 
         var partidas = auditoria.desglose(DESDE, HASTA, null, clave, lote, null, null);
         assertThat(partidas).allMatch(x -> x.clave().equals(clave) && x.lote().equals(lote) && x.receta() != null);
@@ -311,6 +311,93 @@ class SupervisionReportesTest {
         assertThat(ficha.nombre()).isEqualTo(nombre);
         assertThat(ficha.turno()).isEqualTo("MATUTINO");
         assertThat(ficha.surtidos()).isGreaterThanOrEqualTo(1);
+    }
+
+    @Test
+    void losSaldosCuadranYSumanLoMismoPorClaveLoteYFuente() {
+        for (String area : List.of("FARMACIA", "ALMACEN")) {
+            LocalDate desde = LocalDate.now().minusDays(20), hasta = LocalDate.now().minusDays(5);
+            var porClave = auditoria.entradasSalidas(area, desde, hasta, null, null, "CLAVE");
+            for (String agrupar : List.of("CLAVE", "LOTE", "FUENTE")) {
+                var filas = auditoria.entradasSalidas(area, desde, hasta, null, null, agrupar);
+                assertThat(filas).allMatch(f -> f.inicial() + f.entradas() - f.salidas() - f.bajas() + f.ajustes() == f.saldoFinal());
+                assertThat(filas.stream().mapToLong(ServicioAuditoria.EntradaSalida::saldoFinal).sum())
+                        .isEqualTo(porClave.stream().mapToLong(ServicioAuditoria.EntradaSalida::saldoFinal).sum());
+                assertThat(filas.stream().mapToLong(ServicioAuditoria.EntradaSalida::salidas).sum())
+                        .isEqualTo(porClave.stream().mapToLong(ServicioAuditoria.EntradaSalida::salidas).sum());
+            }
+            // El saldo final de un periodo es el inicial del que sigue, y el que llega hasta hoy termina en la existencia.
+            var sigue = auditoria.entradasSalidas(area, hasta.plusDays(1), HASTA, null, null, null);
+            assertThat(sigue.stream().mapToLong(ServicioAuditoria.EntradaSalida::inicial).sum())
+                    .isEqualTo(porClave.stream().mapToLong(ServicioAuditoria.EntradaSalida::saldoFinal).sum());
+            assertThat(sigue).allMatch(f -> f.saldoFinal() == f.existencia());
+        }
+    }
+
+    @Test
+    void elInventarioPorEstanteTraeTodaLaExistenciaConSuFolio() {
+        var filas = auditoria.inventarioPorEstante(null);
+        assertThat(filas).allMatch(f -> f.estante() == null || f.folio() != null && f.folio().startsWith("INV-"));
+        assertThat(filas.stream().filter(f -> f.area().equals("FARMACIA")).mapToLong(ServicioAuditoria.LoteEnEstante::cantidad).sum())
+                .isEqualTo(haero.queryForObject("SELECT COALESCE(SUM(piezas), 0) FROM farmacia_lote WHERE piezas > 0", Long.class));
+    }
+
+    @Test
+    void elAvisoDeCaducadosSigueHastaQueAlmacenSubeElActaFirmada() {
+        var lotes = haero.queryForList("SELECT TOP 1 id FROM farmacia_lote ORDER BY id");
+        var usuarios = haero.queryForList("SELECT TOP 2 id, nombre_usuario FROM usuario ORDER BY id");
+        Assumptions.assumeTrue(!lotes.isEmpty() && usuarios.size() == 2, "Faltan lotes o usuarios en la base local");
+        String quimico = (String) usuarios.get(0).get("nombre_usuario"), almacen = (String) usuarios.get(1).get("nombre_usuario");
+        // Sin claves asignadas ni puesto de jefa: el aviso le llega porque él la dio de baja.
+        haero.update("UPDATE usuario SET puesto = 'DESPACHADOR' WHERE nombre_usuario IN (?, ?)", quimico, almacen);
+        haero.update("DELETE FROM clave_responsable WHERE usuario_id IN (?, ?)", usuarios.get(0).get("id"), usuarios.get(1).get("id"));
+        int bajasAntes = tipos(quimico, "BAJA");
+        Long bajaId = haero.queryForObject("""
+                INSERT INTO farmacia_baja (farmacia_lote_id, piezas, motivo, fecha, usuario_id, registrado_en)
+                OUTPUT INSERTED.id VALUES (?, 10, 'CADUCIDAD', SYSDATETIME(), ?, SYSDATETIME())""", Long.class, lotes.get(0).get("id"), usuarios.get(0).get("id"));
+        assertThat(tipos(quimico, "BAJA")).isEqualTo(1);
+
+        var acta = actas.crear(new ServicioActasCaducos.CrearActaRequest(List.of(bajaId), null), quimico);
+        assertThat(tipos(quimico, "BAJA")).isEqualTo(bajasAntes);
+        assertThat(documentos.pendientes(quimico)).anyMatch(p -> p.tipo().equals("ACTA_ENVIADA") && p.referenciaId() == acta.id());
+        actas.recibir(acta.id(), null, almacen);
+        assertThat(documentos.pendientes(quimico)).anyMatch(p -> p.tipo().equals("ACTA") && p.referenciaId() == acta.id());
+        documentos.subir("ACTA", acta.id(), new MockMultipartFile("documento", "acta.pdf", "application/pdf", "%PDF-1.4 prueba".getBytes()), almacen);
+        assertThat(documentos.pendientes(quimico)).noneMatch(p -> p.tipo().startsWith("ACTA") && p.referenciaId() == acta.id());
+    }
+
+    private int tipos(String usuario, String tipo) {
+        return (int) documentos.pendientes(usuario).stream().filter(p -> p.tipo().equals(tipo)).count();
+    }
+
+    @Test
+    void alertasDeDesabastoYDeLotesPorCaducar() {
+        var f = haero.queryForList("""
+                SELECT TOP 1 c.id, c.medicamento_clave AS clave FROM farmacia_receta_clave c JOIN medicamento m ON m.clave = c.medicamento_clave ORDER BY c.id DESC""");
+        var usuario = haero.queryForObject("SELECT TOP 1 id FROM usuario ORDER BY id", Long.class);
+        var lote = haero.queryForList("SELECT TOP 1 id, medicamento_clave AS clave, numero_lote AS lote FROM farmacia_lote WHERE piezas > 0 ORDER BY id DESC");
+        Assumptions.assumeTrue(!f.isEmpty() && !lote.isEmpty(), "La base local no tiene recetas o existencias");
+        String clave = (String) f.get(0).get("clave");
+        haero.update("UPDATE farmacia_lote SET caducidad = ? WHERE id = ?", java.sql.Date.valueOf(LocalDate.now().plusDays(20)), lote.get(0).get("id"));
+        assertThat(alertas.alertas()).anyMatch(a -> a.tipo().equals("POR_CADUCAR") && a.gravedad().equals("AVISO")
+                && lote.get(0).get("lote").equals(a.lote()) && a.detalle().contains("le quedan 20 días"));
+        haero.update("UPDATE farmacia_lote SET caducidad = ? WHERE id = ?", java.sql.Date.valueOf(LocalDate.now()), lote.get(0).get("id"));
+        assertThat(alertas.alertas()).anyMatch(a -> a.tipo().equals("CADUCADO_EXISTENCIA") && a.gravedad().equals("ALTA") && lote.get(0).get("lote").equals(a.lote()));
+
+        haero.update("INSERT INTO farmacia_receta_faltante (receta_clave_id, tipo, piezas, motivo, fecha, usuario_id) VALUES (?, 'NO_DISPENSADA', 3, 'Sin existencia', ?, ?)",
+                f.get(0).get("id"), java.sql.Timestamp.valueOf(java.time.LocalDateTime.now().minusMinutes(1)), usuario);
+        haero.update("UPDATE farmacia_lote SET piezas = 0 WHERE medicamento_clave = ?", clave);
+        assertThat(alertas.alertas()).anyMatch(a -> a.tipo().equals("DESABASTO") && clave.equals(a.clave()));
+    }
+
+    @Test
+    void tiempoQueLeQuedaAUnLote() {
+        LocalDate hoy = LocalDate.of(2026, 12, 28);
+        java.util.function.Function<LocalDate, String> t = c -> com.example.backend.farmacia.service.ServicioResponsables.tiempoRestante(hoy, c);
+        assertThat(t.apply(LocalDate.of(2027, 3, 1))).isEqualTo("2 meses y 1 día");
+        assertThat(t.apply(LocalDate.of(2027, 1, 28))).isEqualTo("1 mes");
+        assertThat(t.apply(LocalDate.of(2026, 12, 29))).isEqualTo("1 día");
+        assertThat(t.apply(hoy)).isEqualTo("ya caducó");
     }
 
     @Test

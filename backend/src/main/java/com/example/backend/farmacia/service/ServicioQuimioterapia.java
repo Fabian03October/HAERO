@@ -1445,7 +1445,7 @@ public class ServicioQuimioterapia {
         preparacion.setNombreSolicitud(nombreSolicitud);
         preparacion.setPacienteExpediente(paciente.getExpediente());
         preparacion.setPacienteNombre(paciente.getNombre());
-        preparacion.setPacienteCurp(paciente.getCurp());
+        preparacion.setPacienteCurp(ServicioEntregas.curpCompleta(paciente.getCurp()));
         preparacion.setExpedienteCorregido(corregido);
         preparacion.setJustificacionPaciente(justificacion);
         preparacion.setSinIntelisis(sinIntelisis);

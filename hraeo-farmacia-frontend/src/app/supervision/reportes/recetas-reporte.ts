@@ -3,9 +3,10 @@ import { FormsModule } from '@angular/forms';
 import { Session } from '../../auth/session';
 import { AREAS_ENTREGA, AuditoriaApi, mesActual, periodoTexto } from './auditoria-api';
 import { veePacientes } from './entradas-salidas';
+import { AZUL, DORADO, GUINDA, GraficaBarras, Serie } from './grafica-barras';
 import { Columna, Fila, TablaReporte } from './tabla-reporte';
 
-interface ConteoRecetas { area: string; completas: number; parciales: number; resurtimiento: number; canceladas: number; total: number }
+export interface ConteoRecetas { area: string; completas: number; parciales: number; resurtimiento: number; canceladas: number; total: number }
 interface RecetaDetalle { folio: string; fecha: string; area: string; estado: string; resurtida: boolean; paciente: string; expediente: string; medico: string; claves: number; indicadas: number; entregadas: number }
 
 const TIPO: Record<string, [string, string]> = {
@@ -17,10 +18,15 @@ const TIPO: Record<string, [string, string]> = {
 };
 const ESTADO: Record<string, string> = { SURTIDA: 'Completa', PARCIAL: 'Parcial', CANCELADA: 'Cancelada' };
 
+/** Con resurtimiento no va: esas recetas ya están en completas o parciales y se contarían dos veces. */
+export const SERIES_RECETAS: Serie[] = [
+  { id: 'completas', titulo: 'Completas', color: AZUL }, { id: 'parciales', titulo: 'Parciales', color: DORADO }, { id: 'canceladas', titulo: 'Canceladas', color: GUINDA },
+];
+
 // HU64: cuántas recetas se surtieron completas, parciales y con resurtimiento, por área; clic en un total = sus recetas.
 @Component({
   selector: 'app-recetas-reporte',
-  imports: [FormsModule, TablaReporte],
+  imports: [FormsModule, GraficaBarras, TablaReporte],
   styleUrls: ['../../almacen/recepcion-almacen/recepcion-comun.css', '../../almacen/despacho/despacho-comun.css', './reportes.css'],
   template: `
     <header class="screen-heading">
@@ -37,6 +43,7 @@ const ESTADO: Record<string, string> = { SURTIDA: 'Completa', PARCIAL: 'Parcial'
         <button type="button" class="export-button" (click)="consultar()" [disabled]="cargando()">{{ cargando() ? 'Consultando…' : 'Consultar' }}</button>
       </div>
       @if (error()) { <div class="message error">{{ error() }}</div> }
+      <app-grafica-barras titulo="Recetas por área" [filas]="conteo()" [series]="series" etiqueta="area" />
       <app-tabla-reporte id="recetas-conteo" titulo="Recetas surtidas por área" [periodo]="periodo()"
         [columnas]="columnasConteo" [filas]="conteo()" (elegirCelda)="abrir($event.fila, $event.columna)" />
     </section>
@@ -62,6 +69,7 @@ export class RecetasReporte {
   readonly error = signal('');
   readonly periodo = signal('');
 
+  readonly series = SERIES_RECETAS;
   readonly columnasConteo: Columna[] = [
     { id: 'area', titulo: 'Área' },
     { id: 'completas', titulo: 'Completas', numero: true, clic: this.pacientes },

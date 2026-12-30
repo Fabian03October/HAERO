@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Session } from '../../auth/session';
 import { AREAS_ENTREGA, AuditoriaApi, mesActual, periodoTexto, filtroGuardado } from './auditoria-api';
 import { veePacientes } from './entradas-salidas';
+import { GraficaBarras, Serie } from './grafica-barras';
 import { Columna, Fila, TablaReporte } from './tabla-reporte';
 
 interface Desabasto { clave: string; descripcion: string; veces: number; pacientes: number; piezas: number; primera: string; ultima: string }
@@ -14,7 +15,7 @@ const fechaHora = (f: string) => new Date(f).toLocaleString('es-MX', { dateStyle
 // HU65: desabasto (cada "no hay medicamento", a qué pacientes afectó) y sobreabasto (existencia de más según el CPM).
 @Component({
   selector: 'app-abasto-reporte',
-  imports: [FormsModule, TablaReporte],
+  imports: [FormsModule, GraficaBarras, TablaReporte],
   styleUrls: ['../../almacen/recepcion-almacen/recepcion-comun.css', '../../almacen/despacho/despacho-comun.css', './reportes.css'],
   template: `
     <header class="screen-heading">
@@ -38,6 +39,8 @@ const fechaHora = (f: string) => new Date(f).toLocaleString('es-MX', { dateStyle
         <button type="button" class="export-button" (click)="consultar()" [disabled]="cargando()">{{ cargando() ? 'Consultando…' : 'Consultar' }}</button>
       </div>
       @if (error()) { <div class="message error">{{ error() }}</div> }
+      <app-grafica-barras titulo="Claves que más veces faltaron" [filas]="desabasto()" [series]="serieVeces" etiqueta="clave" detalle="descripcion"
+        [clicable]="pacientes" (elegir)="abrir($event)" />
       <app-tabla-reporte id="desabasto" titulo="Desabasto por clave" [periodo]="periodo()" [columnas]="columnasDesabasto"
         [filas]="desabasto()" (elegirCelda)="abrir($event.fila)" vacio="No se marcó ninguna clave sin existencia en este periodo." />
     </section>
@@ -54,6 +57,7 @@ const fechaHora = (f: string) => new Date(f).toLocaleString('es-MX', { dateStyle
       <h2>Sobreabasto</h2>
       <p class="card-help">Claves de Almacén cuya existencia alcanza para 6 meses o más según su CPM (el mismo cálculo de "CPM por
         clave"), y las que tienen existencia pero ningún consumo. En cajas.</p>
+      <app-grafica-barras titulo="Cajas que caducarían antes de usarse" [filas]="sobreabasto()" [series]="serieMerma" etiqueta="clave" detalle="nombreGenerico" />
       <app-tabla-reporte id="sobreabasto" titulo="Sobreabasto" [columnas]="columnasSobreabasto" [filas]="sobreabasto()"
         vacio="Ninguna clave tiene existencia de más." />
     </section>
@@ -75,6 +79,8 @@ export class AbastoReporte {
   readonly error = signal('');
   readonly periodo = signal('');
 
+  readonly serieVeces: Serie[] = [{ id: 'veces', titulo: 'Veces que faltó' }];
+  readonly serieMerma: Serie[] = [{ id: 'cajasEnRiesgoDeMerma', titulo: 'Cajas que caducarían' }];
   readonly columnasDesabasto: Columna[] = [
     { id: 'clave', titulo: 'Clave' }, { id: 'descripcion', titulo: 'Medicamento' },
     { id: 'veces', titulo: 'Veces que faltó', numero: true, clic: this.pacientes },

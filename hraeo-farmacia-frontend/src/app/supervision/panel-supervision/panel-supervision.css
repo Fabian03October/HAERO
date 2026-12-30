@@ -23,3 +23,5 @@
   .alert-list li { flex-direction: column; align-items: flex-start; }
   .alert-meta { text-align: left; }
 }
+
+.graficas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); column-gap: 32px; }

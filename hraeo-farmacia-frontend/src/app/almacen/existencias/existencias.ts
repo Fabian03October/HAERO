@@ -13,6 +13,7 @@ import { RotacionAlmacen } from '../rotacion-almacen';
 import { descargarCsv, hoyIso } from '../../shared/csv';
 import { Paginacion, Paginador } from '../../shared/paginador/paginador';
 import { diaLocal } from '../../shared/fechas';
+import { leerGs1 } from '../../shared/gs1';
 
 interface GrupoLote {
   clave: string;
@@ -20,6 +21,9 @@ interface GrupoLote {
   lote: string;
   caducidad: string;
   total: number;
+  /** Cajas por las piezas por caja del catálogo; null si el catálogo no las tiene. */
+  piezas: number | null;
+  porCaducar: boolean;
   fefo: boolean;
   vencido: boolean;
   loteOrigen?: string;
@@ -31,6 +35,8 @@ interface Renglon {
   ubicacion: string;
   cajas: number;
 }
+
+type Filtro = '' | 'FEFO' | 'POR_CADUCAR' | 'VENCIDO';
 
 // Captura abierta sobre una ubicación de un lote: ajuste por conteo (HU36) o reubicación (HU37).
 interface Captura {
@@ -49,24 +55,25 @@ const MOTIVOS: { valor: MotivoAjuste; texto: string }[] = [
   { valor: 'SOBRANTE', texto: 'Sobrante' },
 ];
 
-// Despacho · Existencias por ubicación (HU12). Cada lote muestra su desglose
+// Despacho · Existencias por ubicación (HU12), con el mismo diseño que Existencias de Farmacia. Cada lote muestra su desglose
 // por ubicación física y se marca con FEFO el que debe salir primero (HU15).
 import { coincideClave } from '../../shared/buscar';
 @Component({
   selector: 'app-existencias',
   imports: [MarcaSeguridad, FormsModule, RouterLink, DatePipe, Paginador],
   templateUrl: './existencias.html',
-  styleUrls: ['../recepcion-almacen/recepcion-comun.css', '../despacho/despacho-comun.css', './existencias.css'],
+  styleUrls: ['../recepcion-almacen/recepcion-comun.css', '../despacho/despacho-comun.css', '../../farmacia/panel-farmacia/panel-farmacia.css',
+    '../../farmacia/farmacia-comun.css', '../../farmacia/inventario/existencias/existencias-farmacia.css', './existencias.css'],
 })
 export class Existencias {
   // Por páginas: el inventario de Almacén son cientos de lotes.
-  readonly pagActivos = new Paginacion(() => this.gruposActivos());
+  readonly pagLotes = new Paginacion(() => this.gruposFiltrados());
 
   protected readonly inventario = inject(InventarioAlmacen);
   private readonly solicitudes = inject(SolicitudesAlmacen);
   protected readonly formatoCaducidad = formatoCaducidad;
   // Lote nuevo de un canje → lote al que sustituye (HU18 CA3, PA-I2-13).
-  private readonly especiales = inject(MovimientosEspecialesAlmacen);
+  protected readonly especiales = inject(MovimientosEspecialesAlmacen);
   private readonly origenPorLote = computed(() => new Map(this.especiales.canjes().map((canje) => [canje.loteNuevoId, canje.loteOrigen])));
   // Supervisión usa esta misma consulta sin acciones de Almacén (solo lectura).
   protected readonly soloLectura = inject(Session).usuarioActual()?.rol === 'SUPERVISION';
@@ -86,12 +93,15 @@ export class Existencias {
   // HU36 CA4: ajustes y reubicaciones de los últimos 30 días.
   readonly recientes = signal<Movimiento[]>([]);
 
-  readonly filtroClave = signal('');
-  readonly filtroLote = signal('');
+  readonly busqueda = signal('');
+  readonly avisoBusqueda = signal('');
+  readonly filtro = signal<Filtro>('');
+  readonly mesesAlerta = MESES_PROXIMOS_A_CADUCAR;
   readonly filtroUbicacion = signal('');
 
   readonly ubicaciones = computed(() => [...new Set(this.inventario.lotes().map((lote) => lote.ubicacion))].sort());
 
+  /** Todos los lotes con sus estantes, en orden de clave y caducidad (sin filtros: de aquí salen los totales). */
   readonly grupos = computed(() => {
     const lotes = [...this.inventario.lotes()].sort(
       (a, b) => a.clave.localeCompare(b.clave) || a.caducidad.localeCompare(b.caducidad) || a.lote.localeCompare(b.lote) || a.ubicacion.localeCompare(b.ubicacion),
@@ -103,42 +113,77 @@ export class Existencias {
       if (!estaVencido(lote.caducidad) && !fefoPorClave.has(lote.clave)) fefoPorClave.set(lote.clave, lote.caducidad);
     }
 
-    const clave = this.filtroClave().trim().toLowerCase();
-    const numeroLote = this.filtroLote().trim().toLowerCase();
-    const ubicacion = this.filtroUbicacion();
+    const piezasPorCaja = new Map(this.solicitudes.catalogo().map((m) => [m.clave, m.piezasPorCaja]));
+    const limite = new Date();
+    limite.setMonth(limite.getMonth() + MESES_PROXIMOS_A_CADUCAR);
+    const tope = diaLocal(limite);
     const grupos = new Map<string, GrupoLote>();
     for (const lote of lotes) {
       const llave = `${lote.clave}|${lote.lote}`;
       let grupo = grupos.get(llave);
       if (!grupo) {
+        const vencido = estaVencido(lote.caducidad);
         grupo = {
           clave: lote.clave,
           medicamento: this.solicitudes.nombreMedicamento(lote.clave),
           lote: lote.lote,
           caducidad: lote.caducidad,
           total: 0,
+          piezas: null,
+          porCaducar: !vencido && lote.caducidad <= tope,
           fefo: fefoPorClave.get(lote.clave) === lote.caducidad,
-          vencido: estaVencido(lote.caducidad),
+          vencido,
           loteOrigen: lote.loteId ? this.origenPorLote().get(lote.loteId) : undefined,
           ubicaciones: [],
         };
         grupos.set(llave, grupo);
       }
-      // El total es del lote completo aunque se filtre por ubicación (CA1).
       grupo.total += lote.cajas;
-      if (!ubicacion || lote.ubicacion === ubicacion)
-        grupo.ubicaciones.push({ existenciaId: lote.existenciaId, ubicacion: lote.ubicacion, cajas: lote.cajas });
+      const porCaja = piezasPorCaja.get(lote.clave);
+      if (porCaja) grupo.piezas = grupo.total * porCaja;
+      grupo.ubicaciones.push({ existenciaId: lote.existenciaId, ubicacion: lote.ubicacion, cajas: lote.cajas });
     }
-
-    return [...grupos.values()].filter(
-      (grupo) =>
-        grupo.ubicaciones.length &&
-        (!clave || grupo.clave.toLowerCase().includes(clave) || grupo.medicamento.toLowerCase().includes(clave) || coincideClave(grupo.clave, clave)) &&
-        (!numeroLote || grupo.lote.toLowerCase().includes(numeroLote)),
-    );
+    return [...grupos.values()];
   });
 
-  readonly hayFiltros = computed(() => !!(this.filtroClave() || this.filtroLote() || this.filtroUbicacion()));
+  private coincide(clave: string, medicamento: string, lote: string, ubicaciones: Renglon[]): boolean {
+    const texto = this.busqueda().trim().toLowerCase();
+    return !texto || `${clave} ${medicamento} ${lote} ${ubicaciones.map((u) => u.ubicacion).join(' ')}`.toLowerCase().includes(texto) || coincideClave(clave, texto);
+  }
+
+  /** Lo que se ve en la tabla. El total es del lote completo aunque se filtre por estante (CA1). */
+  readonly gruposFiltrados = computed(() => {
+    const ubicacion = this.filtroUbicacion();
+    const filtro = this.filtro();
+    return this.grupos()
+      .filter((g) => (!filtro || (filtro === 'FEFO' ? g.fefo : filtro === 'VENCIDO' ? g.vencido : g.porCaducar)) && this.coincide(g.clave, g.medicamento, g.lote, g.ubicaciones))
+      .map((g) => (ubicacion ? { ...g, ubicaciones: g.ubicaciones.filter((u) => u.ubicacion === ubicacion) } : g))
+      .filter((g) => g.ubicaciones.length);
+  });
+
+  readonly filtros = computed(() => {
+    const lista = this.grupos();
+    return [
+      { valor: '' as Filtro, etiqueta: 'Todos', total: lista.length },
+      { valor: 'FEFO' as Filtro, etiqueta: 'Salen primero', total: lista.filter((g) => g.fefo).length },
+      { valor: 'POR_CADUCAR' as Filtro, etiqueta: 'Por caducar', total: lista.filter((g) => g.porCaducar).length },
+      { valor: 'VENCIDO' as Filtro, etiqueta: 'Vencidos', total: lista.filter((g) => g.vencido).length },
+    ];
+  });
+
+  elegirFiltro(filtro: Filtro): void {
+    this.vistaInventario.set('ACTIVOS');
+    this.filtro.set(filtro);
+  }
+
+  /** Con la pistola: el código GS1 trae el lote y se busca por él. */
+  buscarEscaneado(): void {
+    const gs1 = leerGs1(this.busqueda());
+    if (gs1?.lote) this.busqueda.set(gs1.lote);
+    this.avisoBusqueda.set(gs1?.lote ? `Código GS1 leído: se busca el lote ${gs1.lote}.` : gs1 ? 'Ese código no trae el lote: busca por clave o medicamento.' : '');
+  }
+
+  readonly hayFiltros = computed(() => !!(this.busqueda() || this.filtro() || this.filtroUbicacion()));
 
   // ---------- Inventario general: activos y caducados ----------
   // Los caducados no se borran: son bienes del hospital hasta su baja definitiva (Supervisión).
@@ -146,19 +191,9 @@ export class Existencias {
   readonly cajasActivas = computed(() => this.inventario.lotes().filter((l) => !estaVencido(l.caducidad)).reduce((t, l) => t + l.cajas, 0));
   readonly cajasVencidasPorApartar = computed(() => this.inventario.lotes().filter((l) => estaVencido(l.caducidad)).reduce((t, l) => t + l.cajas, 0));
   readonly cajasCaducadas = computed(() => this.especiales.cajasCaducadas() + this.cajasVencidasPorApartar());
-  readonly caducados = computed(() => {
-    const clave = this.filtroClave().trim().toLowerCase();
-    const numeroLote = this.filtroLote().trim().toLowerCase();
-    return this.especiales
-      .caducados()
-      .filter(
-        (c) =>
-          (!clave || c.clave.toLowerCase().includes(clave) || c.nombreGenerico.toLowerCase().includes(clave) || coincideClave(c.clave, clave)) &&
-          (!numeroLote || c.numeroLote.toLowerCase().includes(numeroLote)),
-      );
-  });
+  readonly caducados = computed(() => this.especiales.caducados().filter((c) => this.coincide(c.clave, c.nombreGenerico, c.numeroLote, c.ubicaciones)));
   readonly gruposVencidos = computed(() => this.grupos().filter((g) => g.vencido));
-  readonly gruposActivos = computed(() => this.grupos().filter((g) => !g.vencido));
+  readonly clavesActivas = computed(() => new Set(this.grupos().filter((g) => !g.vencido).map((g) => g.clave)).size);
 
   // ---------- Baja definitiva: la empresa recoge los caducados y se levanta el acta ----------
   protected readonly hoy = hoyIso();
@@ -405,8 +440,9 @@ export class Existencias {
   }
 
   limpiarFiltros(): void {
-    this.filtroClave.set('');
-    this.filtroLote.set('');
+    this.busqueda.set('');
+    this.avisoBusqueda.set('');
+    this.filtro.set('');
     this.filtroUbicacion.set('');
   }
 }

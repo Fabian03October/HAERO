@@ -11,10 +11,29 @@
           <div>
             <p class="hero-date">{{ fechaHoy }}</p>
             <h1>Bienvenido/a, {{ primerNombre() }}</h1>
-            <p class="hero-text">Estado del abasto del Almacén de Medicamentos. Consulta en solo lectura: Supervisión no registra movimientos.</p>
+            <p class="hero-text">{{ sinPantallas ? 'Las pantallas de Contabilidad todavía no están listas.' : 'Lo que hay que atender y el estado del abasto. Solo consulta: Supervisión no registra movimientos.' }}</p>
           </div>
         </header>
 
+        @if (!sinPantallas) {
+        @if (errorAuditoria()) { <div class="banner warn" role="alert">No se pudieron cargar las alertas de Auditoría.</div> }
+        @if (porAtender().length) {
+          <section class="kpi-grid" aria-label="Por atender">
+            @for (item of porAtender(); track item.titulo) {
+              <a [class]="'kpi ' + item.tono" [routerLink]="item.ruta">
+                <span class="kpi-title">{{ item.titulo }}</span>
+                <strong>{{ item.valor }}</strong>
+                <small>{{ item.detalle }}</small>
+              </a>
+            }
+          </section>
+        }
+        @if (graficaAlertas().length > 1 || recetas().length > 1) {
+          <section class="card graficas" aria-label="Gráficas">
+            <app-grafica-barras titulo="Alertas por revisar, por tipo" [filas]="graficaAlertas()" />
+            <app-grafica-barras titulo="Recetas de este mes por área" [filas]="recetas()" [series]="seriesRecetas" etiqueta="area" />
+          </section>
+        }
         @if (avisosPorRevisar() > 0) {
           <a class="aviso-intelisis" routerLink="/supervision/consultas/intelisis">
             <strong>{{ avisosPorRevisar() }} {{ avisosPorRevisar() === 1 ? 'aviso de Intelisis por revisar' : 'avisos de Intelisis por revisar' }}</strong>
@@ -62,6 +81,7 @@
             <p class="empty-box">No hay claves en riesgo. Todas están entre su stock mínimo ({{ mesesMinimo }} meses) y máximo ({{ mesesMaximo }} meses) o aún no tienen consumo.</p>
           }
         </section>
+        }
       </div>
     </main>
   </div>

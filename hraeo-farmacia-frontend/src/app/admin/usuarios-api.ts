@@ -33,9 +33,9 @@ export const PUESTO_DESCRIPCION: Record<Puesto, string> = {
   JEFE_GENERAL: 'Ve todo; trae el CPM y los reportes de jefatura.',
   JEFA_AREA: 'Trabaja en su área y además ve el CPM y los reportes de jefatura.',
   DESPACHADOR: 'Lo de siempre de su área.',
-  AUXILIAR_AUDITORIA: 'Solo consulta y genera reportes; no puede cambiar surtidos, existencias ni lotes.',
-  AUXILIAR_TRANSPARENCIA: 'Solo consulta y genera reportes; no puede cambiar surtidos, existencias ni lotes.',
-  AUXILIAR_CONTABILIDAD: 'Solo consulta y genera reportes; no puede cambiar surtidos, existencias ni lotes.',
+  AUXILIAR_AUDITORIA: 'En Supervisión solo ve Auditoría; consulta, genera reportes y anota el seguimiento de las alertas.',
+  AUXILIAR_TRANSPARENCIA: 'En Supervisión solo ve Transparencia, sin pacientes; lleva la carta canje y el fabricante de los lotes.',
+  AUXILIAR_CONTABILIDAD: 'En Supervisión solo verá Contabilidad, cuando existan sus pantallas.',
 };
 
 export type Turno = 'MATUTINO' | 'VESPERTINO' | 'DIURNO';

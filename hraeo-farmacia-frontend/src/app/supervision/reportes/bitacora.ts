@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Session } from '../../auth/session';
 import { AuditoriaApi, filtroGuardado, mesActual, periodoTexto } from './auditoria-api';
 import { veePacientes } from './entradas-salidas';
+import { GraficaBarras, sumarPor } from './grafica-barras';
 import { Columna, Fila, TablaReporte } from './tabla-reporte';
 
 export interface Movimiento {
@@ -51,7 +52,7 @@ export const filaMovimiento = (m: Movimiento): Fila => ({
 // y usuarios y permisos (altas, puestos, permisos, contraseñas, claves a cargo).
 @Component({
   selector: 'app-bitacora',
-  imports: [FormsModule, TablaReporte],
+  imports: [FormsModule, GraficaBarras, TablaReporte],
   styleUrls: ['../../almacen/recepcion-almacen/recepcion-comun.css', '../../almacen/despacho/despacho-comun.css', './reportes.css'],
   template: `
     <header class="screen-heading">
@@ -110,6 +111,10 @@ export const filaMovimiento = (m: Movimiento): Fila => ({
       @if (recortado()) { <div class="message error">Hay más de 20,000 movimientos: se muestran los más recientes. Acorta el periodo o filtra por persona o movimiento.</div> }
       @switch (vista()) {
         @case ('MOVIMIENTOS') {
+          <div class="graficas">
+            <app-grafica-barras titulo="Movimientos por persona" [filas]="graficaPersona()" />
+            <app-grafica-barras titulo="Qué se hizo" [filas]="graficaTipo()" />
+          </div>
           <app-tabla-reporte id="bitacora" titulo="Bitácora de movimientos" [periodo]="periodo()" [columnas]="columnas" [filas]="filas()"
             [resaltar]="marcar" vacio="No hay movimientos con estos filtros." />
         }
@@ -161,6 +166,8 @@ export class Bitacora {
   readonly filas = computed<Fila[]>(() => this.datos().map(filaMovimiento));
   readonly filasConsultas = computed<Fila[]>(() => this.consultas().map((c) => ({ ...c, fecha: fechaHora(c.fecha) })));
   readonly filasUsuarios = computed<Fila[]>(() => this.cambios().map((c) => ({ ...c, fecha: fechaHora(c.fecha) })));
+  readonly graficaPersona = computed(() => sumarPor(this.datos(), (m) => m.usuario));
+  readonly graficaTipo = computed(() => sumarPor(this.datos(), (m) => m.tipo));
   readonly personasEnLista = computed(() => new Set(this.datos().map((m) => m.usuarioId)).size);
   readonly capturadosOtroDia = computed(() => this.datos().filter(otroDia).length);
 

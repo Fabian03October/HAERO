@@ -4,7 +4,7 @@ import { Topbar } from '../../shared/topbar/topbar';
 import { Sidebar } from '../../shared/sidebar/sidebar';
 import { CpmClave } from '../../almacen/rotacion-alertas/cpm/cpm-clave';
 import { RotacionAlmacen } from '../../almacen/rotacion-almacen';
-import { SUPERVISION_MENU } from '../supervision-nav';
+import { menuSupervision } from '../supervision-nav';
 
 // Supervisión · CPM por clave (HU16). Misma consulta que ve Almacén, en solo lectura
 // (módulo "Rotación y alertas: Supervisión solo lectura" del documento de diseño).
@@ -17,7 +17,7 @@ import { SUPERVISION_MENU } from '../supervision-nav';
 export class CpmSupervision {
   protected readonly session = inject(Session);
   protected readonly rolEtiqueta = ROL_ETIQUETA;
-  readonly items = SUPERVISION_MENU;
+  readonly items = menuSupervision(this.session.usuarioActual()?.puesto);
 
   constructor() {
     inject(RotacionAlmacen).recargar();

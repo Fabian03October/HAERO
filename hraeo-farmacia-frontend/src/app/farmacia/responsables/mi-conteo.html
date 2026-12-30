@@ -22,7 +22,7 @@
           @if (cargando()) {
             <p class="empty-box">Cargando…</p>
           } @else if (!lotes().length) {
-            <p class="empty-box">No tienes claves a tu cargo con existencia. La jefa de área te las asigna en «Responsables por clave».</p>
+            <p class="empty-box">No tienes claves a tu cargo con existencia. Se asignan desde Supervisión, en «Asignar claves a químicos».</p>
           } @else {
             <p class="sub">{{ contados() }} de {{ lotes().length }} lotes con conteo 1 hoy. Se guarda al salir de cada casilla.</p>
             <table class="tabla-conteo">

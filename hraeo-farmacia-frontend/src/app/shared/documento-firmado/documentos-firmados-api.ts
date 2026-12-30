@@ -6,7 +6,8 @@ import { Session } from '../../auth/session';
 
 export type TipoDocumento = 'ACTA' | 'DESPACHO';
 export interface DocumentoFirmado { id: number; tipo: TipoDocumento; referenciaId: number; nombre: string; contentType: string; tamano: number; subidoPor: string; subidoEn: string }
-export interface PendienteDocumento { tipo: TipoDocumento; referenciaId: number; folio: string; fecha: string; claves: string }
+/** BAJA = caducado o dañado sin mandar a Almacén; ACTA_ENVIADA = Almacén no la ha recibido; ACTA y DESPACHO = sin documento firmado. */
+export interface PendienteDocumento { tipo: TipoDocumento | 'BAJA' | 'ACTA_ENVIADA'; referenciaId: number; folio: string | null; fecha: string; claves: string }
 
 /** HU61: actas y vales firmados. Almacén usa /almacen y Farmacia y Supervisión /farmacia. */
 @Injectable({ providedIn: 'root' })
