@@ -88,6 +88,20 @@ class SupervisionReportesTest {
     }
 
     @Test
+    void entradasYSalidasGeneral_sumaLasDosAreasEnPiezasYCuadra() {
+        var general = auditoria.entradasSalidas("GENERAL", DESDE, HASTA, null, null, null);
+        Assumptions.assumeFalse(general.isEmpty(), "La base local no tiene movimientos");
+        assertThat(general).allMatch(g -> g.inicial() + g.entradas() - g.salidas() - g.bajas() + g.ajustes() == g.saldoFinal());
+        long esperada = haero.queryForObject("SELECT COALESCE(SUM(CAST(e.cantidad_cajas AS BIGINT) * COALESCE(NULLIF(m.piezas_por_caja, 0), 1)), 0) FROM existencia e "
+                + "JOIN lote l ON l.id = e.lote_id JOIN medicamento m ON m.clave = l.medicamento_clave", Long.class)
+                + haero.queryForObject("SELECT COALESCE(SUM(piezas), 0) FROM farmacia_lote", Long.class);
+        assertThat(general.stream().mapToLong(ServicioAuditoria.EntradaSalida::existencia).sum()).isEqualTo(esperada);
+        // Lo que Farmacia recibe de Almacén no es una entrada al hospital.
+        long directas = auditoria.entradasSalidas("FARMACIA", DESDE, HASTA, null, null, null).stream().mapToLong(ServicioAuditoria.EntradaSalida::salidas).sum();
+        assertThat(general.stream().mapToLong(ServicioAuditoria.EntradaSalida::salidas).sum()).isGreaterThanOrEqualTo(directas);
+    }
+
+    @Test
     void hu64_cadaTotalDeRecetasTieneSusRecetas() {
         var conteo = auditoria.conteoRecetas(DESDE, HASTA);
         Assumptions.assumeFalse(conteo.isEmpty(), "La base local no tiene recetas");
@@ -119,6 +133,38 @@ class SupervisionReportesTest {
         });
         assertThat(auditoria.pacientesDesabasto(DESDE, HASTA, null, clave)).hasSize((int) (antes + 2))
                 .allMatch(x -> x.motivo().toLowerCase().contains("sin existencia"));
+    }
+
+    @Test
+    void elInventarioDeHoyEsLaExistencia_yElDeAyerQuitaLoDeHoy() {
+        var lote = haero.queryForList("SELECT TOP 1 id, medicamento_clave AS clave, numero_lote AS lote, piezas FROM farmacia_lote WHERE piezas > 5 ORDER BY id DESC");
+        Assumptions.assumeTrue(!lote.isEmpty(), "La base local no tiene existencias");
+        assertThat(auditoria.inventarioAl(LocalDate.now()).stream().mapToLong(ServicioAuditoria.LoteInventario::piezasFarmacia).sum())
+                .isEqualTo(haero.queryForObject("SELECT SUM(piezas) FROM farmacia_lote", Long.class));
+        java.util.function.Function<LocalDate, Long> piezas = d -> auditoria.inventarioAl(d).stream()
+                .filter(l -> l.clave().equals(lote.get(0).get("clave")) && l.lote().equals(lote.get(0).get("lote"))).mapToLong(ServicioAuditoria.LoteInventario::piezasFarmacia).sum();
+        long ayer = piezas.apply(LocalDate.now().minusDays(1)), hoy = piezas.apply(LocalDate.now());
+        haero.update("INSERT INTO farmacia_movimiento (farmacia_lote_id, tipo, piezas, fecha, usuario_id) SELECT ?, 'BAJA', -2, ?, MIN(id) FROM usuario",
+                lote.get(0).get("id"), java.sql.Timestamp.valueOf(LocalDate.now().atStartOfDay().plusSeconds(1)));
+        haero.update("UPDATE farmacia_lote SET piezas = piezas - 2 WHERE id = ?", lote.get(0).get("id"));
+        assertThat(piezas.apply(LocalDate.now())).isEqualTo(hoy - 2);
+        assertThat(piezas.apply(LocalDate.now().minusDays(1))).isEqualTo(ayer);
+    }
+
+    @Test
+    void laSituacionCuadraConLaExistenciaVigenteElConsumoYLasFaltas() {
+        var receta = haero.queryForList("SELECT TOP 1 c.id, c.medicamento_clave FROM farmacia_receta_clave c JOIN farmacia_receta r ON r.id = c.receta_id");
+        Long usuario = haero.queryForList("SELECT TOP 1 id FROM usuario", Long.class).stream().findFirst().orElse(null);
+        Assumptions.assumeTrue(!receta.isEmpty() && usuario != null, "La base local no tiene recetas");
+        int antes = auditoria.situacion(DESDE, HASTA).faltas().size();
+        haero.update("INSERT INTO farmacia_receta_faltante (receta_clave_id, tipo, piezas, motivo, usuario_id, fecha) VALUES (?, 'NO_DISPENSADA', 3, 'Sin existencia', ?, SYSDATETIME())",
+                receta.get(0).get("id"), usuario);
+        var s = auditoria.situacion(DESDE, HASTA);
+        assertThat(s.faltas()).hasSize(antes + 1).anyMatch(f -> f.clave().equals(receta.get(0).get("medicamento_clave")) && f.piezas() == 3);
+        assertThat(s.dias()).isPositive();
+        assertThat(s.existencias().stream().filter(e -> e.area().equals("FARMACIA")).mapToLong(ServicioAuditoria.ExistenciaClave::piezas).sum())
+                .isEqualTo(haero.queryForObject("SELECT COALESCE(SUM(piezas), 0) FROM farmacia_lote WHERE piezas > 0 AND caducidad >= CAST(GETDATE() AS DATE)", Long.class));
+        assertThat(auditoria.causasRecetas(DESDE, HASTA)).allMatch(c -> c.recetas() > 0);
     }
 
     @Test
@@ -381,7 +427,7 @@ class SupervisionReportesTest {
         haero.update("UPDATE farmacia_lote SET caducidad = ? WHERE id = ?", java.sql.Date.valueOf(LocalDate.now().plusDays(20)), lote.get(0).get("id"));
         assertThat(alertas.alertas()).anyMatch(a -> a.tipo().equals("POR_CADUCAR") && a.gravedad().equals("AVISO")
                 && lote.get(0).get("lote").equals(a.lote()) && a.detalle().contains("le quedan 20 días"));
-        haero.update("UPDATE farmacia_lote SET caducidad = ? WHERE id = ?", java.sql.Date.valueOf(LocalDate.now()), lote.get(0).get("id"));
+        haero.update("UPDATE farmacia_lote SET caducidad = ? WHERE id = ?", java.sql.Date.valueOf(LocalDate.now().minusDays(1)), lote.get(0).get("id"));
         assertThat(alertas.alertas()).anyMatch(a -> a.tipo().equals("CADUCADO_EXISTENCIA") && a.gravedad().equals("ALTA") && lote.get(0).get("lote").equals(a.lote()));
 
         haero.update("INSERT INTO farmacia_receta_faltante (receta_clave_id, tipo, piezas, motivo, fecha, usuario_id) VALUES (?, 'NO_DISPENSADA', 3, 'Sin existencia', ?, ?)",
@@ -397,7 +443,8 @@ class SupervisionReportesTest {
         assertThat(t.apply(LocalDate.of(2027, 3, 1))).isEqualTo("2 meses y 1 día");
         assertThat(t.apply(LocalDate.of(2027, 1, 28))).isEqualTo("1 mes");
         assertThat(t.apply(LocalDate.of(2026, 12, 29))).isEqualTo("1 día");
-        assertThat(t.apply(hoy)).isEqualTo("ya caducó");
+        assertThat(t.apply(hoy)).isEqualTo("solo hoy");
+        assertThat(t.apply(hoy.minusDays(1))).isEqualTo("ya caducó");
     }
 
     @Test

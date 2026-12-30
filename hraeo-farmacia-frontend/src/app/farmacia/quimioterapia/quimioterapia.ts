@@ -505,7 +505,10 @@ export class Quimioterapia {
     });
     this.cargarEstado();
     this.cargarSolicitudes();
-    this.cargarExistencias();
+    effect(() => {
+      this.fechaSurtido();
+      untracked(() => this.cargarExistencias());
+    });
     this.cargarRecientes();
     this.cargarBajaDia();
     this.cargarResumen();
@@ -1518,7 +1521,7 @@ export class Quimioterapia {
   }
 
   private cargarExistencias(): void {
-    this.api.existencias().subscribe({ next: (lista) => this.existencias.set(lista), error: () => this.existencias.set([]) });
+    this.api.existenciasEl(this.fechaSurtido()).subscribe({ next: (lista) => this.existencias.set(lista), error: () => this.existencias.set([]) });
   }
 
   // Filtros de "Quimioterapias surtidas": por día (AAAA-MM-DD) y por folio, expediente o nombre.
@@ -1864,7 +1867,7 @@ export class Quimioterapia {
 
   lotesDe(r: RenglonQuimio): LoteFarmacia[] {
     const clave = this.claveSurtida(r);
-    return this.existencias().filter((l) => l.clave === clave && l.estado !== 'VENCIDO');
+    return this.existencias().filter((l) => l.clave === clave && (l.estado !== 'VENCIDO' || l.caducoDespues));
   }
 
   existenciaDe(r: RenglonQuimio): number {
@@ -1931,7 +1934,7 @@ export class Quimioterapia {
     this.codigoSinClave.set(null);
     const gs1 = leerGs1(crudo);
     const codigo = gs1?.gtin ?? crudo;
-    if (gs1?.caducidad && gs1.caducidad < diaLocal()) {
+    if (gs1?.caducidad && gs1.caducidad < this.fechaSurtido()) {
       return this.avisoEscaneo('error', `El lote ${gs1.lote ?? ''} de esta caja está vencido: no se surte. Apártalo para darlo de baja.`);
     }
     const conocida = this.codigosConocidos.get(codigo);
@@ -2048,7 +2051,7 @@ export class Quimioterapia {
       if (usadas(lote.lote) >= lote.piezas) return this.avisoEscaneo('error', `Del lote ${lote.lote} solo hay ${lote.piezas} pieza(s) en Farmacia.`);
     } else {
       // La caja no trae lote (código de producto normal): el que caduca primero con piezas disponibles.
-      lote = lotes.find((l) => usadas(l.lote) < l.piezas);
+      lote = lotes.find((l) => !l.caducoDespues && usadas(l.lote) < l.piezas);
       if (!lote) return this.avisoEscaneo('error', `No hay existencia de ${clave} en Farmacia.`);
     }
     // Una caja cuenta lo que falta, hasta una caja completa (sin pasar de lo que hay en ese lote).

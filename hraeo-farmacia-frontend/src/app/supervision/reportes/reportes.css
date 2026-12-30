@@ -106,3 +106,7 @@ tfoot td { border-top: 2px solid var(--color-guinda-borde); }
 
 /* Gráficas arriba de la tabla (grafica-barras.ts): dos por renglón si caben. */
 .graficas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); column-gap: 32px; }
+
+/* Botones que eligen una vista: la que está puesta va rellena. */
+.export-button[aria-pressed='true'] { background: var(--color-guinda-medio); color: #fff; }
+nav.report-filters .export-button { margin-left: 0; }

@@ -1,4 +1,4 @@
-import { queBuscar } from './trazabilidad';
+import { queBuscar, sugerir } from './trazabilidad';
 
 describe('queBuscar (buscador único de trazabilidad)', () => {
   it('una caja escaneada se busca por su lote', () => {
@@ -18,5 +18,12 @@ describe('queBuscar (buscador único de trazabilidad)', () => {
 
   it('pide más letras si es muy corto', () => {
     expect(queBuscar('ab')).toEqual({ tipo: 'CORTO' });
+  });
+
+  it('sugiere cada medicamento una vez y los lotes que empiezan con lo escrito', () => {
+    const l = [{ clave: '010', medicamento: 'PARACETAMOL', lote: 'A1' }, { clave: '010', medicamento: 'PARACETAMOL', lote: 'B2' }, { clave: '020', medicamento: 'OTRO', lote: 'PARA9' }];
+    expect(sugerir(l, 'para').map((x) => x.valor)).toEqual(['010', 'PARA9']);
+    expect(sugerir(l, '010')).toEqual([{ valor: '020', texto: '020 · OTRO' }]);
+    expect(sugerir(l, ' ')).toEqual([]);
   });
 });

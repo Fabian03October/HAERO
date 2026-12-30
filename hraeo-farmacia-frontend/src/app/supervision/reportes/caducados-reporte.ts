@@ -6,6 +6,7 @@ import { AuditoriaApi, SIN_FUENTE, mesActual, periodoTexto, filtroGuardado } fro
 import { veePacientes } from './entradas-salidas';
 import { GraficaBarras, Serie, sumarPor } from './grafica-barras';
 import { Columna, Fila, TablaReporte } from './tabla-reporte';
+import { VistaGraficas } from './vista-graficas';
 
 interface Caducado {
   fecha: string; area: string; clave: string; descripcion: string; lote: string; caducidad: string; cantidad: number; unidad: string;
@@ -38,7 +39,7 @@ function paso(c: Caducado): string {
 // Caducados con trazabilidad: general por clave (los lotes sumados) → por lote con toda su cadena → pacientes a los que se les dio.
 @Component({
   selector: 'app-caducados-reporte',
-  imports: [FormsModule, GraficaBarras, TablaReporte],
+  imports: [FormsModule, GraficaBarras, TablaReporte, VistaGraficas],
   styleUrls: ['../../almacen/recepcion-almacen/recepcion-comun.css', '../../almacen/despacho/despacho-comun.css', './reportes.css'],
   template: `
     <header class="screen-heading">
@@ -85,7 +86,8 @@ function paso(c: Caducado): string {
       }
       @switch (vista()) {
         @case ('CLAVE') {
-          <div class="graficas">
+          <app-vista-graficas>
+          <div class="graficas" graficas>
             <app-grafica-barras titulo="Farmacia: piezas caducadas por clave" [filas]="porClave()" [series]="seriePiezas" etiqueta="clave" detalle="descripcion"
               [clicable]="true" (elegir)="verLotes($event)" />
             <app-grafica-barras titulo="Almacén: cajas caducadas por clave" [filas]="porClave()" [series]="serieCajas" etiqueta="clave" detalle="descripcion"
@@ -94,6 +96,7 @@ function paso(c: Caducado): string {
           </div>
           <app-tabla-reporte id="caducados-clave" titulo="Caducados por clave" [periodo]="periodo()" [columnas]="columnasClave"
             [filas]="porClave()" [clicable]="true" [resaltar]="marcarClave" (elegir)="verLotes($event)" vacio="No caducó nada en este periodo." />
+          </app-vista-graficas>
         }
         @case ('LOTE') {
           <app-tabla-reporte id="caducados" titulo="Caducados por lote" [periodo]="periodo()" [columnas]="columnasLote"

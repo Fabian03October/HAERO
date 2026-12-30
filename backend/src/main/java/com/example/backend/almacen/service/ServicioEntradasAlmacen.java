@@ -81,7 +81,7 @@ public class ServicioEntradasAlmacen {
     }
 
     private static final String ENTRADAS_SQL = """
-            SELECT l.id, CONVERT(VARCHAR(19), l.fecha_alta, 126) AS fecha_alta, l.medicamento_clave, m.nombre_generico, m.presentacion,
+            SELECT l.id, CONVERT(VARCHAR(19), l.fecha_alta, 126) AS fecha_alta, CONVERT(VARCHAR(10), l.fecha_llegada, 23) AS fecha_llegada, l.entregado_por, l.medicamento_clave, m.nombre_generico, m.presentacion,
                    l.numero_lote, CONVERT(VARCHAR(10), l.caducidad, 23) AS caducidad,
                    l.cajas_confirmadas, l.cajas_intelisis, l.proveedor, p.numero_pedido, COALESCE(l.contrato, p.contrato) AS contrato,
                    COALESCE(l.orden_suministro, d.orden_suministro) AS orden_suministro, l.fondo, l.carta_canje, l.red_fria,

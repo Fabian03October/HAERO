@@ -150,6 +150,9 @@ export interface RegistrarEntradaRequest {
   cartaCanje?: string | null;
   ordenSuministro?: string | null;
   redFria?: boolean | null;
+  // Qué día llegó de verdad y quién lo entregó por el proveedor.
+  fechaLlegada?: string;
+  entregadoPor?: string;
 }
 
 export const FONDOS = ['SAEPGC', 'SAEAC', 'SADMI', 'SFAS', 'SIN FUENTE'] as const;
@@ -166,7 +169,10 @@ export interface SugerenciaEntrada {
 // Una entrada registrada (lote que llegó de compra o donación), para el comprobante y el reporte.
 export interface EntradaRegistrada {
   id: number;
+  // Cuándo se capturó; fecha_llegada = qué día llegó (vacío en las de antes de guardarlo).
   fecha_alta: string;
+  fecha_llegada: string | null;
+  entregado_por: string | null;
   medicamento_clave: string;
   nombre_generico: string;
   presentacion: string;

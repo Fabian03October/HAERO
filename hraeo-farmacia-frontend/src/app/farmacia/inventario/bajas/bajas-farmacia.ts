@@ -21,7 +21,7 @@ function vistaDe(motivo: MotivoBaja): Vista {
   return motivo === 'CADUCIDAD' ? 'CADUCADOS' : motivo === 'STOCK_AREA' ? 'STOCK' : 'MERMAS';
 }
 
-// Farmacia · Caducados y mermas (HU35): solo consulta y reportes. Lo que caduca hoy pasa solo a esta lista a las
+// Farmacia · Caducados y mermas (HU35): solo consulta y reportes. Lo que ya caducó pasa solo a esta lista a las
 // 00:00 (el sistema lo da de baja); los daños, extravíos y stock de áreas se dan de baja en Existencias, en el renglón del lote.
 @Component({
   selector: 'app-bajas-farmacia',

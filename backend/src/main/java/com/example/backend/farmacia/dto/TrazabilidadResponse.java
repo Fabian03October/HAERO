@@ -23,6 +23,9 @@ public class TrazabilidadResponse {
     // Solo por lote: entradas FONSABI/UNOPS del lote (directa, por conversión o cambio de lote) con fuente, orden y PEPS.
     @lombok.Setter
     private List<com.example.backend.farmacia.service.ServicioFinanciamientoIntelisis.Entrada> financiamiento = List.of();
+    // Solo por lote: consumos con paciente capturados en Intelisis desde que se usa SICOMED (son las mismas entregas: no se suman).
+    @lombok.Setter
+    private List<EntregaPacienteResponse> consumosIntelisis = List.of();
 
     public TrazabilidadResponse(String modo, String valor, List<PasoRecorridoResponse> recorrido,
                                 List<EntregaPacienteResponse> entregas, String aviso) {
@@ -31,7 +34,7 @@ public class TrazabilidadResponse {
 
     public TrazabilidadResponse(String modo, String valor, List<PasoRecorridoResponse> recorrido, List<EntregaPacienteResponse> entregas,
                                 String aviso, List<Compra> compras, List<Existencia> existencias) {
-        this(modo, valor, recorrido, entregas, aviso, compras, existencias, List.of());
+        this(modo, valor, recorrido, entregas, aviso, compras, existencias, List.of(), List.of());
     }
 
     /** Compra de Intelisis: origen = pedido u orden de la que viene; cantidad en unidades de Intelisis. */

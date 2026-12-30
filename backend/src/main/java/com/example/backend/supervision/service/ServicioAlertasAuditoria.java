@@ -44,6 +44,8 @@ public class ServicioAlertasAuditoria {
                 UNION ALL
                 SELECT c.fecha, c.usuario_id, 'ERROR', N'Corrección de lote', fl.medicamento_clave, c.lote_despues, c.motivo, NULL
                 FROM farmacia_correccion_lote c JOIN farmacia_lote fl ON fl.id = c.farmacia_lote_id WHERE c.fecha >= ? AND c.fecha < ?
+                  -- Lo recuperado de caducados para capturar tarde un surtido no es un lote mal escrito: ya cuenta como "Surtido capturado después".
+                  AND c.motivo NOT LIKE N'Se surtió el %antes de caducar%'
                 UNION ALL
                 SELECT c.fecha, c.usuario_id, 'IRREGULARIDAD', N'Surtido capturado después', NULL, NULL, c.motivo, r.folio
                 FROM farmacia_cambio_fecha c JOIN farmacia_entrega e ON e.id = c.entrega_id JOIN farmacia_receta r ON r.id = e.receta_id
@@ -54,6 +56,13 @@ public class ServicioAlertasAuditoria {
                        + COALESCE(': ' + b.detalle, ''), NULL
                 FROM farmacia_baja b JOIN farmacia_lote fl ON fl.id = b.farmacia_lote_id JOIN usuario ub ON ub.id = b.usuario_id
                 WHERE ub.nombre_usuario <> 'sistema' AND CAST(b.fecha AS DATE) <> CAST(b.registrado_en AS DATE) AND b.registrado_en >= ? AND b.registrado_en < ?
+                UNION ALL
+                SELECT l.fecha_alta, mv.usuario_id, 'IRREGULARIDAD', N'Entrada a Almacén capturada otro día', l.medicamento_clave, l.numero_lote,
+                       N'Llegó el ' + CONVERT(VARCHAR(10), l.fecha_llegada, 103) + N' y se capturó el ' + CONVERT(VARCHAR(10), l.fecha_alta, 103)
+                       + COALESCE(': ' + l.observaciones, ''), l.movimiento_intelisis
+                FROM lote l OUTER APPLY (SELECT TOP 1 m.usuario_id FROM existencia e JOIN movimiento m ON m.existencia_id = e.id
+                                         WHERE e.lote_id = l.id AND m.tipo = 'ENTRADA' ORDER BY m.id) mv
+                WHERE l.fecha_llegada < CAST(l.fecha_alta AS DATE) AND l.fecha_alta >= ? AND l.fecha_alta < ?
                 UNION ALL
                 SELECT h.fecha, h.usuario_id, 'IRREGULARIDAD', N'Hoja de baja de otro día', NULL, NULL,
                        N'Hoja del día ' + CONVERT(VARCHAR(10), h.dia, 103) + N' hecha el ' + CONVERT(VARCHAR(10), h.fecha, 103),
@@ -66,7 +75,7 @@ public class ServicioAlertasAuditoria {
     }
 
     public record ErroresQuimico(long usuarioId, String usuario, long surtidos, int errores, int irregularidades, double porcentaje,
-                                 Map<String, Integer> porTipo, boolean alerta) {
+                                 Map<String, Integer> porTipo, boolean alerta, int porRevisar) {
     }
 
     public record Revision(String resultado, String nota, String usuario, LocalDateTime fecha) {
@@ -95,7 +104,11 @@ public class ServicioAlertasAuditoria {
         }
     }
 
+    /** Entregó más de lo indicado: no es error ni irregularidad hasta que alguien lo revise. */
+    static final String POR_REVISAR = "REVISAR";
+
     private final JdbcTemplate jdbc;
+    private final com.example.backend.farmacia.service.ServicioSurtidoDeMas surtidoDeMas;
     private final int erroresParaAlerta;
     private final int diasParaAlerta;
     private final int diasHabilesSinEntrar;
@@ -103,7 +116,7 @@ public class ServicioAlertasAuditoria {
     private final int[] matutino;
     private final int[] vespertino;
 
-    public ServicioAlertasAuditoria(JdbcTemplate jdbc,
+    public ServicioAlertasAuditoria(JdbcTemplate jdbc, com.example.backend.farmacia.service.ServicioSurtidoDeMas surtidoDeMas,
                                     @Value("${auditoria.alerta.errores:5}") int erroresParaAlerta,
                                     @Value("${auditoria.alerta.dias:30}") int diasParaAlerta,
                                     @Value("${auditoria.alerta.dias-sin-entrar:2}") int diasHabilesSinEntrar,
@@ -111,6 +124,7 @@ public class ServicioAlertasAuditoria {
                                     @Value("${auditoria.turno.matutino:07:00-15:00}") String matutino,
                                     @Value("${auditoria.turno.vespertino:13:00-22:00}") String vespertino) {
         this.jdbc = jdbc;
+        this.surtidoDeMas = surtidoDeMas;
         this.erroresParaAlerta = erroresParaAlerta;
         this.diasParaAlerta = diasParaAlerta;
         this.diasHabilesSinEntrar = diasHabilesSinEntrar;
@@ -144,12 +158,12 @@ public class ServicioAlertasAuditoria {
         return n;
     }
 
-    /** Los errores e irregularidades del periodo, de una persona o de todas. */
+    /** Los errores, irregularidades y lo surtido de más (por revisar) del periodo, de una persona o de todas. */
     public List<Caso> casos(LocalDate desde, LocalDate hasta, Long usuario) {
         ServicioAuditoria.validarPeriodo(desde, hasta);
         Date d = Date.valueOf(desde), h = Date.valueOf(hasta.plusDays(1));
         List<Object> p = new ArrayList<>();
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < 6; i++) {
             p.add(d);
             p.add(h);
         }
@@ -158,9 +172,17 @@ public class ServicioAlertasAuditoria {
             filtro = " AND x.usuario_id = ?";
             p.add(usuario);
         }
-        return jdbc.query(CASOS_SQL + filtro + " ORDER BY x.fecha DESC", (rs, n) -> new Caso(rs.getTimestamp(1).toLocalDateTime(),
+        List<Caso> casos = new ArrayList<>(jdbc.query(CASOS_SQL + filtro, (rs, n) -> new Caso(rs.getTimestamp(1).toLocalDateTime(),
                 rs.getObject(2) == null ? null : rs.getLong(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6),
-                rs.getString(7), rs.getString(8), rs.getString(9)), p.toArray());
+                rs.getString(7), rs.getString(8), rs.getString(9)), p.toArray()));
+        surtidoDeMas.enPeriodo(desde, hasta).stream().filter(m -> usuario == null || m.usuarioId() == usuario)
+                .forEach(m -> casos.add(new Caso(m.fecha(), m.usuarioId(), m.usuario(), POR_REVISAR, "Surtió de más", m.clave(), null, detalle(m), m.folio())));
+        casos.sort(Comparator.comparing(Caso::fecha).reversed());
+        return casos;
+    }
+
+    private static String detalle(com.example.backend.farmacia.service.ServicioSurtidoDeMas.DeMas m) {
+        return "Indicado " + m.indicadas() + ", entregó " + m.entregadas() + ": " + m.deMas() + " de más, a " + m.paciente() + " (" + m.posologia() + ")";
     }
 
     /** Por persona: cuánto surtió, cuántos errores e irregularidades y de qué tipo; con alerta si llega al límite en el periodo. */
@@ -184,12 +206,13 @@ public class ServicioAlertasAuditoria {
         for (var e : nombres.entrySet()) {
             List<Caso> suyos = porPersona.getOrDefault(e.getKey(), List.of());
             int errores = (int) suyos.stream().filter(c -> c.categoria().equals("ERROR")).count();
-            int irregularidades = suyos.size() - errores;
+            int porRevisar = (int) suyos.stream().filter(c -> c.categoria().equals(POR_REVISAR)).count();
+            int irregularidades = suyos.size() - errores - porRevisar;
             Map<String, Integer> porTipo = new LinkedHashMap<>();
             suyos.forEach(c -> porTipo.merge(c.tipo(), 1, Integer::sum));
             long s = surtidos.getOrDefault(e.getKey(), 0L);
             lista.add(new ErroresQuimico(e.getKey(), e.getValue(), s, errores, irregularidades,
-                    s == 0 ? 0 : Math.round(errores * 1000.0 / s) / 10.0, porTipo, errores >= erroresParaAlerta));
+                    s == 0 ? 0 : Math.round(errores * 1000.0 / s) / 10.0, porTipo, errores >= erroresParaAlerta, porRevisar));
         }
         lista.sort(Comparator.comparingInt(ErroresQuimico::errores).reversed().thenComparing(ErroresQuimico::usuario,
                 Comparator.nullsLast(Comparator.naturalOrder())));
@@ -219,6 +242,10 @@ public class ServicioAlertasAuditoria {
             a.add(new Alerta("ALTA", "CADUCADO_SURTIDO", "Se surtió un lote caducado", "Caducó el " + rs.getDate(6).toLocalDate(), rs.getString(2),
                     rs.getString(3), rs.getString(4), rs.getString(5), rs.getTimestamp(1).toLocalDateTime()));
         }, Date.valueOf(inicio));
+        // 2b. Hospitalización: se entregó el doble o más de lo indicado y al menos 3 piezas de más. Lo menor solo sale en Errores por químico.
+        surtidoDeMas.enPeriodo(inicio, hoy).stream().filter(m -> m.deMas() >= 3 && m.entregadas() >= 2 * m.indicadas())
+                .forEach(m -> a.add(new Alerta("MEDIA", "SURTIDO_DE_MAS", "Se entregó más de lo que indicó el médico", m.descripcion() + ": " + detalle(m)
+                        + ". Puede ser una urgencia, una pieza rota o un cambio de dosis", m.usuario(), m.clave(), null, m.folio(), m.fecha())));
         // 3. Caducos o dañados de Farmacia que no se han mandado a Almacén en un acta (más de 7 días).
         jdbc.query("""
                 SELECT b.fecha, u.nombre_completo, fl.medicamento_clave, fl.numero_lote, b.piezas, b.motivo
@@ -392,10 +419,10 @@ public class ServicioAlertasAuditoria {
                     SELECT x.clave, MAX(m.nombre_generico) AS nombre, COUNT(DISTINCT COALESCE(x.paciente_expediente, x.paciente_nombre)) AS pacientes,
                            SUM(x.piezas) AS piezas, MAX(x.fecha) AS ultima,
                            (SELECT COALESCE(SUM(e.cantidad_cajas), 0) FROM existencia e JOIN lote l ON l.id = e.lote_id
-                            WHERE l.medicamento_clave = x.clave AND l.caducidad > ?) AS cajas
+                            WHERE l.medicamento_clave = x.clave AND l.caducidad >= ?) AS cajas
                     FROM (""" + ServicioAuditoria.DESABASTO_SQL + """
                     ) x JOIN medicamento m ON m.clave = x.clave
-                    WHERE NOT EXISTS (SELECT 1 FROM farmacia_lote fl WHERE fl.medicamento_clave = x.clave AND fl.piezas > 0 AND fl.caducidad > ?)
+                    WHERE NOT EXISTS (SELECT 1 FROM farmacia_lote fl WHERE fl.medicamento_clave = x.clave AND fl.piezas > 0 AND fl.caducidad >= ?)
                     GROUP BY x.clave) z
                 LEFT JOIN clave_responsable cr ON cr.medicamento_clave = z.clave LEFT JOIN usuario u ON u.id = cr.usuario_id""", rs -> {
             long cajas = rs.getLong(6);
@@ -413,7 +440,7 @@ public class ServicioAlertasAuditoria {
                     ) x JOIN medicamento m ON m.clave = x.clave WHERE x.caducidad <= ? GROUP BY x.clave, x.lote) z
                 LEFT JOIN clave_responsable cr ON cr.medicamento_clave = z.clave LEFT JOIN usuario u ON u.id = cr.usuario_id ORDER BY z.caducidad, z.clave""", rs -> {
             LocalDate caducidad = rs.getDate(4).toLocalDate();
-            boolean caducado = !caducidad.isAfter(hoy);
+            boolean caducado = caducidad.isBefore(hoy);
             long piezas = rs.getLong(5), cajas = rs.getLong(6);
             String donde = (piezas > 0 ? piezas + " piezas en Farmacia" : "") + (piezas > 0 && cajas > 0 ? " y " : "") + (cajas > 0 ? cajas + " cajas en Almacén" : "");
             a.add(new Alerta(caducado ? "ALTA" : "AVISO", caducado ? "CADUCADO_EXISTENCIA" : "POR_CADUCAR",

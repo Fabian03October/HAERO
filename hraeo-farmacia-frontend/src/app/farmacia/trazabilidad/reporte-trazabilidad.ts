@@ -76,6 +76,7 @@ export function armarReporteVarios(lotes: ConsultaReporte[], generadoPor: string
   const generado = new Date();
   const folio = `${lotes.length} ${lotes.length === 1 ? 'consulta' : 'consultas'}`;
   const resumen: Cabecera = () => encabezadoBase(doc, 'Reporte de trazabilidad', folio, 'Varias consultas', logo);
+  anotar(doc, { tipo: 'hoja', nombre: 'General' });
   let y = resumen();
   tabla(doc, resumen, y, 'Consultas del reporte', ['Consulta', 'Origen de los datos', 'Entregas', 'Pacientes', 'Piezas entregadas'],
     lotes.map(({ resultado, titulo }) => {
@@ -85,6 +86,8 @@ export function armarReporteVarios(lotes: ConsultaReporte[], generadoPor: string
     { 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' } });
   lotes.forEach(({ resultado, titulo }) => {
     doc.addPage();
+    // En el Excel, cada lote (o consulta) en su propia hoja.
+    anotar(doc, { tipo: 'hoja', nombre: resultado.modo === 'LOTE' ? `Lote ${resultado.valor}` : `${resultado.valor}` });
     const cab: Cabecera = () => encabezadoBase(doc, 'Reporte de trazabilidad', titulo, MODO_TEXTO[resultado.modo], logo);
     seccion(doc, cab, cab(), resultado);
   });
@@ -97,6 +100,9 @@ function seccion(doc: Documento, cab: Cabecera, y: number, resultado: Trazabilid
   const pasos = resultado.recorrido.filter((p) => p.fuente);
   if (conDatosHaero(resultado)) {
     y = lineaDeTiempo(doc, cab, y, resultado.recorrido);
+    // La línea solo tiene lugar para unas palabras: aquí va todo (quién entregó, quién recibió, orden, fechas).
+    y = tabla(doc, cab, y, 'Detalle del recorrido', ['Etapa', 'Fecha', 'Detalle', 'Origen'],
+      pasos.map((p) => [p.etapa, p.fecha ? fecha(p.fecha) : '—', p.detalle, nombreFuente(p.fuente)]), { 2: { cellWidth: 105 } });
   } else if (pasos.length) {
     y = tabla(doc, cab, y, resultado.modo === 'RECETA' ? 'Receta y surtido' : 'Recorrido del lote', ['Etapa', 'Fecha', 'Detalle', 'Origen'],
       pasos.map((p) => [p.etapa, p.fecha ? fecha(p.fecha) : '—', p.detalle, nombreFuente(p.fuente)]), { 2: { cellWidth: 95 } });
@@ -115,6 +121,11 @@ function seccion(doc: Documento, cab: Cabecera, y: number, resultado: Trazabilid
   if (resultado.existencias?.length) {
     y = tabla(doc, cab, y, 'Existencia hoy en Intelisis', ['Almacén', 'Tipo', 'Clave', 'Cantidad'],
       resultado.existencias.map((e) => [e.almacen, e.tipo, e.clave, String(e.cantidad)]), { 3: { halign: 'right' } });
+  }
+  if (resultado.consumosIntelisis?.length) {
+    y = tabla(doc, cab, y, 'Consumos capturados en Intelisis (para comparar; no se suman)', ['Fecha', 'Consumo', 'Paciente', 'Expediente', 'Clave', 'Lote', 'Piezas', 'Capturó'],
+      resultado.consumosIntelisis.map((e) => [e.fecha ? fecha(e.fecha) : '—', e.folio, e.paciente ?? '—', e.expediente ?? '—', e.clave, e.lote, String(e.piezas), e.despachador ?? '—']),
+      { 6: { halign: 'right' } }, 'Sin datos.', 7);
   }
   return tabla(doc, cab, y, 'Entregas a pacientes', ['Fecha', 'Folio', 'Paciente', 'Expediente', 'Clave', 'Lote', 'Piezas', 'Registró', 'Área', 'Origen'],
     resultado.entregas.map((e) => [e.fecha ? fecha(e.fecha) : '—', e.folio, e.paciente, e.expediente ?? '—', e.clave, e.lote, String(e.piezas),
@@ -166,9 +177,6 @@ function lineaDeTiempo(doc: Documento, cab: Cabecera, y: number, pasos: Trazabil
     doc.addPage();
     y = cab();
   }
-  subtitulo(doc, 'Recorrido del lote', y);
-  anotar(doc, { tipo: 'tabla', head: ['Etapa', 'Fuente', 'Fecha', 'Detalle'],
-    body: pasos.map((paso, i) => [bloques[i].etapa.join(' '), paso.fuente ?? '', paso.fecha ? fecha(paso.fecha) : 'Sin datos', bloques[i].detalle.join(' ')]) });
   const lineaY = y + 9;
   doc.setDrawColor(228, 221, 211);
   doc.setLineWidth(0.8);

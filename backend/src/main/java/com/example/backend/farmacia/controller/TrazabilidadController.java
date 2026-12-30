@@ -62,13 +62,16 @@ public class TrazabilidadController {
 
     /** Las entregas sin nombre ni expediente del paciente; lo demás (fecha, área, piezas, folio) se queda. */
     static TrazabilidadResponse sinPacientes(TrazabilidadResponse r) {
-        List<com.example.backend.farmacia.dto.EntregaPacienteResponse> entregas = r.getEntregas() == null ? List.of()
-                : r.getEntregas().stream().map(e -> new com.example.backend.farmacia.dto.EntregaPacienteResponse(e.getFecha(), e.getFolio(),
-                        "Paciente (solo Farmacia)", null, e.getClave(), e.getLote(), e.getPiezas(), e.getDespachador(), e.getFuente(),
-                        null, e.getFinanciamiento(), e.getArea())).toList();
-        TrazabilidadResponse copia = new TrazabilidadResponse(r.getModo(), r.getValor(), r.getRecorrido(), entregas, r.getAviso(),
+        TrazabilidadResponse copia = new TrazabilidadResponse(r.getModo(), r.getValor(), r.getRecorrido(), ocultar(r.getEntregas()), r.getAviso(),
                 r.getCompras(), r.getExistencias());
         copia.setFinanciamiento(r.getFinanciamiento());
+        copia.setConsumosIntelisis(ocultar(r.getConsumosIntelisis()));
         return copia;
+    }
+
+    private static List<com.example.backend.farmacia.dto.EntregaPacienteResponse> ocultar(List<com.example.backend.farmacia.dto.EntregaPacienteResponse> entregas) {
+        return entregas == null ? List.of() : entregas.stream().map(e -> new com.example.backend.farmacia.dto.EntregaPacienteResponse(e.getFecha(), e.getFolio(),
+                "Paciente (solo Farmacia)", null, e.getClave(), e.getLote(), e.getPiezas(), e.getDespachador(), e.getFuente(),
+                null, e.getFinanciamiento(), e.getArea())).toList();
     }
 }

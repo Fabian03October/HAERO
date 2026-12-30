@@ -18,7 +18,10 @@
         <section class="card">
           <div class="en-linea buscador">
             <input class="buscar" [ngModel]="busqueda()" (ngModelChange)="busqueda.set($event)" (keyup.enter)="buscar()"
-                   aria-label="Buscar" [placeholder]="enAlmacen ? 'Medicamento, clave, lote u orden de suministro (AEO-…) — o escanea la caja' : 'Medicamento, clave, lote, orden de suministro, expediente, nombre o CURP — o escanea la caja'" />
+                   list="sugerencias-trazabilidad" autocomplete="off" aria-label="Buscar" [placeholder]="enAlmacen ? 'Medicamento, clave, lote u orden de suministro (AEO-…) — o escanea la caja' : 'Medicamento, clave, lote, orden de suministro, expediente, nombre o CURP — o escanea la caja'" />
+            <datalist id="sugerencias-trazabilidad">
+              @for (s of sugerencias(); track s.texto) { <option [value]="s.valor">{{ s.texto }}</option> }
+            </datalist>
             <button class="btn" type="button" [disabled]="buscando()" (click)="buscar()">{{ buscando() ? 'Buscando…' : 'Buscar' }}</button>
           </div>
           <div class="periodo">
@@ -43,11 +46,14 @@
           @if (seleccion().size) {
             <div class="seleccion" aria-live="polite">
               <span><strong>{{ seleccion().size }}</strong> {{ seleccion().size === 1 ? 'consulta marcada' : 'consultas marcadas' }} para el reporte:</span>
-              @for (e of seleccion().values(); track e.llave) {
-                <button type="button" class="chip-lote" [attr.aria-label]="'Quitar ' + e.titulo + ' del reporte'" (click)="quitarDelReporte(e)">{{ e.titulo }} ✕</button>
-              }
+              <details class="marcados" [open]="seleccion().size <= 6">
+                <summary>Ver lo marcado</summary>
+                @for (e of seleccion().values(); track e.llave) {
+                  <button type="button" class="chip-lote" [title]="e.titulo" [attr.aria-label]="'Quitar ' + e.titulo + ' del reporte'" (click)="quitarDelReporte(e)">{{ corto(e.titulo) }} ✕</button>
+                }
+              </details>
               <button class="btn" type="button" [disabled]="generandoReporte()" (click)="reporteVarios()">
-                {{ generandoReporte() ? 'Armando reporte…' : 'Reporte de lo marcado (PDF)' }}
+                {{ generandoReporte() ? 'Armando reporte…' : 'Reporte de lo marcado, un lote por hoja (PDF)' }}
               </button>
               <button class="btn secondary" type="button" [disabled]="generandoReporte()" (click)="reporteVarios('excel')">Excel</button>
               <button class="link" type="button" (click)="limpiarSeleccion()">Quitar todos</button>
@@ -64,6 +70,7 @@
                 <h2>Elige un lote para ver su recorrido</h2>
                 <p class="hint">Marca los lotes que quieras en un solo reporte. También puedes agregar expedientes, pacientes o recetas con «Agregar al reporte» y seguir buscando.</p>
               </div>
+              <button class="btn secondary" type="button" (click)="alternarTodos()">{{ todosSeleccionados() ? 'Quitar todos' : 'Seleccionar todos (' + lista.length + ')' }}</button>
             </div>
             <div class="table-wrap">
               <table>
@@ -208,6 +215,25 @@
                   </tbody>
                 </table>
               </div>
+            </section>
+          }
+
+          @if (resultado()?.consumosIntelisis?.length) {
+            <section class="card">
+              <div class="card-heading"><div><p class="eyebrow">Intelisis</p><h2>Consumos capturados en Intelisis</h2>
+                <p class="card-help">Desde que Farmacia usa SICOMED, cada entrega también se captura allá. Son para comparar: no se suman a las entregas de abajo.</p></div></div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Fecha</th><th>Consumo</th><th>Paciente</th><th>Clave · lote</th><th class="number">Piezas</th><th>Capturó</th></tr></thead>
+                  <tbody>
+                    @for (c of pagConsumos.visibles(); track $index) {
+                      <tr><td>{{ fechaCorta(c.fecha) }}</td><td>{{ c.folio }}</td><td>{{ c.paciente || '—' }}@if (!enAlmacen) {<small class="sub">Exp. {{ c.expediente ?? '—' }}</small>}</td>
+                        <td>{{ c.lote }}<small class="sub">{{ c.clave }}</small></td><td class="number">{{ c.piezas }}</td><td>{{ c.despachador ?? '—' }}</td></tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              <app-paginador [control]="pagConsumos" />
             </section>
           }
 

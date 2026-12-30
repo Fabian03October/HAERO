@@ -4,7 +4,8 @@ export const dia = (f: string | null) => (f ? f.slice(0, 10).split('-').reverse(
 export const contadores = `.counters-row { display: flex; flex-wrap: wrap; gap: 18px; margin: 0 0 12px; font-size: 13px; color: #6f6c68; }
   .drill { margin: 8px 0; font-size: 13px; }`;
 
-export interface ErroresQuimico { usuarioId: number; usuario: string; surtidos: number; errores: number; irregularidades: number; porcentaje: number; porTipo: Record<string, number>; alerta: boolean }
+export interface ErroresQuimico { usuarioId: number; usuario: string; surtidos: number; errores: number; irregularidades: number; porcentaje: number; porTipo: Record<string, number>; alerta: boolean; porRevisar: number }
+export const CATEGORIA: Record<string, string> = { ERROR: 'Error', IRREGULARIDAD: 'Irregularidad', REVISAR: 'Por revisar' };
 export interface Caso { fecha: string; usuario: string; categoria: string; tipo: string; clave: string | null; lote: string | null; motivo: string | null; folio: string | null }
 export interface Revision { resultado: string; nota: string | null; usuario: string; fecha: string }
 export interface Alerta {

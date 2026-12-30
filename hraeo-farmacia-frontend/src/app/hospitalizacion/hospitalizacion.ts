@@ -422,10 +422,10 @@ export class Hospitalizacion {
 
   // Lotes con existencia en Farmacia, el que caduca primero arriba (es el que SICOMED propone).
   private cargarLotes(): void {
-    this.farmaciaApi.existencias().subscribe({
+    this.farmaciaApi.existenciasEl(this.fechaSurtido()).subscribe({
       next: (lista) => {
         const mapa = new Map<string, LoteFarmacia[]>();
-        for (const l of lista.filter((x) => x.piezas > 0 && x.estado !== 'VENCIDO').sort((a, b) => a.caducidad.localeCompare(b.caducidad))) {
+        for (const l of lista.filter((x) => x.piezas > 0 && (x.estado !== 'VENCIDO' || x.caducoDespues)).sort((a, b) => a.caducidad.localeCompare(b.caducidad))) {
           mapa.set(l.clave, [...(mapa.get(l.clave) ?? []), l]);
         }
         this.lotes.set(mapa);
@@ -435,6 +435,16 @@ export class Hospitalizacion {
 
   lotesDe(clave: string | null): LoteFarmacia[] {
     return clave ? this.lotes().get(clave) ?? [] : [];
+  }
+
+  /** El que SICOMED toma solo: el vigente que caduca primero. */
+  loteFefo(clave: string | null): LoteFarmacia | undefined {
+    return this.lotesDe(clave).find((l) => !l.caducoDespues);
+  }
+
+  otrosLotes(clave: string | null): LoteFarmacia[] {
+    const fefo = this.loteFefo(clave);
+    return this.lotesDe(clave).filter((l) => l !== fefo);
   }
 
   /** Lote elegido a mano en el renglón; sin elegir, SICOMED surte por FEFO. */
@@ -910,6 +920,7 @@ export class Hospitalizacion {
 
   cambiarFechaCarrito(dia: string): void {
     this.fechaSurtido.set(dia && dia <= this.hoyCarrito ? dia : this.hoyCarrito);
+    this.cargarLotes();
     // Otra fecha, otra sesión (lo ya guardado se reimprime desde Hojas de baja).
     this.sesionDiaAnterior.set(null);
   }

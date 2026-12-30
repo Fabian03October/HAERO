@@ -25,6 +25,9 @@ td.detalle { white-space: normal; min-width: 240px; }
 
 /* Lotes marcados para el reporte de varios lotes. */
 .seleccion { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 4px; padding: 10px 12px; border: 1px solid var(--color-dorado); border-radius: 10px; background: var(--color-dorado-suave); font-size: 13px; }
+.marcados { flex: 1 1 100%; order: 1; }
+.marcados summary { cursor: pointer; color: var(--color-guinda); font-weight: 600; margin-bottom: 6px; }
+.marcados .chip-lote { margin: 0 6px 6px 0; }
 .chip-lote { padding: 3px 10px; border: 1px solid var(--color-border); border-radius: 999px; background: var(--color-card); color: var(--color-guinda); font: inherit; font-size: 12px; cursor: pointer; }
 
 .periodo { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-top: 10px; }

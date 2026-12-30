@@ -1,4 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { Session } from '../../auth/session';
 import { FormsModule } from '@angular/forms';
 import { AuditoriaApi } from './auditoria-api';
 import { Columna, Fila, TablaReporte } from './tabla-reporte';
@@ -10,7 +12,7 @@ interface PeriodoResponsable { responsable: string; desde: string; asignadoPor: 
 // Responsables por clave: quién responde hoy por cada clave con existencia y, al dar clic, quién lo hizo antes y desde/hasta cuándo.
 @Component({
   selector: 'app-responsables-auditoria',
-  imports: [FormsModule, TablaReporte],
+  imports: [FormsModule, RouterLink, TablaReporte],
   styleUrls: ['../../almacen/recepcion-almacen/recepcion-comun.css', '../../almacen/despacho/despacho-comun.css', './reportes.css'],
   template: `
     <header class="screen-heading">
@@ -26,6 +28,7 @@ interface PeriodoResponsable { responsable: string; desde: string; asignadoPor: 
     <section class="card">
       <div class="report-filters">
         <input [ngModel]="buscar()" (ngModelChange)="buscar.set($event)" placeholder="Clave, medicamento o químico" />
+        @if (puedeAsignar) { <a class="export-button" routerLink="/supervision/farmacia/responsables">Asignar claves a un químico</a> }
       </div>
       <app-tabla-reporte id="responsables-auditoria" titulo="Responsables por clave" [columnas]="columnas" [filas]="filas()" [clicable]="true"
         [resaltar]="marcar" (elegir)="verHistorial($event)" />
@@ -40,6 +43,8 @@ interface PeriodoResponsable { responsable: string; desde: string; asignadoPor: 
 })
 export class ResponsablesAuditoria {
   private readonly api = inject(AuditoriaApi);
+  // La auditora solo consulta; asignan el jefe general y la jefa de área.
+  readonly puedeAsignar = ['JEFA_AREA', 'JEFE_GENERAL'].includes(inject(Session).usuarioActual()?.puesto ?? '');
   readonly datos = signal<Responsable[]>([]);
   readonly historial = signal<PeriodoResponsable[]>([]);
   readonly buscar = signal('');

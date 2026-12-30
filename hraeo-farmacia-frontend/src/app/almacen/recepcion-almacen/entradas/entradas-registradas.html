@@ -42,7 +42,7 @@
       <tbody>
         @for (e of pag.visibles(); track e.id) {
           <tr>
-            <td>{{ fechaHora(e.fecha_alta) }}</td>
+            <td>{{ fechaHora(e.fecha_alta) }}@if (e.fecha_llegada && e.fecha_llegada !== e.fecha_alta.slice(0, 10)) { <small>Llegó el {{ e.fecha_llegada.split('-').reverse().join('/') }}</small> }</td>
             <td><strong>{{ e.medicamento_clave }}</strong><small>{{ e.nombre_generico }}</small></td>
             <td>{{ e.numero_lote }}<small>Cad. {{ e.caducidad ? fecha(e.caducidad) : '—' }}</small></td>
             <td class="number">{{ e.cajas_confirmadas ?? 0 }}</td>

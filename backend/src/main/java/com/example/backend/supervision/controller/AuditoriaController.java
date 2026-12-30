@@ -1,7 +1,5 @@
 package com.example.backend.supervision.controller;
 
-import com.example.backend.almacen.dto.RotacionResponse;
-import com.example.backend.almacen.service.ServicioRotacion;
 import com.example.backend.supervision.service.ServicioAuditoria;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,11 +16,9 @@ import java.util.List;
 public class AuditoriaController {
 
     private final ServicioAuditoria servicio;
-    private final ServicioRotacion rotacion;
 
-    public AuditoriaController(ServicioAuditoria servicio, ServicioRotacion rotacion) {
+    public AuditoriaController(ServicioAuditoria servicio) {
         this.servicio = servicio;
-        this.rotacion = rotacion;
     }
 
     @GetMapping("/consumo-fuente")
@@ -44,6 +40,15 @@ public class AuditoriaController {
             @RequestParam(required = false) String agrupar) {
         ServicioAuditoria.validarPeriodo(desde, hasta);
         return servicio.entradasSalidas(area, desde, hasta, clave, fuente, agrupar);
+    }
+
+    /** Inventario por lote al terminar ese día. */
+    @GetMapping("/inventario")
+    public List<ServicioAuditoria.LoteInventario> inventarioAl(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dia) {
+        if (dia.isAfter(LocalDate.now())) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "Elige hoy o un día anterior");
+        }
+        return servicio.inventarioAl(dia);
     }
 
     /** Censo por estante con su folio; sin clave = todo el inventario. */
@@ -80,13 +85,21 @@ public class AuditoriaController {
         return servicio.recetas(desde, hasta, area, tipo);
     }
 
-    @GetMapping("/desabasto")
-    public List<ServicioAuditoria.Desabasto> desabasto(
+    /** Análisis situacional: existencia de hoy, consumo y faltas del periodo por clave, fondo, área y servicio. */
+    @GetMapping("/situacion")
+    public ServicioAuditoria.Situacion situacion(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
-            @RequestParam(required = false) String area, @RequestParam(required = false) String clave) {
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta) {
         ServicioAuditoria.validarPeriodo(desde, hasta);
-        return servicio.desabasto(desde, hasta, area, clave);
+        return servicio.situacion(desde, hasta);
+    }
+
+    @GetMapping("/recetas-causas")
+    public List<ServicioAuditoria.CausaReceta> causasRecetas(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta) {
+        ServicioAuditoria.validarPeriodo(desde, hasta);
+        return servicio.causasRecetas(desde, hasta);
     }
 
     @GetMapping("/pacientes/desabasto")
@@ -96,17 +109,6 @@ public class AuditoriaController {
             @RequestParam(required = false) String area, @RequestParam String clave) {
         ServicioAuditoria.validarPeriodo(desde, hasta);
         return servicio.pacientesDesabasto(desde, hasta, area, clave);
-    }
-
-    /**
-     * HU65 CA3: claves de Almacén cuya existencia alcanza para 6 meses o más de su CPM (mismo cálculo que "CPM por
-     * clave"), y las que tienen existencia pero ningún consumo.
-     */
-    @GetMapping("/sobreabasto")
-    public List<RotacionResponse> sobreabasto() {
-        return rotacion.listar().stream()
-                .filter(r -> "SOBREABASTO".equals(r.getEstado()) || ("SIN_CONSUMO".equals(r.getEstado()) && r.getExistenciaActual() > 0))
-                .toList();
     }
 
     @GetMapping("/caducados")

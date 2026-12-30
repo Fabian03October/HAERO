@@ -227,9 +227,10 @@ public class ServicioResponsables {
         return cambiadas;
     }
 
-    /** "2 meses y 5 días", "1 mes", "12 días"; "ya caducó" si es hoy o antes (el día que caduca ya no se surte). */
+    /** "2 meses y 5 días", "1 mes", "12 días"; "solo hoy" en su último día; "ya caducó" después. */
     public static String tiempoRestante(LocalDate hoy, LocalDate caducidad) {
-        if (!caducidad.isAfter(hoy)) return "ya caducó";
+        if (caducidad.isBefore(hoy)) return "ya caducó";
+        if (caducidad.equals(hoy)) return "solo hoy";
         java.time.Period p = hoy.until(caducidad);
         long meses = p.toTotalMonths();
         String m = meses == 0 ? "" : meses + (meses == 1 ? " mes" : " meses");

@@ -1023,7 +1023,7 @@ public class ServicioQuimioterapia {
                     catalogo.put(rs.getString(1), new Object[]{rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6)});
                 });
         Map<String, Integer> existencias = new HashMap<>();
-        haero.query("SELECT medicamento_clave, SUM(piezas) FROM farmacia_lote WHERE piezas > 0 AND caducidad > ? GROUP BY medicamento_clave",
+        haero.query("SELECT medicamento_clave, SUM(piezas) FROM farmacia_lote WHERE piezas > 0 AND caducidad >= ? GROUP BY medicamento_clave",
                 rs -> {
                     existencias.put(rs.getString(1), rs.getInt(2));
                 }, java.sql.Date.valueOf(LocalDate.now()));
@@ -1107,7 +1107,7 @@ public class ServicioQuimioterapia {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No existe la clave " + buscada);
         }
         Integer existencia = haero.queryForObject(
-                "SELECT COALESCE(SUM(piezas), 0) FROM farmacia_lote WHERE medicamento_clave = ? AND piezas > 0 AND caducidad > ?",
+                "SELECT COALESCE(SUM(piezas), 0) FROM farmacia_lote WHERE medicamento_clave = ? AND piezas > 0 AND caducidad >= ?",
                 Integer.class, buscada, java.sql.Date.valueOf(LocalDate.now()));
         return claveSugerida(buscada, filas.get(0), solucion, existencia == null ? 0 : existencia, false,
                 proveedoresPorClave().getOrDefault(buscada, List.of()), lotesVigentes(buscada).getOrDefault(buscada, List.of()));
@@ -1126,7 +1126,7 @@ public class ServicioQuimioterapia {
             filtro = " AND medicamento_clave = ?";
             parametros.add(clave);
         }
-        haero.query("SELECT medicamento_clave, numero_lote, caducidad, piezas FROM farmacia_lote WHERE piezas > 0 AND caducidad > ?"
+        haero.query("SELECT medicamento_clave, numero_lote, caducidad, piezas FROM farmacia_lote WHERE piezas > 0 AND caducidad >= ?"
                         + filtro + " ORDER BY medicamento_clave, caducidad, numero_lote",
                 rs -> {
                     java.sql.Date caducidad = rs.getDate(3);
@@ -1510,7 +1510,7 @@ public class ServicioQuimioterapia {
 
     /** Piezas vigentes de la clave en el estante de Farmacia. */
     private int existencia(String clave) {
-        Integer piezas = haero.queryForObject("SELECT COALESCE(SUM(piezas), 0) FROM farmacia_lote WHERE medicamento_clave = ? AND caducidad > ?",
+        Integer piezas = haero.queryForObject("SELECT COALESCE(SUM(piezas), 0) FROM farmacia_lote WHERE medicamento_clave = ? AND caducidad >= ?",
                 Integer.class, clave, java.sql.Date.valueOf(LocalDate.now()));
         return piezas == null ? 0 : piezas;
     }

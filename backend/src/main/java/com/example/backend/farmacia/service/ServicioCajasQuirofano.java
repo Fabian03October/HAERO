@@ -504,7 +504,7 @@ public class ServicioCajasQuirofano {
             }
             // Mismo orden que ServicioEntregas.elegirLote: caducidad y, a igual fecha, el lote más antiguo.
             List<LoteFarmacia> vigentes = loteFarmaciaRepository.findByMedicamentoClave(c.clave).stream()
-                    .filter(l -> l.getPiezas() > 0 && l.getCaducidad().isAfter(hoy))
+                    .filter(l -> l.getPiezas() > 0 && !l.getCaducidad().isBefore(hoy))
                     .sorted(Comparator.comparing(LoteFarmacia::getCaducidad).thenComparing(LoteFarmacia::getId)).toList();
             for (LoteFarmacia lote : vigentes) {
                 if (falta == 0) {
@@ -871,7 +871,7 @@ public class ServicioCajasQuirofano {
         }
         LocalDate hoy = LocalDate.now();
         for (Pieza pieza : piezas(caja.id)) {
-            if (!pieza.caducidad.isAfter(hoy)) { // caduca hoy = ya no sale
+            if (pieza.caducidad.isBefore(hoy)) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El lote " + pieza.lote + " de " + pieza.clave + " venció el "
                         + pieza.caducidad + ": sácalo de la caja y repón con otro");
             }
@@ -922,7 +922,7 @@ public class ServicioCajasQuirofano {
     private int disponibleEnFarmacia(String clave) {
         LocalDate hoy = LocalDate.now();
         return loteFarmaciaRepository.findByMedicamentoClave(clave).stream()
-                .filter(l -> l.getPiezas() > 0 && l.getCaducidad().isAfter(hoy)).mapToInt(LoteFarmacia::getPiezas).sum();
+                .filter(l -> l.getPiezas() > 0 && !l.getCaducidad().isBefore(hoy)).mapToInt(LoteFarmacia::getPiezas).sum();
     }
 
     // ---------- Recibir ----------

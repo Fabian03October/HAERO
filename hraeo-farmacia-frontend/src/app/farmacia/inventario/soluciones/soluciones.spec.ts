@@ -13,7 +13,7 @@ describe('stock de soluciones', () => {
   it('junta los lotes por clave, primero el que caduca antes, y deja fuera lo caducado', () => {
     const lista = agruparSoluciones([
       lote(1, '010.000.3608.00', '2028-01-31', 100), lote(2, '010.000.3608.00', '2027-03-31', 10),
-      lote(3, '010.000.3608.00', '2026-12-23', 50), lote(4, '010.000.4259.00', '2028-01-31', 5),
+      lote(3, '010.000.3608.00', '2026-12-22', 50), lote(4, '010.000.4259.00', '2028-01-31', 5),
     ], '2026-12-23');
     expect(lista.length).toBe(1);
     expect(lista[0].piezas).toBe(110);

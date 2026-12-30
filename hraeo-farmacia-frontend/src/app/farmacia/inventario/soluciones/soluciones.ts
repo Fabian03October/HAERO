@@ -27,11 +27,11 @@ export interface Solucion {
   lotes: LoteFarmacia[];
 }
 
-/** Las soluciones con existencia, juntas por clave. Lo que caduca hoy o antes no cuenta: pasa solo a Caducados. */
+/** Las soluciones con existencia, juntas por clave. Lo que ya caducó no cuenta: pasa solo a Caducados. */
 export function agruparSoluciones(lotes: LoteFarmacia[], hoy: string): Solucion[] {
   const porClave = new Map<string, Solucion>();
   for (const l of lotes) {
-    if (!esSolucion(l.clave) || l.piezas <= 0 || l.caducidad.slice(0, 10) <= hoy) continue;
+    if (!esSolucion(l.clave) || l.piezas <= 0 || l.caducidad.slice(0, 10) < hoy) continue;
     const s = porClave.get(l.clave) ?? { clave: l.clave, medicamento: l.medicamento, piezas: 0, lotes: [] };
     s.piezas += l.piezas;
     s.lotes.push(l);

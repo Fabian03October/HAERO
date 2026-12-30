@@ -8,6 +8,6 @@ import java.util.List;
 
 public interface MedicamentoRepository extends JpaRepository<Medicamento, String> {
 
-    @Query(value = "SELECT DISTINCT medicamento_clave FROM farmacia_lote WHERE piezas > 0 AND caducidad > CAST(GETDATE() AS DATE)", nativeQuery = true)
+    @Query(value = "SELECT DISTINCT medicamento_clave FROM farmacia_lote WHERE piezas > 0 AND caducidad >= CAST(GETDATE() AS DATE)", nativeQuery = true)
     List<String> clavesConExistenciaFarmacia();
 }

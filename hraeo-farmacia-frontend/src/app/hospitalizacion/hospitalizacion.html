@@ -387,9 +387,9 @@
                                 <small>{{ l.lotes }}</small>
                               } @else if (l.enCatalogo && l.estado === 'PENDIENTE' && puedeSurtir) {
                                 <select class="lote" [attr.aria-label]="'Lote de ' + l.medicamento" [ngModel]="loteDe(cama.idIngreso, l.clave)" (ngModelChange)="elegirLote(cama.idIngreso, l.clave, $event)">
-                                  <option value="">{{ lotesDe(l.clave)[0] ? lotesDe(l.clave)[0].lote + ' · FEFO' : 'Sin existencia' }}</option>
-                                  @for (lo of lotesDe(l.clave).slice(1); track lo.id) {
-                                    <option [value]="lo.lote">{{ lo.lote }} · cad {{ lo.caducidad.slice(5, 7) }}/{{ lo.caducidad.slice(2, 4) }} · {{ lo.piezas }} pz</option>
+                                  <option value="">{{ loteFefo(l.clave) ? loteFefo(l.clave)!.lote + ' · FEFO' : 'Sin existencia' }}</option>
+                                  @for (lo of otrosLotes(l.clave); track lo.id) {
+                                    <option [value]="lo.lote">{{ lo.lote }} · cad {{ lo.caducidad.slice(5, 7) }}/{{ lo.caducidad.slice(2, 4) }} · {{ lo.piezas }} pz{{ lo.caducoDespues ? ' · ya caducó' : '' }}</option>
                                   }
                                 </select>
                               } @else { <small class="sub">—</small> }
@@ -429,9 +429,9 @@
                             <span role="cell">—</span>
                             <span role="cell">
                               <select class="lote" [attr.aria-label]="'Lote de ' + e.medicamento" [ngModel]="loteDe(cama.idIngreso, e.clave)" (ngModelChange)="elegirLote(cama.idIngreso, e.clave, $event)">
-                                <option value="">{{ lotesDe(e.clave)[0] ? lotesDe(e.clave)[0].lote + ' · FEFO' : 'Sin existencia' }}</option>
-                                @for (lo of lotesDe(e.clave).slice(1); track lo.id) {
-                                  <option [value]="lo.lote">{{ lo.lote }} · cad {{ lo.caducidad.slice(5, 7) }}/{{ lo.caducidad.slice(2, 4) }} · {{ lo.piezas }} pz</option>
+                                <option value="">{{ loteFefo(e.clave) ? loteFefo(e.clave)!.lote + ' · FEFO' : 'Sin existencia' }}</option>
+                                @for (lo of otrosLotes(e.clave); track lo.id) {
+                                  <option [value]="lo.lote">{{ lo.lote }} · cad {{ lo.caducidad.slice(5, 7) }}/{{ lo.caducidad.slice(2, 4) }} · {{ lo.piezas }} pz{{ lo.caducoDespues ? ' · ya caducó' : '' }}</option>
                                 }
                               </select>
                             </span>

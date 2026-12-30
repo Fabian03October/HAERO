@@ -5,6 +5,7 @@ import { AuditoriaApi, filtroGuardado, mesActual, periodoTexto } from './auditor
 import { veePacientes } from './entradas-salidas';
 import { GraficaBarras, sumarPor } from './grafica-barras';
 import { Columna, Fila, TablaReporte } from './tabla-reporte';
+import { VistaGraficas } from './vista-graficas';
 
 export interface Movimiento {
   fecha: string; registrado: string | null; area: string; donde: string | null; tipo: string; usuarioId: number | null; usuario: string | null;
@@ -52,7 +53,7 @@ export const filaMovimiento = (m: Movimiento): Fila => ({
 // y usuarios y permisos (altas, puestos, permisos, contraseñas, claves a cargo).
 @Component({
   selector: 'app-bitacora',
-  imports: [FormsModule, GraficaBarras, TablaReporte],
+  imports: [FormsModule, GraficaBarras, TablaReporte, VistaGraficas],
   styleUrls: ['../../almacen/recepcion-almacen/recepcion-comun.css', '../../almacen/despacho/despacho-comun.css', './reportes.css'],
   template: `
     <header class="screen-heading">
@@ -111,12 +112,14 @@ export const filaMovimiento = (m: Movimiento): Fila => ({
       @if (recortado()) { <div class="message error">Hay más de 20,000 movimientos: se muestran los más recientes. Acorta el periodo o filtra por persona o movimiento.</div> }
       @switch (vista()) {
         @case ('MOVIMIENTOS') {
-          <div class="graficas">
+          <app-vista-graficas>
+<div class="graficas" graficas>
             <app-grafica-barras titulo="Movimientos por persona" [filas]="graficaPersona()" />
             <app-grafica-barras titulo="Qué se hizo" [filas]="graficaTipo()" />
           </div>
           <app-tabla-reporte id="bitacora" titulo="Bitácora de movimientos" [periodo]="periodo()" [columnas]="columnas" [filas]="filas()"
             [resaltar]="marcar" vacio="No hay movimientos con estos filtros." />
+</app-vista-graficas>
         }
         @case ('CONSULTAS') {
           <app-tabla-reporte id="bitacora-consultas" titulo="Bitácora de consultas" [periodo]="periodo()" [columnas]="columnasConsultas"

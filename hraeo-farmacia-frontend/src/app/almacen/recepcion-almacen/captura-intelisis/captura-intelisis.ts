@@ -127,6 +127,10 @@ export class CapturaIntelisis {
   redFria = false;
   fondo = '';
   cartaCanje = '';
+  // Se quedan puestos entre un medicamento y otro: suelen llegar varios en la misma entrega.
+  readonly hoy = new Date().toLocaleDateString('en-CA');
+  fechaLlegada = this.hoy;
+  entregadoPor = '';
 
   // Ubicación de trabajo: la de la caja anterior, para no escribirla en cada caja del mismo anaquel.
   readonly mantenerUbicacion = signal(leerGuardado(CLAVE_MANTENER_UBICACION) !== '0');
@@ -354,6 +358,8 @@ export class CapturaIntelisis {
           fondo: this.fondo || null,
           cartaCanje: this.cartaCanje || null,
           ordenSuministro: this.sugerencia()?.ordenSuministro ?? null,
+          fechaLlegada: this.fechaLlegada || this.hoy,
+          entregadoPor: this.entregadoPor.trim() || undefined,
         }),
       })
       .subscribe({
