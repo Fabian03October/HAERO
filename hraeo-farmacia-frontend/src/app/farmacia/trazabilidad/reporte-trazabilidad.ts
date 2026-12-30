@@ -76,6 +76,7 @@ export function armarReporteVarios(lotes: ConsultaReporte[], generadoPor: string
   const generado = new Date();
   const folio = `${lotes.length} ${lotes.length === 1 ? 'consulta' : 'consultas'}`;
   const resumen: Cabecera = () => encabezadoBase(doc, 'Reporte de trazabilidad', folio, 'Varias consultas', logo);
+  anotar(doc, { tipo: 'hoja', nombre: 'General' });
   let y = resumen();
   tabla(doc, resumen, y, 'Consultas del reporte', ['Consulta', 'Origen de los datos', 'Entregas', 'Pacientes', 'Piezas entregadas'],
     lotes.map(({ resultado, titulo }) => {
@@ -85,6 +86,8 @@ export function armarReporteVarios(lotes: ConsultaReporte[], generadoPor: string
     { 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' } });
   lotes.forEach(({ resultado, titulo }) => {
     doc.addPage();
+    // En el Excel, cada lote (o consulta) en su propia hoja.
+    anotar(doc, { tipo: 'hoja', nombre: resultado.modo === 'LOTE' ? `Lote ${resultado.valor}` : `${resultado.valor}` });
     const cab: Cabecera = () => encabezadoBase(doc, 'Reporte de trazabilidad', titulo, MODO_TEXTO[resultado.modo], logo);
     seccion(doc, cab, cab(), resultado);
   });

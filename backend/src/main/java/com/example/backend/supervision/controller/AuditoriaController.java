@@ -42,6 +42,15 @@ public class AuditoriaController {
         return servicio.entradasSalidas(area, desde, hasta, clave, fuente, agrupar);
     }
 
+    /** Inventario por lote al terminar ese día. */
+    @GetMapping("/inventario")
+    public List<ServicioAuditoria.LoteInventario> inventarioAl(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dia) {
+        if (dia.isAfter(LocalDate.now())) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "Elige hoy o un día anterior");
+        }
+        return servicio.inventarioAl(dia);
+    }
+
     /** Censo por estante con su folio; sin clave = todo el inventario. */
     @GetMapping("/inventario-estantes")
     public List<ServicioAuditoria.LoteEnEstante> inventarioPorEstante(@RequestParam(required = false) String clave) {

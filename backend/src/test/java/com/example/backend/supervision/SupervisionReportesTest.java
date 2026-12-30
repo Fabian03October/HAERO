@@ -122,6 +122,22 @@ class SupervisionReportesTest {
     }
 
     @Test
+    void elInventarioDeHoyEsLaExistencia_yElDeAyerQuitaLoDeHoy() {
+        var lote = haero.queryForList("SELECT TOP 1 id, medicamento_clave AS clave, numero_lote AS lote, piezas FROM farmacia_lote WHERE piezas > 5 ORDER BY id DESC");
+        Assumptions.assumeTrue(!lote.isEmpty(), "La base local no tiene existencias");
+        assertThat(auditoria.inventarioAl(LocalDate.now()).stream().mapToLong(ServicioAuditoria.LoteInventario::piezasFarmacia).sum())
+                .isEqualTo(haero.queryForObject("SELECT SUM(piezas) FROM farmacia_lote", Long.class));
+        java.util.function.Function<LocalDate, Long> piezas = d -> auditoria.inventarioAl(d).stream()
+                .filter(l -> l.clave().equals(lote.get(0).get("clave")) && l.lote().equals(lote.get(0).get("lote"))).mapToLong(ServicioAuditoria.LoteInventario::piezasFarmacia).sum();
+        long ayer = piezas.apply(LocalDate.now().minusDays(1)), hoy = piezas.apply(LocalDate.now());
+        haero.update("INSERT INTO farmacia_movimiento (farmacia_lote_id, tipo, piezas, fecha, usuario_id) SELECT ?, 'BAJA', -2, ?, MIN(id) FROM usuario",
+                lote.get(0).get("id"), java.sql.Timestamp.valueOf(LocalDate.now().atStartOfDay().plusSeconds(1)));
+        haero.update("UPDATE farmacia_lote SET piezas = piezas - 2 WHERE id = ?", lote.get(0).get("id"));
+        assertThat(piezas.apply(LocalDate.now())).isEqualTo(hoy - 2);
+        assertThat(piezas.apply(LocalDate.now().minusDays(1))).isEqualTo(ayer);
+    }
+
+    @Test
     void laSituacionCuadraConLaExistenciaVigenteElConsumoYLasFaltas() {
         var receta = haero.queryForList("SELECT TOP 1 c.id, c.medicamento_clave FROM farmacia_receta_clave c JOIN farmacia_receta r ON r.id = c.receta_id");
         Long usuario = haero.queryForList("SELECT TOP 1 id FROM usuario", Long.class).stream().findFirst().orElse(null);

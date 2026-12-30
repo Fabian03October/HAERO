@@ -1,3 +1,5 @@
+import ExcelJS from 'exceljs';
+import { armarExcel } from '../../shared/reporte-excel';
 import { Trazabilidad } from '../farmacia-api';
 import { armarReporteTrazabilidad, armarReporteVarios, conDatosHaero } from './reporte-trazabilidad';
 
@@ -49,6 +51,14 @@ describe('armarReporteTrazabilidad', () => {
       [{ resultado: loteSoloIntelisis, titulo: 'Lote 2L23198 · 010.000.1768.02' }, { resultado: otro, titulo: 'Lote F226C012 · 010.000.6325.00' }], 'Usuario');
     expect(nombre).toMatch(/^trazabilidad-2-consultas-/);
     expect(doc.getNumberOfPages()).toBe(3);
+  });
+
+  it('en Excel, una hoja general y una por lote aunque el nombre se repita', async () => {
+    const { doc } = armarReporteVarios([{ resultado: loteSoloIntelisis, titulo: 'A' }, { resultado: { ...loteSoloIntelisis, valor: 'X/9' }, titulo: 'B' },
+      { resultado: loteSoloIntelisis, titulo: 'C' }], 'Usuario');
+    const libro = new ExcelJS.Workbook();
+    await libro.xlsx.load(await armarExcel(doc));
+    expect(libro.worksheets.map((h) => h.name)).toEqual(['General', 'Lote 2L23198', 'Lote X 9', 'Lote 2L23198 (2)']);
   });
 
   it('cientos de entregas continúan en varias hojas', () => {

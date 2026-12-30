@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { toObservable, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { Observable, forkJoin } from 'rxjs';
+import { Observable, catchError, debounceTime, from, map, mergeMap, of, switchMap, toArray } from 'rxjs';
 import { ROL_ETIQUETA, Session } from '../../auth/session';
 import { Topbar } from '../../shared/topbar/topbar';
 import { Sidebar } from '../../shared/sidebar/sidebar';
@@ -45,7 +46,9 @@ const ETAPAS: PasoRecorrido[] = [
 ];
 
 // Consultas que caben en un reporte (cada una se vuelve a pedir y lleva al menos una hoja).
-const MAXIMO_LOTES_REPORTE = 20;
+const MAXIMO_LOTES_REPORTE = 60;
+// Consultas a la vez al armar el reporte, para no cargar el servidor.
+const A_LA_VEZ = 4;
 
 // Lo que se marcó para el reporte de varias consultas: lotes, expedientes, pacientes o recetas.
 interface ElegidoReporte {
@@ -75,6 +78,17 @@ export function queBuscar(entrada: string): Busqueda {
   if (CURP.test(texto)) return { tipo: 'CURP', valor: texto.toUpperCase() };
   if (texto.length < 3) return { tipo: 'CORTO' };
   return { tipo: 'TEXTO', valor: texto, pareceExpediente: EXPEDIENTE.test(texto) };
+}
+
+/** Hasta 12 opciones: primero los medicamentos (una vez cada clave) y luego los lotes cuyo número empieza con lo escrito. */
+export function sugerir(lotes: Pick<LoteTrazable, 'clave' | 'medicamento' | 'lote'>[], escrito: string): { valor: string; texto: string }[] {
+  const t = escrito.trim().toUpperCase();
+  if (!t) return [];
+  const claves = new Map<string, string>();
+  for (const l of lotes) if (!l.lote.toUpperCase().startsWith(t)) claves.set(l.clave, l.medicamento ?? '');
+  const deLote = lotes.filter((l) => l.lote.toUpperCase().startsWith(t) && l.lote.toUpperCase() !== t);
+  return [...[...claves].filter(([clave]) => clave !== t).map(([clave, m]) => ({ valor: clave, texto: `${clave} · ${m}` })),
+    ...deLote.map((l) => ({ valor: l.lote, texto: `Lote ${l.lote} · ${l.clave} · ${l.medicamento ?? ''}` }))].slice(0, 12);
 }
 
 // Farmacia · Trazabilidad: un solo buscador para medicamento, lote, expediente, paciente o caja
@@ -132,6 +146,22 @@ export class Trazabilidad {
   });
   readonly pagEntregas = new Paginacion(() => this.entregasFiltradas());
   private readonly api = inject(FarmaciaApi);
+
+  // Autorrelleno: medicamentos, claves y lotes que coinciden con lo que se va escribiendo.
+  readonly sugerencias = signal<{ valor: string; texto: string }[]>([]);
+
+  constructor() {
+    toObservable(this.busqueda).pipe(
+      debounceTime(300),
+      switchMap((t) => {
+        const q = queBuscar(t);
+        // Un número largo o una CURP es de un paciente: no se sugiere nada.
+        if (q.tipo !== 'TEXTO') return of([] as LoteTrazable[]);
+        return this.api.trazabilidadLotes(q.valor).pipe(catchError(() => of([] as LoteTrazable[])));
+      }),
+      takeUntilDestroyed(),
+    ).subscribe((lotes) => this.sugerencias.set(sugerir(lotes, this.busqueda())));
+  }
 
   buscar(): void {
     const busqueda = queBuscar(this.busqueda());
@@ -317,10 +347,35 @@ export class Trazabilidad {
 
   /** Casilla de la lista de lotes. */
   alternarSeleccion(l: LoteTrazable): void {
-    this.alternar({
+    this.alternar(this.elegido(l));
+  }
+
+  private elegido(l: LoteTrazable): ElegidoReporte {
+    return {
       llave: this.llaveLote(l), modo: 'LOTE', valor: l.lote, clave: l.clave,
       titulo: `Lote ${l.lote} · ${l.clave}${l.medicamento ? ' · ' + l.medicamento : ''}`,
-    });
+    };
+  }
+
+  readonly todosSeleccionados = computed(() => {
+    const lista = this.lotes() ?? [];
+    return lista.length > 0 && lista.every((l) => this.seleccion().has(this.llaveLote(l)));
+  });
+
+  /** Marca todos los lotes encontrados (de todas las páginas) o los quita si ya estaban todos. */
+  alternarTodos(): void {
+    const lista = this.lotes() ?? [];
+    const quitar = this.todosSeleccionados();
+    const nueva = new Map(this.seleccion());
+    let fuera = 0;
+    for (const l of lista) {
+      const e = this.elegido(l);
+      if (quitar) nueva.delete(e.llave);
+      else if (nueva.has(e.llave) || nueva.size < MAXIMO_LOTES_REPORTE) nueva.set(e.llave, e);
+      else fuera++;
+    }
+    this.seleccion.set(nueva);
+    this.aviso.set(fuera ? `Se marcaron ${MAXIMO_LOTES_REPORTE}, que es lo más que cabe en un reporte; faltaron ${fuera}. Descarga este y luego marca los demás.` : '');
   }
 
   /** "Agregar al reporte" con lo que se está viendo: un lote, un expediente, un paciente o una receta. */
@@ -342,6 +397,11 @@ export class Trazabilidad {
     const base = resultado.modo === 'LOTE' && clave ? `LOTE|${clave}|${resultado.valor.toUpperCase()}` : `${resultado.modo}||${resultado.valor.toUpperCase()}`;
     const llave = `${base}|${periodo.desde ?? ''}|${periodo.hasta ?? ''}`;
     return { llave, modo: resultado.modo, valor: resultado.valor, clave, periodo, titulo: this.titulo() };
+  }
+
+  /** "Lote A1 · 010.000.0001.00" sin el nombre completo, que va al pasar el cursor. */
+  corto(titulo: string): string {
+    return titulo.split(' · ').slice(0, 2).join(' · ');
   }
 
   quitarDelReporte(e: ElegidoReporte): void {
@@ -380,7 +440,11 @@ export class Trazabilidad {
     const elegidos = [...this.seleccion().values()];
     if (!elegidos.length) return;
     this.generandoReporte.set(true);
-    forkJoin(elegidos.map((e) => this.consultaDe(e))).subscribe({
+    from(elegidos).pipe(
+      mergeMap((e, i) => this.consultaDe(e).pipe(map((resultado) => ({ i, resultado }))), A_LA_VEZ),
+      toArray(),
+      map((l) => l.sort((a, b) => a.i - b.i).map((x) => x.resultado)),
+    ).subscribe({
       next: async (resultados) => {
         const { doc, nombre } = armarReporteVarios(resultados.map((resultado, i) => ({ resultado, titulo: elegidos[i].titulo })),
           this.session.usuarioActual()?.nombreCompleto ?? '', await cargarLogo());

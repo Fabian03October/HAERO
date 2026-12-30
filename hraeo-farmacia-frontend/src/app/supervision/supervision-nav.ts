@@ -20,7 +20,7 @@ const REVISAR: ItemMenu[] = [
 ];
 const MEDICAMENTO: ItemMenu[] = [
   { etiqueta: 'Trazabilidad', routerLink: `${AUD}/trazabilidad` },
-  { etiqueta: 'Inventario por folio', routerLink: `${AUD}/inventario` },
+  { etiqueta: 'Inventario', routerLink: `${AUD}/inventario` },
   { etiqueta: 'Responsables por clave', routerLink: `${AUD}/responsables` },
   { etiqueta: 'Entradas y salidas', routerLink: `${AUD}/entradas-salidas` },
   { etiqueta: 'Consumo por fuente', routerLink: `${AUD}/consumo-fuente` },

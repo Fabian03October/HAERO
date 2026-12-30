@@ -241,7 +241,7 @@ export class NuevaEntrega {
         this.cerrandoAntes.set(null);
         this.motivoCierre.set('');
         this.limpiarTodo();
-        this.mostrarMensaje(`Receta ${receta.folio} cerrada: lo que faltaba quedó como entregado antes de HAERO. No se movió inventario.`, 'info');
+        this.mostrarMensaje(`Receta ${receta.folio} cerrada: lo que faltaba quedó como entregado antes de SICOMED. No se movió inventario.`, 'info');
       },
       error: (error) => {
         this.guardandoCierre.set(false);

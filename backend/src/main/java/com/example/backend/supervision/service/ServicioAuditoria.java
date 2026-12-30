@@ -143,6 +143,31 @@ public class ServicioAuditoria {
                 .thenComparing(LoteEnEstante::clave).thenComparing(LoteEnEstante::caducidad).thenComparing(LoteEnEstante::lote)).toList();
     }
 
+    /** porCaja = piezas por caja (null si no se sabe): con eso la pantalla convierte cajas de Almacén a piezas y al revés. */
+    public record LoteInventario(String clave, String descripcion, String grupo, Integer porCaja, String lote, LocalDate caducidad, String fuente,
+                                 long cajasAlmacen, long piezasFarmacia) {
+    }
+
+    /** El inventario por lote al terminar ese día (hoy = lo que hay ahora), de Almacén y Farmacia; sin lo que quedó en cero. */
+    public List<LoteInventario> inventarioAl(LocalDate dia) {
+        java.util.Map<String, Object[]> medicamentos = new java.util.HashMap<>();
+        jdbc.query("SELECT clave, NULLIF(LTRIM(RTRIM(grupo_terapeutico)), ''), piezas_por_caja FROM medicamento", rs -> {
+            medicamentos.put(rs.getString(1), new Object[]{rs.getString(2), rs.getInt(3) > 0 ? rs.getInt(3) : null});
+        });
+        java.util.Map<String, LoteInventario> lotes = new java.util.TreeMap<>();
+        for (String area : List.of("ALMACEN", "FARMACIA")) {
+            for (EntradaSalida e : entradasSalidas(area, dia, dia, null, null, "LOTE")) {
+                if (e.saldoFinal() == 0) continue;
+                Object[] m = medicamentos.get(e.clave());
+                boolean almacen = "ALMACEN".equals(area);
+                lotes.merge(e.clave() + "|" + e.lote(), new LoteInventario(e.clave(), e.descripcion(), (String) m[0], (Integer) m[1], e.lote(), e.caducidad(),
+                        e.fuente(), almacen ? e.saldoFinal() : 0, almacen ? 0 : e.saldoFinal()), (a, b) -> new LoteInventario(a.clave(), a.descripcion(), a.grupo(),
+                        a.porCaja(), a.lote(), a.caducidad(), a.fuente(), a.cajasAlmacen() + b.cajasAlmacen(), a.piezasFarmacia() + b.piezasFarmacia()));
+            }
+        }
+        return List.copyOf(lotes.values());
+    }
+
     public record Partida(java.time.LocalDateTime fecha, String area, String receta, String paciente, String expediente, String clave,
                           String descripcion, String lote, String fuente, long piezas) {
     }

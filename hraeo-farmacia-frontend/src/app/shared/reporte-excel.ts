@@ -2,11 +2,15 @@
 // subtítulos, tablas, firmas, pie) se anotan en el documento; con esas notas se arma el Excel. Así cualquier reporte
 // hecho con esas piezas sale también en Excel sin escribirlo dos veces.
 
+import type { Workbook } from 'exceljs';
+
 type Rgb = [number, number, number];
 type Celda = string | number | { content?: unknown } | null | undefined;
 
 export type BloqueExcel =
   | { tipo: 'titulo'; titulo: string; folio: string; subtitulo: string; logo?: string }
+  /** Lo que sigue va en otra hoja del libro. */
+  | { tipo: 'hoja'; nombre: string }
   | { tipo: 'subtitulo'; texto: string }
   | { tipo: 'datos'; filas: [string, string][] }
   | { tipo: 'texto'; texto: string }
@@ -55,9 +59,34 @@ export async function descargarExcel(doc: object, archivo: string): Promise<void
 /** El Excel en memoria (también lo usa la prueba). */
 export async function armarExcel(doc: object): Promise<ArrayBuffer> {
   const ExcelJS = (await import('exceljs')).default;
-  const notas = (doc as ConNotas).__excel ?? [];
   const libro = new ExcelJS.Workbook();
-  const hoja = libro.addWorksheet('Reporte', { views: [{ showGridLines: false }], pageSetup: { paperSize: 1 as never, fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+  const usados = new Set<string>();
+  let nombre = 'Reporte';
+  let notas: BloqueExcel[] = [];
+  for (const n of (doc as ConNotas).__excel ?? []) {
+    if (n.tipo !== 'hoja') {
+      notas.push(n);
+      continue;
+    }
+    if (notas.length) escribirHoja(libro, nombre, notas);
+    nombre = nombreHoja(n.nombre, usados);
+    notas = [];
+  }
+  escribirHoja(libro, nombre, notas);
+  return (await libro.xlsx.writeBuffer()) as ArrayBuffer;
+}
+
+/** Excel no acepta []:*?/\\ ni más de 31 letras en el nombre de una hoja, ni dos hojas con el mismo. */
+export function nombreHoja(texto: string, usados: Set<string>): string {
+  const limpio = texto.replace(/[[\]:*?/\\']/g, ' ').replace(/\s+/g, ' ').trim() || 'Hoja';
+  let nombre = limpio.slice(0, 31).trim();
+  for (let i = 2; usados.has(nombre.toLowerCase()); i++) nombre = `${limpio.slice(0, 26).trim()} (${i})`;
+  usados.add(nombre.toLowerCase());
+  return nombre;
+}
+
+function escribirHoja(libro: Workbook, nombre: string, notas: BloqueExcel[]): void {
+  const hoja = libro.addWorksheet(nombre, { views: [{ showGridLines: false }], pageSetup: { paperSize: 1 as never, fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
   const columnas = Math.max(4, ...notas.map((n) => (n.tipo === 'tabla' ? n.head.length : 0)));
   hoja.columns = Array.from({ length: columnas }, () => ({ width: 18 }));
   const guinda = argb(GUINDA);
@@ -194,6 +223,4 @@ export async function armarExcel(doc: object): Promise<ArrayBuffer> {
     });
     columna.width = max;
   });
-
-  return (await libro.xlsx.writeBuffer()) as ArrayBuffer;
 }

@@ -124,7 +124,7 @@ public class ServicioTrazabilidad {
 
         List<PasoRecorridoResponse> recorrido = new ArrayList<>();
         PasoRecorridoResponse pedido = pasoPedido(enAlmacen.values());
-        recorrido.add(pedido.getFecha() == null && !recepciones.isEmpty() ? pasoPedidoIntelisis(recepciones) : pedido);
+        recorrido.add(conFuenteDelLote(pedido.getFecha() == null && !recepciones.isEmpty() ? pasoPedidoIntelisis(recepciones) : pedido, lote, filtroClave));
         recorrido.add(enAlmacen.isEmpty() && !recepciones.isEmpty() ? pasoEntradaIntelisis(recepciones) : pasoEntradaAlmacen(enAlmacen.values()));
         recorrido.add(pasoDespacho(enAlmacen.keySet()));
         recorrido.add(pasoRecepcionFarmacia(idsFarmacia));
@@ -541,6 +541,15 @@ public class ServicioTrazabilidad {
                 """, (rs, i) -> new MovimientoIntelisis(recortar(rs.getString(1)), recortar(rs.getString(2)), fecha(rs.getDate(3)),
                 cero(rs.getBigDecimal(4))), lote, conSufijo(lote))
                 .stream().filter(m -> clave == null || clave.equals(m.clave())).toList();
+    }
+
+    /** El fondo con que se compró o donó el lote (copia de Intelisis en lote_fuente), al principio del recorrido. */
+    private PasoRecorridoResponse conFuenteDelLote(PasoRecorridoResponse paso, String lote, String clave) {
+        List<String> fuentes = haero.queryForList("SELECT DISTINCT fuente FROM lote_fuente WHERE numero_lote = ? AND (? IS NULL OR medicamento_clave = ?) ORDER BY fuente",
+                String.class, lote, clave, clave);
+        if (fuentes.isEmpty()) return paso;
+        return new PasoRecorridoResponse(paso.getEtapa(), paso.getFecha(), "Fuente: " + String.join(", ", fuentes) + ". " + paso.getDetalle(),
+                paso.getFuente() == null ? "Intelisis" : paso.getFuente());
     }
 
     private static PasoRecorridoResponse pasoPedidoIntelisis(List<RecepcionIntelisis> recepciones) {
