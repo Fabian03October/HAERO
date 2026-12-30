@@ -1,4 +1,4 @@
-import { FiltrosInventario, LoteInventario, armarInventario, tipoDe } from './inventario';
+import { FiltrosInventario, LoteInventario, armarInventario, estimar, tipoDe } from './inventario';
 
 const lote = (clave: string, l: string, cajas: number, piezas: number, porCaja: number | null = 10, grupo: string | null = null): LoteInventario =>
   ({ clave, descripcion: `Med ${clave}`, grupo, porCaja, lote: l, caducidad: '2027-01-31', fuente: 'FONSABI', cajasAlmacen: cajas, piezasFarmacia: piezas });
@@ -22,5 +22,11 @@ describe('inventario', () => {
     expect(totales({ tipo: 'Controlado' })).toEqual([['040.1', 4]]);
     expect(tipoDe({ clave: '010', grupo: 'HEMATOLOGIA' })).toBe('Hematología');
     expect(tipoDe({ clave: '010', grupo: 'FARMACIA GRATUITA' })).toBe('Sin clasificar en Intelisis');
+  });
+
+  it('estima lo que quedaría y qué día se acaba, sin contar lo que caduca antes', () => {
+    const l = [lote('A', '1', 0, 100), lote('B', '2', 0, 10), { ...lote('C', '3', 0, 50), caducidad: '2027-01-10' }, lote('C', '4', 0, 20)];
+    const e = estimar(l, new Map([['A', 2], ['B', 1], ['C', 1]]), '2026-12-30', '2027-01-29', { tipo: '', buscar: '' });
+    expect(e.map((x) => [x.clave, x.quedarian, x.seCaduca, x.seAcaba])).toEqual([['A', 40, 0, null], ['B', 0, 0, '2027-01-09'], ['C', 20, 20, null]]);
   });
 });

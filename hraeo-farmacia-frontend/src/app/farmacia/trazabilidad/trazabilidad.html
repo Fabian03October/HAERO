@@ -218,6 +218,25 @@
             </section>
           }
 
+          @if (resultado()?.consumosIntelisis?.length) {
+            <section class="card">
+              <div class="card-heading"><div><p class="eyebrow">Intelisis</p><h2>Consumos capturados en Intelisis</h2>
+                <p class="card-help">Desde que Farmacia usa SICOMED, cada entrega también se captura allá. Son para comparar: no se suman a las entregas de abajo.</p></div></div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Fecha</th><th>Consumo</th><th>Paciente</th><th>Clave · lote</th><th class="number">Piezas</th><th>Capturó</th></tr></thead>
+                  <tbody>
+                    @for (c of pagConsumos.visibles(); track $index) {
+                      <tr><td>{{ fechaCorta(c.fecha) }}</td><td>{{ c.folio }}</td><td>{{ c.paciente || '—' }}@if (!enAlmacen) {<small class="sub">Exp. {{ c.expediente ?? '—' }}</small>}</td>
+                        <td>{{ c.lote }}<small class="sub">{{ c.clave }}</small></td><td class="number">{{ c.piezas }}</td><td>{{ c.despachador ?? '—' }}</td></tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              <app-paginador [control]="pagConsumos" />
+            </section>
+          }
+
           @if (resultado()?.existencias?.length) {
             <section class="card">
               <div class="card-heading"><div><p class="eyebrow">Intelisis</p><h2>Existencia hoy</h2></div></div>

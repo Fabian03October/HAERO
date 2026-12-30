@@ -4,7 +4,7 @@ import { Session } from '../../auth/session';
 import { AREAS_ENTREGA, AuditoriaApi, filtroGuardado, periodoTexto } from './auditoria-api';
 import { veePacientes } from './entradas-salidas';
 import { AZUL, DORADO, GRIS, GUINDA, GraficaBarras, Serie } from './grafica-barras';
-import { ClaveSituacion, DIAS_RIESGO, Estado, Filtros, Situacion, analizar, contar, fondoDe } from './situacion';
+import { ClaveSituacion, DIAS_RIESGO, Estado, Filtros, Situacion, TODO_FONSABI, analizar, contar, esDelFondo, fondoDe } from './situacion';
 import { Columna, Fila, TablaReporte } from './tabla-reporte';
 import { VistaGraficas } from './vista-graficas';
 
@@ -64,8 +64,9 @@ const diaLocal = (d: Date) => d.toLocaleDateString('en-CA');
           <option value="">Almacén y Farmacia</option>
           @for (s of subareas; track s[0]) { <option [value]="s[0]">Solo lo que hay en {{ s[1] }}</option> }
         </select>
-        <select [ngModel]="fondo()" (ngModelChange)="fondo.set($event)" aria-label="Fondo">
-          <option value="">Todos los fondos</option>
+        <select [ngModel]="fondo()" (ngModelChange)="fondo.set($event)" aria-label="Fuente de financiamiento">
+          <option value="">Todas las fuentes de financiamiento</option>
+          <option [value]="todoFonsabi">{{ todoFonsabi }}</option>
           @for (f of fondos(); track f) { <option [value]="f">{{ f }}</option> }
         </select>
         <input [ngModel]="clave()" (ngModelChange)="clave.set($event)" placeholder="Clave o medicamento (opcional)" />
@@ -91,13 +92,13 @@ const diaLocal = (d: Date) => d.toLocaleDateString('en-CA');
               <select [ngModel]="comparar()" (ngModelChange)="comparar.set($event)">
                 <option value="SERVICIO">Servicio (Hospitalización, Quimioterapia…)</option>
                 <option value="SUBAREA">Subárea (Almacén y Farmacia)</option>
-                <option value="FONDO">Fondo (FONSABI, Ramo…)</option>
+                <option value="FONDO">Fuente de financiamiento</option>
               </select>
             </label>
           </div>
           <div class="graficas">
             <app-grafica-barras [titulo]="tituloComparativa()" [filas]="comparativa()" [series]="seriesComparativa()" etiqueta="nombre" />
-            <app-grafica-barras titulo="De qué fondo es lo que hay hoy (piezas)" [filas]="porFondo()" inicial="dona" />
+            <app-grafica-barras titulo="De qué fuente es lo que hay hoy (piezas)" [filas]="porFondo()" inicial="dona" />
             <app-grafica-barras [titulo]="medida()[1]" [filas]="mayores()" [series]="serieMedida()" etiqueta="clave" detalle="descripcion"
               [clicable]="pacientes" (elegir)="abrir($event)" />
             <app-grafica-barras titulo="Quién lo consume (piezas del periodo)" [filas]="porServicio()" inicial="dona" />
@@ -134,6 +135,7 @@ export class AnalisisSituacional {
   private readonly api = inject(AuditoriaApi);
   readonly pacientes = veePacientes(inject(Session).usuarioActual()?.puesto);
   readonly estados = ESTADOS;
+  readonly todoFonsabi = TODO_FONSABI;
   readonly servicios = Object.entries(AREAS_ENTREGA);
   readonly subareas = Object.entries(SUBAREAS);
   readonly hasta = signal(diaLocal(new Date()));
@@ -183,21 +185,21 @@ export class AnalisisSituacional {
     const opciones: [string, string][] = por === 'SERVICIO' ? this.servicios : por === 'SUBAREA' ? this.subareas : this.fondos().map((f) => [f, f]);
     const campo = por === 'SERVICIO' ? 'servicio' : por === 'SUBAREA' ? 'subarea' : 'fondo';
     const puesto = this.filtros()[campo];
-    return opciones.filter(([id]) => !puesto || id === puesto).map(([id, nombre]) => {
+    return opciones.filter(([id]) => !puesto || id === puesto || (por === 'FONDO' && puesto === TODO_FONSABI && esDelFondo(id, puesto))).map(([id, nombre]) => {
       const lista = analizar(this.datos(), { ...this.filtros(), [campo]: id });
       return { nombre, ...Object.fromEntries(ESTADOS.map((e) => [e.id, contar(lista, e.id)])) };
     });
   });
   readonly seriesComparativa = computed<Serie[]>(() => ESTADOS.filter((e) => !this.estado() || e.id === this.estado()));
   readonly tituloComparativa = computed(() => `${ESTADOS.find((e) => e.id === this.estado())?.titulo ?? 'Cómo está cada'} ${this.estado() ? 'por ' : ''}`
-    + { SERVICIO: 'servicio', SUBAREA: 'subárea', FONDO: 'fondo' }[this.comparar()] + ' (claves)');
+    + { SERVICIO: 'servicio', SUBAREA: 'subárea', FONDO: 'fuente' }[this.comparar()] + ' (claves)');
 
   private readonly clavesElegidas = computed(() => new Set(this.elegidas().map((c) => c.clave)));
   readonly porFondo = computed<Fila[]>(() => this.sumar(this.datos().existencias
-    .filter((e) => this.clavesElegidas().has(e.clave) && (!this.subarea() || e.area === this.subarea()) && (!this.fondo() || fondoDe(e.fuente) === this.fondo()))
+    .filter((e) => this.clavesElegidas().has(e.clave) && (!this.subarea() || e.area === this.subarea()) && (!this.fondo() || esDelFondo(e.fuente, this.fondo())))
     .map((e) => [fondoDe(e.fuente), e.piezas])));
   readonly porServicio = computed<Fila[]>(() => this.sumar(this.datos().consumo
-    .filter((c) => this.clavesElegidas().has(c.clave) && (!this.servicio() || c.area === this.servicio()) && (!this.fondo() || fondoDe(c.fuente) === this.fondo()))
+    .filter((c) => this.clavesElegidas().has(c.clave) && (!this.servicio() || c.area === this.servicio()) && (!this.fondo() || esDelFondo(c.fuente, this.fondo())))
     .map((c) => [AREAS_ENTREGA[c.area] ?? c.area, c.piezas])));
 
   readonly medida = computed(() => MEDIDA[this.estado() || 'DESABASTO']);
@@ -212,7 +214,7 @@ export class AnalisisSituacional {
     { id: 'alcanza', titulo: 'Alcanza para' }, { id: 'veces', titulo: 'Veces que faltó', numero: true, clic: this.pacientes },
     { id: 'pacientes', titulo: 'Pacientes afectados', numero: true }, { id: 'faltaron', titulo: 'Piezas no entregadas', numero: true },
     { id: 'paraRiesgo', titulo: `Faltan para cubrir ${DIAS_RIESGO} días`, numero: true }, { id: 'deMas', titulo: 'De más (arriba de 6 meses)', numero: true },
-    { id: 'fondos', titulo: 'Fondo' }, { id: 'servicios', titulo: 'Servicios que lo usan' },
+    { id: 'fondos', titulo: 'Fuente de financiamiento' }, { id: 'servicios', titulo: 'Servicios que lo usan' },
   ];
   readonly filas = computed<Fila[]>(() => {
     const juntar = (pares: [string, string][]) => {
@@ -272,7 +274,7 @@ export class AnalisisSituacional {
         this.consultado = periodo;
         this.periodo.set(periodoTexto(periodo.desde, periodo.hasta));
         // Un fondo recordado que ya no existe dejaría la pantalla vacía sin decir por qué.
-        if (this.fondo() && !this.fondos().includes(this.fondo())) this.fondo.set('');
+        if (this.fondo() && this.fondo() !== TODO_FONSABI && !this.fondos().includes(this.fondo())) this.fondo.set('');
         this.cargando.set(false);
       },
       error: (e) => { this.error.set(e?.error?.mensaje ?? 'No se pudo consultar el reporte.'); this.cargando.set(false); },

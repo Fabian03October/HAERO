@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Session } from '../../auth/session';
 import { AREAS_ENTREGA, AuditoriaApi, mesActual, periodoTexto } from './auditoria-api';
+import { DesgloseEntregas } from './desglose-entregas';
 import { veePacientes } from './entradas-salidas';
 import { AZUL, DORADO, GRIS, GUINDA, GraficaBarras, Serie } from './grafica-barras';
 import { Columna, Fila, TablaReporte } from './tabla-reporte';
@@ -29,7 +30,7 @@ export const SERIES_RECETAS: Serie[] = [
 // HU64: cuántas recetas se surtieron completas, parciales y con resurtimiento, por área; clic en un total = sus recetas.
 @Component({
   selector: 'app-recetas-reporte',
-  imports: [FormsModule, GraficaBarras, TablaReporte, VistaGraficas],
+  imports: [FormsModule, DesgloseEntregas, GraficaBarras, TablaReporte, VistaGraficas],
   styleUrls: ['../../almacen/recepcion-almacen/recepcion-comun.css', '../../almacen/despacho/despacho-comun.css', './reportes.css'],
   template: `
     <header class="screen-heading">
@@ -40,6 +41,13 @@ export const SERIES_RECETAS: Serie[] = [
         <strong>No surtida</strong>: no se entregó nada. @if (pacientes) { En el desglose, da clic en un número para ver sus recetas. }</p>
     </header>
 
+    <nav class="report-filters">
+      <button type="button" class="export-button" [class.secondary]="vista() !== 'RECETAS'" [attr.aria-pressed]="vista() === 'RECETAS'" (click)="vista.set('RECETAS')">Cómo se surtieron</button>
+      @if (pacientes) { <button type="button" class="export-button" [class.secondary]="vista() !== 'DESGLOSE'" [attr.aria-pressed]="vista() === 'DESGLOSE'" (click)="vista.set('DESGLOSE')">Desglose por paciente, clave, lote o fuente</button> }
+    </nav>
+    @if (vista() === 'DESGLOSE') {
+    <section class="card"><app-desglose-entregas [desdeInicial]="desde()" [hastaInicial]="hasta()" /></section>
+    } @else {
     <section class="card">
       <div class="report-filters">
         <label>Desde <input type="date" [ngModel]="desde()" (ngModelChange)="desde.set($event)" /></label>
@@ -68,6 +76,7 @@ export const SERIES_RECETAS: Serie[] = [
           [columnas]="columnasDetalle" [filas]="detalle()" vacio="Cargando…" />
       </section>
     }
+    }
   `,
 })
 export class RecetasReporte {
@@ -75,6 +84,7 @@ export class RecetasReporte {
   readonly pacientes = veePacientes(inject(Session).usuarioActual()?.puesto);
   readonly desde = signal(mesActual().desde);
   readonly hasta = signal(mesActual().hasta);
+  readonly vista = signal<'RECETAS' | 'DESGLOSE'>('RECETAS');
   readonly conteo = signal<Fila[]>([]);
   readonly detalle = signal<Fila[]>([]);
   readonly detalleTitulo = signal('');

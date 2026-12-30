@@ -100,6 +100,13 @@ public class Lote {
     @Column(name = "motivo_red_fria", length = 200)
     private String motivoRedFria;
 
+    // Qué día llegó de verdad (fecha_alta = cuándo se capturó) y quién lo entregó por el proveedor (V97).
+    @Column(name = "fecha_llegada")
+    private java.time.LocalDate fechaLlegada;
+
+    @Column(name = "entregado_por", length = 150)
+    private String entregadoPor;
+
     @Column(name = "fecha_alta", insertable = false, updatable = false)
     private LocalDateTime fechaAlta;
 }

@@ -144,6 +144,7 @@ export class Trazabilidad {
     const medico = this.medicoFiltro();
     return medico ? this.entregas().filter((e) => e.medico?.trim() === medico) : this.entregas();
   });
+  readonly pagConsumos = new Paginacion(() => this.resultado()?.consumosIntelisis ?? []);
   readonly pagEntregas = new Paginacion(() => this.entregasFiltradas());
   private readonly api = inject(FarmaciaApi);
 
@@ -320,6 +321,7 @@ export class Trazabilidad {
     );
     this.entregas.set(resultado.entregas.map((entrega) => ({ ...entrega, fecha: entrega.fecha ? this.fechaHora(entrega.fecha) : '—' })));
     this.pagEntregas.reiniciar();
+    this.pagConsumos.reiniciar();
     const avisos = [resultado.aviso ?? ''];
     if (!resultado.entregas.length) {
       avisos.push(resultado.modo === 'LOTE' ? 'No hay entregas a pacientes de este lote en SICOMED ni en Intelisis.' : 'No hay entregas registradas para esa búsqueda.');

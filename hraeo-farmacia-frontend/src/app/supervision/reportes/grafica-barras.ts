@@ -11,6 +11,7 @@ export const GUINDA = '#9f2241';
 const REBANADAS = [GUINDA, AZUL, DORADO, '#7a5bb5', '#3a9f74'];
 export const GRIS = '#8a8681';
 const MAXIMO = 10;
+const TOPES = [5, 10, 20];
 
 export type TipoGrafica = 'barras' | 'columnas' | 'dona';
 const TIPOS: [TipoGrafica, string][] = [['barras', 'Barras'], ['columnas', 'Columnas'], ['dona', 'Dona']];
@@ -25,8 +26,8 @@ export function sumarPor<T>(datos: T[], etiqueta: (d: T) => string | null, valor
   return [...m.entries()].map(([e, v]) => ({ etiqueta: e, valor: v }));
 }
 
-/** Barras de mayor a menor (las 10 primeras), con el largo de cada parte en % de la barra más grande. */
-export function armarBarras(filas: Fila[], series: Serie[], etiqueta: string, detalle: string) {
+/** Barras de mayor a menor (las primeras, según el tope), con el largo de cada parte en % de la barra más grande. */
+export function armarBarras(filas: Fila[], series: Serie[], etiqueta: string, detalle: string, tope = MAXIMO) {
   const conValor = filas.map((fila) => {
     const partes = series.map((s) => ({ ...s, valor: Math.max(0, Number(fila[s.id]) || 0) })).filter((p) => p.valor > 0);
     return { fila, etiqueta: String(fila[etiqueta] ?? '—'), detalle: detalle ? String(fila[detalle] ?? '') : '', partes, total: partes.reduce((t, p) => t + p.valor, 0) };
@@ -34,7 +35,7 @@ export function armarBarras(filas: Fila[], series: Serie[], etiqueta: string, de
   const mayor = conValor[0]?.total ?? 1;
   return {
     de: conValor.length,
-    barras: conValor.slice(0, MAXIMO).map((b) => ({
+    barras: conValor.slice(0, tope).map((b) => ({
       ...b, partes: b.partes.map((p) => ({ ...p, ancho: (p.valor / mayor) * 100, porcentaje: Math.round((p.valor / b.total) * 100) })),
     })),
   };
@@ -78,11 +79,16 @@ export function armarDona(filas: Fila[], series: Serie[], etiqueta: string, deta
       <figure>
         <figcaption>
           <span class="encabezado"><strong>{{ titulo() }}</strong>
+            @if (tipo() !== 'dona' && datos().de > 5) {
+              <span class="tipos" role="group" aria-label="Cuántas ver">
+                @for (t of topes; track t) { <button type="button" [class.activo]="tope() === t" [attr.aria-pressed]="tope() === t" (click)="tope.set(t)">Top {{ t }}</button> }
+              </span>
+            }
             <span class="tipos" role="group" aria-label="Tipo de gráfica">
               @for (t of tipos; track t[0]) { <button type="button" [class.activo]="tipo() === t[0]" [attr.aria-pressed]="tipo() === t[0]" (click)="cambiar(t[0])">{{ t[1] }}</button> }
             </span>
           </span>
-          @if (tipo() !== 'dona' && datos().de > datos().barras.length) { <small>Las {{ datos().barras.length }} mayores de {{ datos().de }}; todas están en el desglose.</small> }
+          @if (tipo() !== 'dona' && datos().de > datos().barras.length) { <small>{{ datos().barras.length }} de {{ datos().de }}; todas están en el desglose.</small> }
           @if (tipo() !== 'dona' && series().length > 1) {
             <span class="leyenda">@for (s of series(); track s.id) { <span><i [style.background]="s.color ?? guinda"></i>{{ s.titulo }}</span> }</span>
           }
@@ -196,11 +202,13 @@ export class GraficaBarras {
   readonly clicable = input(false);
   readonly elegir = output<Fila>();
   readonly guinda = GUINDA;
-  readonly datos = computed(() => armarBarras(this.filas(), this.series(), this.etiqueta(), this.detalle()));
+  readonly datos = computed(() => armarBarras(this.filas(), this.series(), this.etiqueta(), this.detalle(), this.tope()));
   readonly dona = computed(() => armarDona(this.filas(), this.series(), this.etiqueta(), this.detalle()));
   readonly n = (v: number) => v.toLocaleString('es-MX');
   readonly pct = (v: number) => (v > 0 && v < 1 ? '< 1 %' : `${Math.round(v)} %`);
   readonly tipos = TIPOS;
+  readonly topes = TOPES;
+  readonly tope = signal(MAXIMO);
   /** Con qué empieza; vacío = barras. */
   readonly inicial = input<TipoGrafica>('barras');
   private readonly elegido = signal<TipoGrafica | null>(null);

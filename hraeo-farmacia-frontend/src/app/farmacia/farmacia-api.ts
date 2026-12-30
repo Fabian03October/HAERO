@@ -572,6 +572,8 @@ export interface Trazabilidad {
   existencias: ExistenciaTrazabilidad[];
   // Solo por lote (script de almacén): donaciones FONSABI/UNOPS con fuente, orden, remisión y rango de piezas PEPS.
   financiamiento?: EntradaFinanciamiento[];
+  // Solo por lote: consumos con paciente capturados en Intelisis desde que se usa SICOMED; no se suman a las entregas.
+  consumosIntelisis?: EntregaPaciente[];
 }
 
 export interface EntradaFinanciamiento {

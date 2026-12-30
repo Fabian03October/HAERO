@@ -142,6 +142,14 @@ public class ServicioRecepcion {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, registro.bloqueo());
         }
 
+        // El conteo inicial no es una llegada: es lo que ya estaba en los anaqueles.
+        boolean esLlegada = !"EXISTENCIA".equals(registro.origen());
+        java.time.LocalDate hoy = java.time.LocalDate.now();
+        java.time.LocalDate llegada = !esLlegada ? null : request.getFechaLlegada() == null ? hoy : request.getFechaLlegada();
+        if (llegada != null && (llegada.isAfter(hoy) || llegada.isBefore(hoy.minusYears(1)))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El día que llegó puede ser hoy o un día anterior, hasta hace un año");
+        }
+
         // El código de barras es lo que da de alta la clave en SICOMED.
         CodigoBarras codigoBarras = codigoBarrasRepository.findById(codigo).orElse(null);
         if (codigoBarras != null && !codigoBarras.getMedicamento().getClave().equals(clave)) {
@@ -189,6 +197,8 @@ public class ServicioRecepcion {
         lote.setRedFria(dicho ? totalRedFria > 0 : null);
         lote.setCajasRedFria(dicho ? totalRedFria : null);
         lote.setMotivoRedFria(recortar(request.getMotivoRedFria(), 200));
+        lote.setFechaLlegada(llegada);
+        lote.setEntregadoPor(esLlegada ? recortar(request.getEntregadoPor(), 150) : null);
         lote = loteRepository.save(lote);
 
         // El alta inicial no es una entrada nueva: es lo que ya estaba en los anaqueles.

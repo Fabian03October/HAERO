@@ -35,6 +35,11 @@ export function anotar(doc: object, bloque: BloqueExcel): void {
   notas.push(bloque);
 }
 
+/** El encabezado ya se anotó cuando se sabe que el reporte lleva más hojas: se pone el nombre antes de él. */
+export function nombrarPrimeraHoja(doc: object, nombre: string): void {
+  ((doc as ConNotas).__excel ??= []).unshift({ tipo: 'hoja', nombre });
+}
+
 function texto(celda: Celda): string {
   if (celda === null || celda === undefined) return '';
   if (typeof celda === 'object') return String((celda as { content?: unknown }).content ?? '');

@@ -113,9 +113,15 @@ public class ServicioTrazabilidad {
         List<ExistenciaIntelisis> existencias = existenciasIntelisis(lote, filtroClave);
         List<MovimientoIntelisis> movimientos = movimientosFarmaciaIntelisis(lote, filtroClave);
         // Antes de que SICOMED dispensara, el paciente de cada baja de Farmacia está en Intelisis.
-        ServicioBajasPacienteIntelisis.Resultado anteriores = bajasIntelisis.delLote(lote, filtroClave, periodo.desde(), periodo.antesDe(inicioDispensacionHaero()));
+        // Una sola lectura de Intelisis: lo anterior a SICOMED son entregas; lo de después son las mismas de SICOMED capturadas
+        // allá, y se enseñan aparte (con su paciente) para poder compararlas, sin sumarlas.
+        LocalDateTime inicio = inicioDispensacionHaero();
+        ServicioBajasPacienteIntelisis.Resultado consumos = bajasIntelisis.delLote(lote, filtroClave, periodo.desde(), periodo.hasta());
+        ServicioBajasPacienteIntelisis.Resultado anteriores = new ServicioBajasPacienteIntelisis.Resultado(consumos.entregas().stream()
+                .filter(e -> inicio == null || e.getFecha() == null || e.getFecha().isBefore(inicio)).toList(), consumos.aviso());
+        List<EntregaPacienteResponse> consumosDespues = consumos.entregas().stream().filter(e -> !anteriores.entregas().contains(e)).toList();
         if (enFarmacia.isEmpty() && enAlmacen.isEmpty() && recepciones.isEmpty() && existencias.isEmpty() && movimientos.isEmpty()
-                && anteriores.entregas().isEmpty()) {
+                && consumos.entregas().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No hay registro del lote " + lote + " en SICOMED ni en Intelisis");
         }
 
@@ -132,7 +138,8 @@ public class ServicioTrazabilidad {
         if (!anteriores.entregas().isEmpty()) {
             recorrido.add(pasoEntregasIntelisis(anteriores.entregas()));
         }
-        recorrido.add(movimientos.isEmpty() ? pasoBajaIntelisis(partidas) : pasoBajaDesdeIntelisis(movimientos));
+        recorrido.add(!consumosDespues.isEmpty() ? pasoConsumosIntelisis(consumosDespues)
+                : movimientos.isEmpty() ? pasoBajaIntelisis(partidas) : pasoBajaDesdeIntelisis(movimientos));
         if (!existencias.isEmpty()) {
             recorrido.add(pasoExistenciaIntelisis(existencias));
         }
@@ -154,6 +161,7 @@ public class ServicioTrazabilidad {
         TrazabilidadResponse respuesta = new TrazabilidadResponse("LOTE", lote, recorrido, entregas,
                 anteriores.aviso() != null ? anteriores.aviso() : fuentes.aviso(), compras, existenciasHoy);
         respuesta.setFinanciamiento(fuentes.entradas());
+        respuesta.setConsumosIntelisis(consumosDespues);
         return respuesta;
     }
 
@@ -569,10 +577,19 @@ public class ServicioTrazabilidad {
         return new PasoRecorridoResponse("Entrada a Almacén", inicioDelDia(recepciones.get(0).fecha()), detalle, "Intelisis");
     }
 
+    /** Los consumos de Intelisis con su paciente, desde que Farmacia usa SICOMED. */
+    private static PasoRecorridoResponse pasoConsumosIntelisis(List<EntregaPacienteResponse> consumos) {
+        LocalDateTime primero = consumos.stream().map(EntregaPacienteResponse::getFecha).filter(Objects::nonNull).min(Comparator.naturalOrder()).orElse(null);
+        long pacientes = consumos.stream().map(e -> e.getExpediente() != null ? e.getExpediente() : e.getPaciente()).filter(Objects::nonNull).distinct().count();
+        return new PasoRecorridoResponse("Baja en Intelisis", primero, consumos.stream().mapToInt(EntregaPacienteResponse::getPiezas).sum() + " piezas en "
+                + consumos.size() + (consumos.size() == 1 ? " consumo de " : " consumos de ") + pacientes + (pacientes == 1 ? " paciente" : " pacientes")
+                + "; están en la tabla «Consumos capturados en Intelisis»", "Intelisis");
+    }
+
     private static PasoRecorridoResponse pasoBajaDesdeIntelisis(List<MovimientoIntelisis> movimientos) {
         LocalDate ultima = movimientos.stream().map(MovimientoIntelisis::ultima).filter(Objects::nonNull).max(Comparator.naturalOrder()).orElse(null);
         String detalle = movimientos.stream().map(m -> m.mov() + ": " + numero(m.cantidad()) + " piezas")
-                .collect(Collectors.joining("; ")) + " (movimientos de los últimos días que copia la sincronización)";
+                .collect(Collectors.joining("; ")) + " (total que copia la sincronización; los pacientes salen cuando Intelisis responde)";
         return new PasoRecorridoResponse("Baja en Intelisis", inicioDelDia(ultima), detalle, "Intelisis");
     }
 
@@ -666,30 +683,57 @@ public class ServicioTrazabilidad {
                 pedidos.isEmpty() ? "Sin pedido registrado (alta inicial, donación o traspaso)" : String.join("; ", pedidos));
     }
 
-    private static PasoRecorridoResponse pasoEntradaAlmacen(java.util.Collection<Lote> lotes) {
-        LocalDateTime fecha = lotes.stream().map(Lote::getFechaAlta).filter(Objects::nonNull).min(Comparator.naturalOrder()).orElse(null);
+    private PasoRecorridoResponse pasoEntradaAlmacen(java.util.Collection<Lote> lotes) {
+        // La fecha del paso es el día que llegó; en las entradas de antes de guardarlo, cuándo se capturó.
+        LocalDateTime fecha = lotes.stream().map(l -> l.getFechaLlegada() != null ? l.getFechaLlegada().atStartOfDay() : l.getFechaAlta())
+                .filter(Objects::nonNull).min(Comparator.naturalOrder()).orElse(null);
         String detalle = lotes.isEmpty() ? "El lote no pasó por Almacén en SICOMED (se conoce por el alta inicial de Farmacia)"
-                : lotes.stream().map(l -> l.getMedicamento().getClave() + " · caduca " + l.getCaducidad()
-                        + (l.getMovimientoIntelisis() != null ? " · " + l.getMovimientoIntelisis() : "")
-                        + (l.getCajasConfirmadas() != null ? " · " + l.getCajasConfirmadas() + " cajas" : ""))
-                .collect(Collectors.joining("; "));
+                : lotes.stream().map(this::entradaDe).collect(Collectors.joining("; "));
         return new PasoRecorridoResponse("Entrada a Almacén", fecha, detalle);
     }
 
+    /** Qué llegó, cuándo, con qué orden y proveedor, quién lo entregó, quién lo recibió y cuándo lo capturó. */
+    private String entradaDe(Lote l) {
+        boolean altaInicial = "EXISTENCIA".equals(l.getOrigenIntelisis());
+        List<String> recibio = haero.queryForList("SELECT TOP 1 u.nombre_completo FROM existencia e JOIN movimiento m ON m.existencia_id = e.id "
+                + "JOIN usuario u ON u.id = m.usuario_id WHERE e.lote_id = ? AND m.tipo IN ('ENTRADA', 'CARGA_INICIAL') ORDER BY m.id", String.class, l.getId());
+        List<String> d = new ArrayList<>();
+        d.add(l.getMedicamento().getClave());
+        d.add("caduca " + l.getCaducidad().format(ServicioInventarioFarmacia.DIA_MES_ANIO));
+        if (l.getCajasConfirmadas() != null) d.add(l.getCajasConfirmadas() + " cajas");
+        if (l.getMovimientoIntelisis() != null) d.add(l.getMovimientoIntelisis());
+        if (l.getOrdenSuministro() != null) d.add("orden de suministro " + l.getOrdenSuministro());
+        if (l.getProveedor() != null) d.add("proveedor " + l.getProveedor());
+        if (altaInicial) d.add("ya estaba en el anaquel (conteo inicial)");
+        if (l.getFechaLlegada() != null) d.add("llegó el " + l.getFechaLlegada().format(ServicioInventarioFarmacia.DIA_MES_ANIO));
+        if (l.getEntregadoPor() != null) d.add("lo entregó " + l.getEntregadoPor());
+        if (!recibio.isEmpty()) d.add((altaInicial ? "lo contó " : "lo recibió ") + recibio.get(0));
+        if (l.getFechaAlta() != null) d.add("capturado el " + l.getFechaAlta().format(DIA_HORA));
+        if (l.getFechaIntelisis() != null && !altaInicial) d.add("en Intelisis el " + l.getFechaIntelisis().format(ServicioInventarioFarmacia.DIA_MES_ANIO));
+        return String.join(" · ", d);
+    }
+
+    private static final java.time.format.DateTimeFormatter DIA_HORA = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+
+    /** Cada despacho con su fecha, cajas, solicitud y quién lo entregó. */
     private PasoRecorridoResponse pasoDespacho(Set<Long> lotesAlmacen) {
         if (lotesAlmacen.isEmpty()) {
             return new PasoRecorridoResponse("Despacho a Farmacia", null, "Sin despachos de Almacén");
         }
         String marcadores = lotesAlmacen.stream().map(id -> "?").collect(Collectors.joining(", "));
-        Map<String, Object> fila = haero.queryForMap(
-                "SELECT MIN(m.fecha) AS primera, COUNT(*) AS despachos, COALESCE(SUM(m.cantidad_cajas), 0) AS cajas "
-                        + "FROM movimiento m JOIN existencia e ON e.id = m.existencia_id "
-                        + "WHERE m.tipo = 'SALIDA' AND m.solicitud_id IS NOT NULL AND e.lote_id IN (" + marcadores + ")",
-                lotesAlmacen.toArray());
-        LocalDateTime fecha = fila.get("primera") instanceof Timestamp t ? t.toLocalDateTime() : null;
-        int despachos = ((Number) fila.get("despachos")).intValue();
-        return new PasoRecorridoResponse("Despacho a Farmacia", fecha,
-                despachos == 0 ? "Sin despachos de Almacén" : fila.get("cajas") + " cajas en " + despachos + (despachos == 1 ? " despacho" : " despachos"));
+        LocalDateTime[] primera = {null};
+        int[] cajas = {0};
+        List<String> despachos = new ArrayList<>();
+        haero.query("SELECT MIN(m.fecha), SUM(m.cantidad_cajas), m.solicitud_id, u.nombre_completo FROM movimiento m JOIN existencia e ON e.id = m.existencia_id "
+                + "JOIN usuario u ON u.id = m.usuario_id WHERE m.tipo = 'SALIDA' AND m.solicitud_id IS NOT NULL AND e.lote_id IN (" + marcadores + ") "
+                + "GROUP BY m.solicitud_id, u.nombre_completo ORDER BY MIN(m.fecha)", rs -> {
+            LocalDateTime fecha = rs.getTimestamp(1).toLocalDateTime();
+            if (primera[0] == null) primera[0] = fecha;
+            cajas[0] += rs.getInt(2);
+            despachos.add(fecha.format(DIA_HORA) + ": " + rs.getInt(2) + " cajas, solicitud " + rs.getLong(3) + ", entregó " + rs.getString(4));
+        }, lotesAlmacen.toArray());
+        return new PasoRecorridoResponse("Despacho a Farmacia", primera[0], despachos.isEmpty() ? "Sin despachos de Almacén"
+                : cajas[0] + " cajas en " + despachos.size() + (despachos.size() == 1 ? " despacho. " : " despachos. ") + String.join("; ", despachos));
     }
 
     private PasoRecorridoResponse pasoRecepcionFarmacia(List<Long> lotesFarmacia) {
@@ -704,6 +748,8 @@ public class ServicioTrazabilidad {
         if (!recibidas.isEmpty()) {
             detalle.add(recibidas.stream().mapToInt(PartidaRecepcionFarmacia::getCajasRecibidas).sum() + " cajas recibidas ("
                     + recibidas.stream().mapToInt(PartidaRecepcionFarmacia::getPiezasRecibidas).sum() + " piezas)");
+            recibidas.stream().sorted(Comparator.comparing(p -> p.getRecepcion().getFecha())).forEach(p -> detalle.add(p.getRecepcion().getFecha().format(DIA_HORA)
+                    + ": " + p.getPiezasRecibidas() + " piezas, recibió " + p.getRecepcion().getUsuario().getNombreCompleto()));
         }
         if (altaInicial > 0) {
             detalle.add("Alta inicial de Farmacia: " + altaInicial + " piezas");

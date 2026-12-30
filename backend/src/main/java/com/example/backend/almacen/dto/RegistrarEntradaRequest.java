@@ -30,4 +30,7 @@ public class RegistrarEntradaRequest {
     private Boolean redFria;
     // Opcional: por qué una clave de red fría llegó (toda o en parte) sin ella.
     private String motivoRedFria;
+    // Qué día llegó (vacío = hoy) y, opcional, quién lo entregó por el proveedor.
+    private java.time.LocalDate fechaLlegada;
+    private String entregadoPor;
 }

@@ -2,8 +2,9 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AuditoriaApi, filtroGuardado } from './auditoria-api';
 import { AZUL, DORADO, GraficaBarras, Serie, sumarPor } from './grafica-barras';
-import { Ambito, FiltrosInventario, LoteInventario, SIN_TIPO, Unidad, armarInventario, tipoDe } from './inventario';
-import { Columna, Fila, TablaReporte } from './tabla-reporte';
+import { Ambito, FiltrosInventario, LoteInventario, SIN_TIPO, Unidad, armarInventario, estimar, tipoDe } from './inventario';
+import { Situacion } from './situacion';
+import { Anexo, Columna, Fila, TablaReporte } from './tabla-reporte';
 import { VistaGraficas } from './vista-graficas';
 import { dia, contadores } from './auditoria-comun';
 
@@ -12,6 +13,8 @@ interface LoteEnEstante {
   cantidad: number; unidad: string; fuente: string; responsable: string | null;
 }
 type Vista = 'CLAVE' | 'LOTE' | 'ESTANTE';
+/** Días de consumo con que se estima lo que quedará. */
+const DIAS_CONSUMO = 90;
 const hoy = () => new Date().toLocaleDateString('en-CA');
 const AMBITO: Record<Ambito, string> = { GENERAL: 'general', ALMACEN: 'de Almacén', FARMACIA: 'de Farmacia' };
 
@@ -25,7 +28,8 @@ const AMBITO: Record<Ambito, string> = { GENERAL: 'general', ALMACEN: 'de Almac�
     <header class="screen-heading">
       <p class="eyebrow">Auditoría · Solo lectura</p>
       <h1>Inventario {{ nombreAmbito() }}</h1>
-      <p>Elige qué inventario ver, en piezas o en cajas, y de qué día. En el desglose, da clic en una clave para ver sus lotes.</p>
+      <p>Elige qué inventario ver, en piezas o en cajas, y de qué día: uno anterior, hoy, o uno futuro para estimar cuánto quedaría.
+        En el desglose, da clic en una clave para ver sus lotes.</p>
     </header>
     <section class="card">
       <div class="report-filters">
@@ -52,28 +56,61 @@ const AMBITO: Record<Ambito, string> = { GENERAL: 'general', ALMACEN: 'de Almac�
       </div>
       <div class="report-filters">
         @if (vista() !== 'ESTANTE') {
-          <label>Existencia al <input type="date" [max]="hoyIso" [ngModel]="fecha()" (ngModelChange)="cambiarFecha($event)" /></label>
+          <label>Existencia al <input type="date" [ngModel]="fecha()" (ngModelChange)="cambiarFecha($event)" /></label>
         }
         <input [ngModel]="buscar()" (ngModelChange)="buscar.set($event)" [placeholder]="vista() === 'ESTANTE' ? 'Folio, estante, clave, medicamento o lote' : vista() === 'LOTE' ? 'Clave, medicamento o lote' : 'Clave o medicamento'" />
       </div>
       @if (error()) { <div class="message error">{{ error() }}</div> }
       @if (vista() === 'ESTANTE') {
-        <app-tabla-reporte id="inventario-estantes" [titulo]="'Inventario por estante ' + nombreAmbito()"
-          [periodo]="'Al ' + dia(hoyIso)" [columnas]="columnasEstantes" [filas]="filasEstantes()" [resaltar]="sinEstante" [vacio]="cargando() ? 'Cargando…' : 'No hay datos con estos filtros.'" />
+        <app-vista-graficas>
+          <div class="graficas" graficas>
+            <app-grafica-barras titulo="Lotes en cada estante" [filas]="graficaEstante()" />
+            <app-grafica-barras titulo="Lotes por fuente de financiamiento" [filas]="graficaFuente()" inicial="dona" />
+            <app-grafica-barras titulo="Lotes a cargo de cada químico (Farmacia)" [filas]="graficaResponsable()" />
+          </div>
+          <app-tabla-reporte id="inventario-estantes" [titulo]="'Inventario por estante ' + nombreAmbito()"
+            [periodo]="'Al ' + dia(hoyIso)" [columnas]="columnasEstantes" [filas]="filasEstantes()" [resaltar]="sinEstante" [vacio]="cargando() ? 'Cargando…' : 'No hay datos con estos filtros.'" />
+        </app-vista-graficas>
+      } @else if (futuro()) {
+        <div class="message info">Es un <strong>estimado</strong> al {{ dia(fecha()) }}: lo que hay hoy en Almacén y Farmacia, menos lo que se viene consumiendo por día
+          (promedio de {{ diasConsumo() }} días). No cuenta lo que llegue en pedidos ni cambios en las recetas.</div>
+        <div class="counters-row">
+          <span>Claves: <strong>{{ estimados().length }}</strong></span>
+          <span>Se acabarían antes de ese día: <strong>{{ seAcaban().length }}</strong></span>
+        </div>
+        <app-vista-graficas>
+          <div class="graficas" graficas>
+            <app-grafica-barras titulo="Cómo estarían las claves ese día" [filas]="graficaEstimado()" inicial="dona" />
+            <app-grafica-barras titulo="Las que se acabarían y más se consumen (piezas por día)" [filas]="seAcaban()" [series]="seriePorDia" etiqueta="clave" detalle="descripcion" />
+            <app-grafica-barras titulo="Lo que caducaría antes de usarse (piezas)" [filas]="filasEstimado()" [series]="serieCaduca" etiqueta="clave" detalle="descripcion" />
+          </div>
+          <app-tabla-reporte id="inventario-estimado" [titulo]="'Inventario estimado en piezas'" [periodo]="'Al ' + dia(fecha())" [columnas]="columnasEstimado" [filas]="filasEstimado()"
+            [vacio]="cargando() ? 'Cargando…' : 'No hay existencia con estos filtros.'" />
+        </app-vista-graficas>
       } @else {
         <div class="counters-row">
           <span>Claves: <strong>{{ claves() }}</strong></span>
           <span>Lotes: <strong>{{ lotesEnTotal() }}</strong></span>
           <span>Total: <strong>{{ total().toLocaleString('es-MX') }}</strong> {{ unidadTexto() }}</span>
-          @if (sinConvertir()) { <span>Sin convertir: <strong>{{ sinConvertir() }}</strong> (falta saber cuántas piezas trae la caja; no están en el total)</span> }
-        </div>
+          </div>
+        @if (sinConvertir().length) {
+          <details class="message info sin-convertir">
+            <summary><strong>{{ sinConvertir().length }} {{ sinConvertir().length === 1 ? 'clave no está' : 'claves no están' }} en el total.</strong> Ver cuáles y por qué</summary>
+            <p>Almacén las cuenta en cajas y el catálogo no dice cuántas piezas trae cada caja, así que no se pueden pasar a {{ unidadTexto() }}. Se arregla poniendo
+              las piezas por caja de cada una; mientras, puedes verlas en Inventario de Almacén, en cajas.</p>
+            <ul>@for (r of sinConvertir(); track r.clave + r.lote) { <li>{{ r.clave }} · {{ r.descripcion }}</li> }</ul>
+          </details>
+        }
         <app-vista-graficas>
           <div class="graficas" graficas>
             @if (ambito() === 'GENERAL') { <app-grafica-barras [titulo]="'Dónde está (' + unidadTexto() + ')'" [filas]="graficaArea()" inicial="dona" /> }
             <app-grafica-barras [titulo]="'Por tipo de medicamento (' + unidadTexto() + ')'" [filas]="graficaTipo()" inicial="dona" />
             <app-grafica-barras [titulo]="'Las claves con más existencia (' + unidadTexto() + ')'" [filas]="porClave()" [series]="series()" etiqueta="clave" detalle="descripcion" />
           </div>
-          <app-tabla-reporte [id]="'inventario-' + vista() + '-' + ambito()" [titulo]="titulo()" [periodo]="'Al ' + dia(consultada())" [columnas]="columnas()" [filas]="filas()"
+          @if (vista() === 'CLAVE') {
+            <label class="con-lotes"><input type="checkbox" [ngModel]="conLotes()" (ngModelChange)="conLotes.set($event)" /> Al descargar, incluir también los lotes de cada clave (en el Excel van en otra hoja)</label>
+          }
+          <app-tabla-reporte [id]="'inventario-' + vista() + '-' + ambito()" [titulo]="titulo()" [periodo]="'Al ' + dia(consultada())" [columnas]="columnas()" [filas]="filas()" [anexos]="anexos()"
             [clicable]="vista() === 'CLAVE'" (elegir)="elegida.set($any($event)['clave'])" [vacio]="cargando() ? 'Cargando…' : 'No hay existencia con estos filtros.'" />
           @if (vista() === 'CLAVE' && elegida()) {
             <p class="drill"><strong>Lotes de {{ elegida() }}</strong> <button type="button" class="link-button" (click)="elegida.set('')">Cerrar</button></p>
@@ -83,7 +120,8 @@ const AMBITO: Record<Ambito, string> = { GENERAL: 'general', ALMACEN: 'de Almac�
       }
     </section>
   `,
-  styles: [contadores],
+  styles: [contadores, `.con-lotes { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; font-size: 13px; } .sin-convertir { display: block; } .sin-convertir summary { cursor: pointer; }
+    .sin-convertir p { margin: 8px 0; } .sin-convertir ul { max-height: 180px; margin: 0; overflow: auto; font-size: 12.5px; }`],
 })
 export class InventarioAuditoria {
   private readonly api = inject(AuditoriaApi);
@@ -113,7 +151,7 @@ export class InventarioAuditoria {
   readonly claves = computed(() => new Set(this.renglones().map((r) => r.clave)).size);
   readonly lotesEnTotal = computed(() => this.renglones().reduce((t, r) => t + r.lotes, 0));
   readonly total = computed(() => Math.round(this.renglones().reduce((t, r) => t + (r.total ?? 0), 0) * 10) / 10);
-  readonly sinConvertir = computed(() => this.renglones().filter((r) => r.total === null).length);
+  readonly sinConvertir = computed(() => armarInventario(this.datos(), this.filtros(), false).filter((r) => r.total === null));
 
   // Las gráficas llevan lo mismo que el total: sin las claves que no se pueden convertir completas.
   private readonly convertidos = computed(() => this.renglones().filter((r) => r.total !== null));
@@ -123,6 +161,37 @@ export class InventarioAuditoria {
   readonly graficaTipo = computed(() => sumarPor(this.convertidos(), (r) => r.tipo, (r) => r.total ?? 0));
   readonly graficaArea = computed<Fila[]>(() => [{ etiqueta: 'Almacén', valor: this.convertidos().reduce((t, r) => t + (r.almacen ?? 0), 0), color: DORADO },
     { etiqueta: 'Farmacia', valor: this.convertidos().reduce((t, r) => t + (r.farmacia ?? 0), 0), color: AZUL }]);
+
+  readonly conLotes = filtroGuardado('inventario', 'conLotes', true);
+  readonly anexos = computed<Anexo[]>(() => (this.vista() !== 'CLAVE' || !this.conLotes() ? []
+    : [{ titulo: 'Lotes de cada clave', columnas: this.columnasDe('LOTE'), filas: this.aFilas(armarInventario(this.datos(), this.filtros(), true)) }]));
+
+  // ---------- Día futuro ----------
+  readonly futuro = computed(() => this.fecha() > this.hoyIso);
+  private readonly situacion = signal<Situacion | null>(null);
+  readonly diasConsumo = computed(() => this.situacion()?.dias ?? 0);
+  readonly estimados = computed(() => {
+    const s = this.situacion();
+    if (!s || !this.futuro()) return [];
+    const porDia = new Map<string, number>();
+    for (const c of s.consumo) porDia.set(c.clave, (porDia.get(c.clave) ?? 0) + c.piezas / s.dias);
+    return estimar(this.datos(), porDia, this.hoyIso, this.fecha(), this.filtros());
+  });
+  readonly filasEstimado = computed<Fila[]>(() => this.estimados().map((e) => ({ ...e, seAcaba: dia(e.seAcaba) })));
+  readonly seAcaban = computed(() => this.filasEstimado().filter((f) => f['seAcaba']));
+  readonly graficaEstimado = computed(() => sumarPor(this.estimados(), (e) => (e.seAcaba ? 'Se acabarían' : !e.porDia ? 'Sin consumo' : 'Todavía habría')));
+  readonly seriePorDia: Serie[] = [{ id: 'porDia', titulo: 'Piezas por día' }];
+  readonly serieCaduca: Serie[] = [{ id: 'seCaduca', titulo: 'Piezas que caducarían', color: DORADO }];
+  readonly columnasEstimado: Columna[] = [
+    { id: 'clave', titulo: 'Clave' }, { id: 'descripcion', titulo: 'Medicamento' }, { id: 'hoy', titulo: 'Hay hoy', numero: true },
+    { id: 'porDia', titulo: 'Se consume por día', numero: true }, { id: 'seCaduca', titulo: 'Caducaría sin usarse', numero: true },
+    { id: 'quedarian', titulo: 'Quedarían', numero: true }, { id: 'seAcaba', titulo: 'Se acabaría el' }, { id: 'tipo', titulo: 'Tipo', oculta: true },
+  ];
+
+  // ---------- Por estante ----------
+  readonly graficaEstante = computed(() => sumarPor(this.filasEstantes(), (f) => `${f['folio'] ? f['folio'] + ' · ' : ''}${f['estante'] ?? 'Sin estante'}`));
+  readonly graficaFuente = computed(() => sumarPor(this.filasEstantes(), (f) => String(f['fuente'])));
+  readonly graficaResponsable = computed(() => sumarPor(this.filasEstantes().filter((f) => f['area'] === 'Farmacia'), (f) => String(f['responsable'] ?? 'Sin responsable')));
 
   readonly columnas = computed(() => this.columnasDe(this.vista()));
   readonly filas = computed(() => this.aFilas(this.renglones()));
@@ -178,7 +247,8 @@ export class InventarioAuditoria {
   }
 
   cambiarFecha(fecha: string): void {
-    this.fecha.set(fecha && fecha <= this.hoyIso ? fecha : this.hoyIso);
+    this.fecha.set(fecha || this.hoyIso);
+    this.elegida.set('');
     this.cargar();
   }
 
@@ -186,7 +256,16 @@ export class InventarioAuditoria {
     const fecha = this.fecha();
     this.cargando.set(true);
     this.error.set('');
-    this.api.get<LoteInventario[]>('inventario', { dia: fecha }).subscribe({
+    if (this.futuro() && !this.situacion()) {
+      const desde = new Date();
+      desde.setDate(desde.getDate() - DIAS_CONSUMO);
+      this.api.get<Situacion>('situacion', { desde: desde.toLocaleDateString('en-CA'), hasta: this.hoyIso }).subscribe({
+        next: (s) => this.situacion.set(s),
+        error: () => this.error.set('No se pudo consultar el consumo para estimar.'),
+      });
+    }
+    // Un día futuro se estima con lo que hay hoy.
+    this.api.get<LoteInventario[]>('inventario', { dia: fecha > this.hoyIso ? this.hoyIso : fecha }).subscribe({
       next: (l) => {
         // Si se cambió de día mientras cargaba, esta respuesta ya no es la que se pidió.
         if (fecha !== this.fecha()) return;

@@ -12,6 +12,7 @@ const PERSONAL: ItemMenu[] = [
   { etiqueta: 'Ficha por químico', routerLink: `${AUD}/ficha` },
   { etiqueta: 'Errores por químico', routerLink: `${AUD}/errores` },
   { etiqueta: 'Quién contó', routerLink: `${AUD}/conteos` },
+  { etiqueta: 'Responsables por clave', routerLink: `${AUD}/responsables` },
 ];
 const REVISAR: ItemMenu[] = [
   { etiqueta: 'Alertas de auditoría', routerLink: `${AUD}/alertas` },
@@ -21,9 +22,7 @@ const REVISAR: ItemMenu[] = [
 const MEDICAMENTO: ItemMenu[] = [
   { etiqueta: 'Trazabilidad', routerLink: `${AUD}/trazabilidad` },
   { etiqueta: 'Inventario', routerLink: `${AUD}/inventario` },
-  { etiqueta: 'Responsables por clave', routerLink: `${AUD}/responsables` },
   { etiqueta: 'Entradas y salidas', routerLink: `${AUD}/entradas-salidas` },
-  { etiqueta: 'Consumo por fuente', routerLink: `${AUD}/consumo-fuente` },
 ];
 const PACIENTES: ItemMenu[] = [
   { etiqueta: 'Recetas surtidas', routerLink: `${AUD}/recetas` },
@@ -40,7 +39,7 @@ const TRANSPARENCIA: ItemMenu[] = [
 // Jefe general: todo, agrupado por área. Contabilidad se agrega cuando existan sus pantallas (las hacen otros compañeros).
 const MENU_JEFE: ItemMenu[] = [
   { etiqueta: 'Inicio', routerLink: '/supervision', icono: 'inicio' },
-  { etiqueta: 'Personal', icono: 'usuarios', hijos: PERSONAL },
+  { etiqueta: 'Personal', icono: 'usuarios', hijos: [...PERSONAL, { etiqueta: 'Asignar claves a químicos', routerLink: '/supervision/farmacia/responsables' }] },
   {
     etiqueta: 'Auditoría', icono: 'grafica', routerLink: AUD,
     hijos: [{ etiqueta: 'Revisar' }, ...REVISAR, { etiqueta: 'Medicamento' }, ...MEDICAMENTO, { etiqueta: 'Pacientes' }, ...PACIENTES],
@@ -49,7 +48,6 @@ const MENU_JEFE: ItemMenu[] = [
     etiqueta: 'Farmacia', icono: 'ventanilla', routerLink: '/supervision/farmacia',
     hijos: [
       { etiqueta: 'Existencias de Farmacia', routerLink: '/supervision/farmacia/existencias' },
-      { etiqueta: 'Asignar claves a químicos', routerLink: '/supervision/farmacia/responsables' },
       { etiqueta: 'Surtidos y hojas de baja', routerLink: '/supervision/farmacia/hojas-baja' },
     ],
   },

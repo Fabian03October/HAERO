@@ -65,38 +65,49 @@ public class ServicioAuditoria {
      * CLAVE (lotes sumados), por LOTE o por FUENTE. Almacén cuenta cajas (entradas = recepción, alta inicial y lo que llegó
      * por canje, préstamo o transferencia; salidas = a Farmacia y a otras instituciones; bajas = caducados); Farmacia cuenta
      * piezas (entradas = recepciones, entradas directas y devoluciones; salidas = entregas y cajas de quirófano; bajas =
-     * caducados, daños y extravíos; ajustes = lo demás, con el conteo inicial). Los saldos se sacan de la existencia de hoy
+     * caducados, daños y extravíos; ajustes = lo demás, con el conteo inicial). GENERAL suma las dos áreas en piezas. Los saldos se sacan de la existencia de hoy
      * hacia atrás, así inicial + entradas − salidas − bajas + ajustes = final siempre cuadra.
      */
     public List<EntradaSalida> entradasSalidas(String area, LocalDate desde, LocalDate hasta, String clave, String fuente, String agrupar) {
         String fuenteSql = "COALESCE(lf.fuente, '" + SIN_FUENTE + "')";
-        List<Object> p = new ArrayList<>(List.of(Date.valueOf(hasta.plusDays(1)), Date.valueOf(desde)));
-        String filtroMov = filtro("l.medicamento_clave", clave, p) + filtro(fuenteSql, fuente, p);
-        String filtroExis = filtro("l.medicamento_clave", clave, p) + filtro(fuenteSql, fuente, p);
         String lote = " SELECT l.medicamento_clave AS clave, l.numero_lote AS lote, l.caducidad, " + fuenteSql + " AS fuente, ";
         String fuenteJoin = " LEFT JOIN lote_fuente lf ON lf.medicamento_clave = l.medicamento_clave AND lf.numero_lote = l.numero_lote ";
-        String movimientos = "ALMACEN".equals(area) ? """
-                CASE WHEN x.tipo IN ('ENTRADA', 'CARGA_INICIAL') OR (x.tipo NOT IN ('REUBICACION', 'AJUSTE', 'BAJA_CADUCIDAD') AND x.sentido = 'ENTRADA') THEN x.cantidad_cajas ELSE 0 END AS entrada,
-                CASE WHEN x.tipo = 'SALIDA' OR (x.tipo NOT IN ('REUBICACION', 'AJUSTE', 'BAJA_CADUCIDAD', 'ENTRADA', 'CARGA_INICIAL') AND x.sentido = 'SALIDA') THEN x.cantidad_cajas ELSE 0 END AS salida,
-                CASE WHEN x.tipo = 'BAJA_CADUCIDAD' THEN x.cantidad_cajas ELSE 0 END AS baja,
-                CASE WHEN x.tipo = 'AJUSTE' THEN CASE WHEN x.sentido = 'SALIDA' THEN -x.cantidad_cajas ELSE x.cantidad_cajas END ELSE 0 END AS ajuste,
-                0 AS existencia
-                FROM movimiento x JOIN existencia e ON e.id = x.existencia_id JOIN lote l ON l.id = e.lote_id""" : """
-                CASE WHEN x.tipo IN ('RECEPCION', 'ENTRADA_DIRECTA', 'DEVOLUCION') THEN x.piezas ELSE 0 END AS entrada,
-                CASE WHEN x.tipo IN ('ENTREGA', 'CAJA_QUIROFANO') THEN -x.piezas ELSE 0 END AS salida,
-                CASE WHEN x.tipo = 'BAJA' THEN -x.piezas ELSE 0 END AS baja,
-                CASE WHEN x.tipo NOT IN ('RECEPCION', 'ENTRADA_DIRECTA', 'DEVOLUCION', 'ENTREGA', 'CAJA_QUIROFANO', 'BAJA') THEN x.piezas ELSE 0 END AS ajuste,
-                0 AS existencia
-                FROM farmacia_movimiento x JOIN farmacia_lote l ON l.id = x.farmacia_lote_id""";
-        String existencias = "ALMACEN".equals(area) ? "e.cantidad_cajas FROM existencia e JOIN lote l ON l.id = e.lote_id" : "l.piezas FROM farmacia_lote l";
+        boolean general = "GENERAL".equals(area);
+        List<Object> p = new ArrayList<>();
+        List<String> partes = new ArrayList<>();
+        for (boolean almacen : general ? new boolean[]{true, false} : new boolean[]{"ALMACEN".equals(area)}) {
+            // General: Almacén pasa a piezas (por caja si no se sabe cuántas trae) para sumarse con Farmacia.
+            String x = general && almacen ? " * COALESCE(NULLIF(md.piezas_por_caja, 0), 1)" : "";
+            String medicamento = x.isEmpty() ? "" : " JOIN medicamento md ON md.clave = l.medicamento_clave ";
+            // Lo que pasa de Almacén a Farmacia no entra ni sale del hospital: va en ajustes y se cancela al recibirse.
+            String traspaso = !general ? "1 = 0" : almacen ? "(x.tipo = 'SALIDA' AND x.solicitud_id IS NOT NULL)" : "x.tipo = 'RECEPCION'";
+            String movimientos = almacen ? """
+                    CASE WHEN x.tipo IN ('ENTRADA', 'CARGA_INICIAL') OR (x.tipo NOT IN ('REUBICACION', 'AJUSTE', 'BAJA_CADUCIDAD') AND x.sentido = 'ENTRADA') THEN x.cantidad_cajas ELSE 0 END%1$s AS entrada,
+                    CASE WHEN %2$s THEN 0 WHEN x.tipo = 'SALIDA' OR (x.tipo NOT IN ('REUBICACION', 'AJUSTE', 'BAJA_CADUCIDAD', 'ENTRADA', 'CARGA_INICIAL') AND x.sentido = 'SALIDA') THEN x.cantidad_cajas ELSE 0 END%1$s AS salida,
+                    CASE WHEN x.tipo = 'BAJA_CADUCIDAD' THEN x.cantidad_cajas ELSE 0 END%1$s AS baja,
+                    CASE WHEN %2$s THEN -x.cantidad_cajas WHEN x.tipo = 'AJUSTE' THEN CASE WHEN x.sentido = 'SALIDA' THEN -x.cantidad_cajas ELSE x.cantidad_cajas END ELSE 0 END%1$s AS ajuste,
+                    0 AS existencia
+                    FROM movimiento x JOIN existencia e ON e.id = x.existencia_id JOIN lote l ON l.id = e.lote_id""".formatted(x, traspaso) : """
+                    CASE WHEN %1$s THEN 0 WHEN x.tipo IN ('RECEPCION', 'ENTRADA_DIRECTA', 'DEVOLUCION') THEN x.piezas ELSE 0 END AS entrada,
+                    CASE WHEN x.tipo IN ('ENTREGA', 'CAJA_QUIROFANO') THEN -x.piezas ELSE 0 END AS salida,
+                    CASE WHEN x.tipo = 'BAJA' THEN -x.piezas ELSE 0 END AS baja,
+                    CASE WHEN %1$s OR x.tipo NOT IN ('RECEPCION', 'ENTRADA_DIRECTA', 'DEVOLUCION', 'ENTREGA', 'CAJA_QUIROFANO', 'BAJA') THEN x.piezas ELSE 0 END AS ajuste,
+                    0 AS existencia
+                    FROM farmacia_movimiento x JOIN farmacia_lote l ON l.id = x.farmacia_lote_id""".formatted(traspaso);
+            p.add(Date.valueOf(hasta.plusDays(1)));
+            p.add(Date.valueOf(desde));
+            partes.add(lote + "CASE WHEN x.fecha < ? THEN 1 ELSE 0 END AS en_periodo, " + movimientos + fuenteJoin + medicamento + " WHERE x.fecha >= ?"
+                    + filtro("l.medicamento_clave", clave, p) + filtro(fuenteSql, fuente, p));
+            partes.add(lote + "0, 0, 0, 0, 0, " + (almacen ? "e.cantidad_cajas" + x + " FROM existencia e JOIN lote l ON l.id = e.lote_id" : "l.piezas FROM farmacia_lote l")
+                    + fuenteJoin + medicamento + " WHERE 1 = 1" + filtro("l.medicamento_clave", clave, p) + filtro(fuenteSql, fuente, p));
+        }
         boolean porFuente = "FUENTE".equals(agrupar), porLote = "LOTE".equals(agrupar);
         String grupo = porFuente ? "y.fuente" : porLote ? "y.clave, y.lote, y.fuente" : "y.clave";
         String sql = "SELECT MAX(y.clave), MAX(m.nombre_generico), MAX(y.lote), MIN(y.caducidad), MAX(y.fuente), "
                 + " SUM(y.existencia) - SUM(y.entrada - y.salida - y.baja + y.ajuste) AS inicial,"
                 + " SUM(y.en_periodo * y.entrada) AS entradas, SUM(y.en_periodo * y.salida) AS salidas, SUM(y.en_periodo * y.baja) AS bajas,"
                 + " SUM(y.en_periodo * y.ajuste) AS ajustes, SUM(y.existencia) AS existencia FROM ("
-                + lote + "CASE WHEN x.fecha < ? THEN 1 ELSE 0 END AS en_periodo, " + movimientos + fuenteJoin + " WHERE x.fecha >= ?" + filtroMov
-                + " UNION ALL" + lote + "0, 0, 0, 0, 0, " + existencias + fuenteJoin + " WHERE 1 = 1" + filtroExis
+                + String.join(" UNION ALL", partes)
                 + ") y JOIN medicamento m ON m.clave = y.clave GROUP BY " + grupo + " ORDER BY " + grupo;
         return jdbc.query(sql, (rs, n) -> {
             long inicial = rs.getLong(6), entradas = rs.getLong(7), salidas = rs.getLong(8), bajas = rs.getLong(9), ajustes = rs.getLong(10);
@@ -172,7 +183,7 @@ public class ServicioAuditoria {
                           String descripcion, String lote, String fuente, long piezas) {
     }
 
-    static final int MAXIMO_DESGLOSE = 5000;
+    static final int MAXIMO_DESGLOSE = 20000;
 
     /**
      * HU63 CA2: cada entrega de Farmacia (menos lo devuelto) con su paciente, lote y fuente: qué consumió un paciente o a

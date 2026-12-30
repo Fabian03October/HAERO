@@ -131,6 +131,16 @@ class ServicioRecepcionTest {
     }
 
     @Test
+    void registrarEntrada_elDiaQueLlegoNoPuedeSerFuturo() {
+        RegistrarEntradaRequest request = request("COMPRA", 5001, 40);
+        request.setFechaLlegada(LocalDate.now().plusDays(1));
+        when(medicamentoRepository.findById("010.000.0104.00")).thenReturn(Optional.of(medicamento));
+        when(servicioRegistrosIntelisis.buscar("COMPRA", 5001, "010.000.0104.00", "L-8821")).thenReturn(Optional.of(compra(1L, null)));
+        assertThatThrownBy(() -> servicioRecepcion.registrarEntrada(request, "almacen")).hasMessageContaining("El día que llegó");
+        verify(loteRepository, never()).save(any());
+    }
+
+    @Test
     void registrarEntrada_sinCodigoDeBarras_lanza400() {
         RegistrarEntradaRequest request = request("COMPRA", 5001, 40);
         request.setCodigo(" ");

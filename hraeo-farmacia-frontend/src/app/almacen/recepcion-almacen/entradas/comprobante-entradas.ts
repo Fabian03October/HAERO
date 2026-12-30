@@ -19,6 +19,8 @@ export function armarComprobanteEntrada(e: EntradaRegistrada, generadoPor: strin
     ['Contrato', e.contrato ?? '—'],
     ['Orden de suministro', e.orden_suministro ?? '—'],
     ['Movimiento en Intelisis', e.movimiento_intelisis ?? '—'],
+    ['Llegó', fecha(e.fecha_llegada)],
+    ['Capturado', fechaHora(e.fecha_alta)],
   ]);
   y = bloqueDatos(doc, 'Medicamento', y, [
     ['Clave', e.medicamento_clave],
@@ -32,7 +34,7 @@ export function armarComprobanteEntrada(e: EntradaRegistrada, generadoPor: strin
     ['Red fría', redFria(e.red_fria)],
     ['Observaciones', e.observaciones ?? '—'],
   ]);
-  firmas(doc, y, [['Recibió · Almacén', e.usuario ?? ''], ['Entregó · Proveedor', '']]);
+  firmas(doc, y, [['Recibió · Almacén', e.usuario ?? ''], ['Entregó · Proveedor', e.entregado_por ?? '']]);
   pies(doc, new Date(), generadoPor);
   return doc;
 }
@@ -82,12 +84,12 @@ export function armarReporteEntradas(entradas: EntradaRegistrada[], desde: strin
       ...ESTILO_TABLA,
       startY: y + 3,
       margin: { left: MARGEN, right: MARGEN, top: 20, bottom: 20 },
-      head: [['Fecha', 'Clave', 'Medicamento', 'Lote', 'Caducidad', 'Cajas', 'Orden de suministro', 'Fondo', 'Carta canje', 'Red fría', 'Recibió']],
-      body: filas.map((e) => [fechaHora(e.fecha_alta), e.medicamento_clave, e.nombre_generico, e.numero_lote, fecha(e.caducidad),
+      head: [['Capturado', 'Llegó', 'Clave', 'Medicamento', 'Lote', 'Caducidad', 'Cajas', 'Orden de suministro', 'Fondo', 'Carta canje', 'Red fría', 'Recibió']],
+      body: filas.map((e) => [fechaHora(e.fecha_alta), fecha(e.fecha_llegada), e.medicamento_clave, e.nombre_generico, e.numero_lote, fecha(e.caducidad),
         String(e.cajas_confirmadas ?? 0), e.orden_suministro ?? '—', e.fondo ?? '—', e.carta_canje ?? '—', redFria(e.red_fria), e.usuario ?? '—']),
-      foot: [['', '', '', '', 'Total', String(filas.reduce((t, e) => t + (e.cajas_confirmadas ?? 0), 0)), '', '', '', '', '']],
+      foot: [['', '', '', '', '', 'Total', String(filas.reduce((t, e) => t + (e.cajas_confirmadas ?? 0), 0)), '', '', '', '', '']],
       footStyles: { fillColor: [250, 248, 245], textColor: [43, 43, 43], fontStyle: 'bold' },
-      columnStyles: { 2: { cellWidth: 60 } },
+      columnStyles: { 3: { cellWidth: 52 } },
     });
     y = doc.lastAutoTable.finalY + 10;
   }

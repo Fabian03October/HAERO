@@ -57,6 +57,13 @@ public class ServicioAlertasAuditoria {
                 FROM farmacia_baja b JOIN farmacia_lote fl ON fl.id = b.farmacia_lote_id JOIN usuario ub ON ub.id = b.usuario_id
                 WHERE ub.nombre_usuario <> 'sistema' AND CAST(b.fecha AS DATE) <> CAST(b.registrado_en AS DATE) AND b.registrado_en >= ? AND b.registrado_en < ?
                 UNION ALL
+                SELECT l.fecha_alta, mv.usuario_id, 'IRREGULARIDAD', N'Entrada a Almacén capturada otro día', l.medicamento_clave, l.numero_lote,
+                       N'Llegó el ' + CONVERT(VARCHAR(10), l.fecha_llegada, 103) + N' y se capturó el ' + CONVERT(VARCHAR(10), l.fecha_alta, 103)
+                       + COALESCE(': ' + l.observaciones, ''), l.movimiento_intelisis
+                FROM lote l OUTER APPLY (SELECT TOP 1 m.usuario_id FROM existencia e JOIN movimiento m ON m.existencia_id = e.id
+                                         WHERE e.lote_id = l.id AND m.tipo = 'ENTRADA' ORDER BY m.id) mv
+                WHERE l.fecha_llegada < CAST(l.fecha_alta AS DATE) AND l.fecha_alta >= ? AND l.fecha_alta < ?
+                UNION ALL
                 SELECT h.fecha, h.usuario_id, 'IRREGULARIDAD', N'Hoja de baja de otro día', NULL, NULL,
                        N'Hoja del día ' + CONVERT(VARCHAR(10), h.dia, 103) + N' hecha el ' + CONVERT(VARCHAR(10), h.fecha, 103),
                        COALESCE(CAST(h.folio_anual AS VARCHAR(10)) + '-' + h.folio_turno, CAST(h.folio AS VARCHAR(10)))
@@ -156,7 +163,7 @@ public class ServicioAlertasAuditoria {
         ServicioAuditoria.validarPeriodo(desde, hasta);
         Date d = Date.valueOf(desde), h = Date.valueOf(hasta.plusDays(1));
         List<Object> p = new ArrayList<>();
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < 6; i++) {
             p.add(d);
             p.add(h);
         }

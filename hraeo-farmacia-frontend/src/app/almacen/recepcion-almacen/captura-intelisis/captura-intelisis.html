@@ -267,6 +267,19 @@
             }
           </div>
         }
+        @if (!esAlta()) {
+          <div class="form-row">
+            <label>¿Qué día llegó?
+              <input type="date" [max]="hoy" [(ngModel)]="fechaLlegada" />
+            </label>
+            <label>¿Quién lo entregó? (opcional)
+              <input [(ngModel)]="entregadoPor" maxlength="150" placeholder="Nombre de quien lo trajo por el proveedor" />
+            </label>
+          </div>
+          @if (fechaLlegada && fechaLlegada < hoy) {
+            <p class="card-help">Se guarda que llegó ese día y que lo capturaste hoy. A Auditoría le sale como capturado después.</p>
+          }
+        }
         <label>Observaciones (opcional)
           <input [(ngModel)]="observaciones" maxlength="300" placeholder="Por ejemplo, por qué no coinciden las cajas" />
         </label>

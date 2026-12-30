@@ -57,3 +57,26 @@ export function armarInventario(lotes: LoteInventario[], f: FiltrosInventario, p
   return [...m.values()].map((r) => ({ ...r, almacen: redondear(r.almacen), farmacia: redondear(r.farmacia), total: redondear(r.total) }))
     .sort((a, b) => a.clave.localeCompare(b.clave) || a.caducidad.localeCompare(b.caducidad));
 }
+
+export interface Estimado { clave: string; descripcion: string; tipo: string; hoy: number; porDia: number; seCaduca: number; quedarian: number; seAcaba: string | null }
+
+/**
+ * Cuánto quedaría de cada clave ese día si se sigue consumiendo igual y no llega nada: lo de hoy (Almacén y Farmacia, en piezas) menos el
+ * consumo diario; un lote no cuenta si caduca antes. Es un cálculo parejo: no sabe de pedidos, temporadas ni cambios de receta.
+ */
+export function estimar(lotes: LoteInventario[], consumoPorDia: Map<string, number>, hoy: string, fecha: string, f: Pick<FiltrosInventario, 'tipo' | 'buscar'>): Estimado[] {
+  const dias = Math.round((Date.parse(fecha) - Date.parse(hoy)) / 86400000);
+  const filtros: FiltrosInventario = { ...f, ambito: 'GENERAL', unidad: 'PIEZAS' };
+  const vigentes = new Map(armarInventario(lotes.filter((l) => l.caducidad >= fecha), filtros, false).map((r) => [r.clave, r.total ?? 0]));
+  return armarInventario(lotes, filtros, false).filter((r) => r.total !== null).map((r) => {
+    const porDia = consumoPorDia.get(r.clave) ?? 0;
+    const hayHoy = r.total!;
+    const vence = hayHoy - (vigentes.get(r.clave) ?? 0);
+    // Primero sale lo que caduca antes: solo se pierde lo que no alcanza a consumirse.
+    const seCaduca = Math.max(0, Math.round(vence - porDia * dias));
+    const quedarian = Math.max(0, Math.round(hayHoy - porDia * dias - seCaduca));
+    const alcanza = porDia > 0 ? Math.floor(hayHoy / porDia) : null;
+    return { clave: r.clave, descripcion: r.descripcion, tipo: r.tipo, hoy: hayHoy, porDia: porDia >= 1 ? Math.round(porDia * 10) / 10 : Math.ceil(porDia * 100) / 100, seCaduca, quedarian,
+      seAcaba: alcanza !== null && alcanza <= dias ? new Date(Date.parse(hoy) + alcanza * 86400000).toISOString().slice(0, 10) : null };
+  });
+}

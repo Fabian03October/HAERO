@@ -2,6 +2,7 @@ import { Component, computed, effect, inject, input, output, signal } from '@ang
 import { Paginacion, Paginador } from '../../shared/paginador/paginador';
 import { Session } from '../../auth/session';
 import { descargarCsv, hoyIso } from '../../shared/csv';
+import type { Documento } from '../../almacen/despacho/salidas-registradas/comprobante-salidas';
 
 export interface Columna {
   id: string;
@@ -13,6 +14,8 @@ export interface Columna {
   /** Oculta mientras el usuario no elija sus columnas en esta computadora. */
   oculta?: boolean;
 }
+/** Otra tabla que se descarga junto con esta (en Excel, en su propia hoja). */
+export interface Anexo { titulo: string; columnas: Columna[]; filas: Fila[] }
 export type Fila = Record<string, string | number | null | undefined>;
 
 /**
@@ -85,6 +88,7 @@ export class TablaReporte {
   readonly periodo = input('');
   readonly columnas = input.required<Columna[]>();
   readonly filas = input.required<Fila[]>();
+  readonly anexos = input<Anexo[]>([]);
   readonly clicable = input(false);
   readonly resaltar = input<(f: Fila) => boolean>(() => false);
   readonly vacio = input('No hay datos con estos filtros.');
@@ -150,15 +154,29 @@ export class TablaReporte {
 
   private async armar() {
     const [{ jsPDF }, base] = await Promise.all([import('jspdf'), import('../../almacen/despacho/salidas-registradas/comprobante-salidas')]);
-    const doc = new jsPDF({ unit: 'mm', format: 'letter', orientation: 'landscape' }) as InstanceType<typeof jsPDF> & { lastAutoTable: { finalY: number } };
+    const doc = new jsPDF({ unit: 'mm', format: 'letter', orientation: 'landscape' }) as Documento;
     const y = base.encabezadoBase(doc, this.titulo(), this.periodo() || hoyIso(), 'Supervisión', await base.cargarLogo());
-    const cols = this.visibles();
+    const anexos = this.anexos().filter((a) => a.filas.length);
+    if (anexos.length) (await import('../../shared/reporte-excel')).nombrarPrimeraHoja(doc, 'General');
+    this.dibujar(doc, base, y, this.visibles(), this.filas());
+    for (const a of anexos) {
+      doc.addPage();
+      (await import('../../shared/reporte-excel')).anotar(doc, { tipo: 'hoja', nombre: a.titulo });
+      this.dibujar(doc, base, base.encabezadoBase(doc, a.titulo, this.periodo() || hoyIso(), 'Supervisión', await base.cargarLogo()), a.columnas.filter((c) => !c.oculta), a.filas);
+    }
+    base.pies(doc, new Date(), this.generadoPor());
+    return doc;
+  }
+
+  private dibujar(doc: Documento, base: typeof import('../../almacen/despacho/salidas-registradas/comprobante-salidas'), y: number, cols: Columna[], filas: Fila[]): void {
+    const hayNumeros = cols.some((c) => c.numero);
+    const total = (id: string) => filas.reduce((s, f) => s + (Number(f[id]) || 0), 0);
     base.tabla(doc, {
       startY: y + 2,
       margin: { left: base.MARGEN, right: base.MARGEN },
       head: [cols.map((c) => c.titulo)],
-      body: this.filas().map((f) => cols.map((c) => (typeof f[c.id] === 'number' ? f[c.id] : this.texto(f[c.id], c)))) as never,
-      foot: this.hayNumeros() ? [cols.map((c, i) => (c.numero ? this.totales()[c.id] : i === 0 ? 'Total' : ''))] as never : undefined,
+      body: filas.map((f) => cols.map((c) => (typeof f[c.id] === 'number' ? f[c.id] : this.texto(f[c.id], c)))) as never,
+      foot: hayNumeros ? [cols.map((c, i) => (c.numero ? Math.round(total(c.id) * 10) / 10 : i === 0 ? 'Total' : ''))] as never : undefined,
       ...base.ESTILO_TABLA,
       // Con muchas columnas la letra se achica para que quepan sin cortar las palabras.
       styles: { ...base.ESTILO_TABLA.styles, fontSize: cols.length <= 8 ? 8.5 : cols.length <= 12 ? 7 : cols.length <= 16 ? 6 : 5.2,
@@ -166,8 +184,6 @@ export class TablaReporte {
       footStyles: { fillColor: [246, 233, 237], textColor: [97, 18, 50], fontStyle: 'bold' },
       columnStyles: Object.fromEntries(cols.map((c, i) => [i, c.numero ? { halign: 'right' } : {}])),
     });
-    base.pies(doc, new Date(), this.generadoPor());
-    return doc;
   }
 
   async pdf(): Promise<void> {

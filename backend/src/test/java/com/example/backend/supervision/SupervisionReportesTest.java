@@ -88,6 +88,20 @@ class SupervisionReportesTest {
     }
 
     @Test
+    void entradasYSalidasGeneral_sumaLasDosAreasEnPiezasYCuadra() {
+        var general = auditoria.entradasSalidas("GENERAL", DESDE, HASTA, null, null, null);
+        Assumptions.assumeFalse(general.isEmpty(), "La base local no tiene movimientos");
+        assertThat(general).allMatch(g -> g.inicial() + g.entradas() - g.salidas() - g.bajas() + g.ajustes() == g.saldoFinal());
+        long esperada = haero.queryForObject("SELECT COALESCE(SUM(CAST(e.cantidad_cajas AS BIGINT) * COALESCE(NULLIF(m.piezas_por_caja, 0), 1)), 0) FROM existencia e "
+                + "JOIN lote l ON l.id = e.lote_id JOIN medicamento m ON m.clave = l.medicamento_clave", Long.class)
+                + haero.queryForObject("SELECT COALESCE(SUM(piezas), 0) FROM farmacia_lote", Long.class);
+        assertThat(general.stream().mapToLong(ServicioAuditoria.EntradaSalida::existencia).sum()).isEqualTo(esperada);
+        // Lo que Farmacia recibe de Almacén no es una entrada al hospital.
+        long directas = auditoria.entradasSalidas("FARMACIA", DESDE, HASTA, null, null, null).stream().mapToLong(ServicioAuditoria.EntradaSalida::salidas).sum();
+        assertThat(general.stream().mapToLong(ServicioAuditoria.EntradaSalida::salidas).sum()).isGreaterThanOrEqualTo(directas);
+    }
+
+    @Test
     void hu64_cadaTotalDeRecetasTieneSusRecetas() {
         var conteo = auditoria.conteoRecetas(DESDE, HASTA);
         Assumptions.assumeFalse(conteo.isEmpty(), "La base local no tiene recetas");

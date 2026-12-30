@@ -20,10 +20,16 @@ export interface ClaveSituacion {
 export const DIAS_RIESGO = 30;
 export const DIAS_SOBREABASTO = 180;
 
-/** Los programas de FONSABI son un mismo fondo; "Compra del hospital" es lo que se paga con el Ramo. */
+/** Todas las de FONSABI juntas (SAEAC, SADMI, SAEPGC, SFAS…); también se puede elegir una sola. */
+export const TODO_FONSABI = 'FONSABI (todas)';
+
+/** La fuente como se muestra: "Compra del hospital" es lo que se paga con el Ramo. */
 export function fondoDe(fuente: string): string {
-  if (fuente.toUpperCase().startsWith('FONSABI')) return 'FONSABI';
   return fuente === 'Compra del hospital' ? 'Ramo (compra del hospital)' : fuente;
+}
+
+export function esDelFondo(fuente: string, fondo: string): boolean {
+  return fondo === TODO_FONSABI ? fuente.toUpperCase().startsWith('FONSABI') : fondoDe(fuente) === fondo;
 }
 
 /**
@@ -39,7 +45,7 @@ export function analizar(d: Situacion, f: Filtros): ClaveSituacion[] {
     if (!s) m.set(clave, (s = { descripcion, existencia: 0, consumo: 0, delServicio: 0, veces: 0, faltaron: 0, pacientes: new Set(), delFondo: false }));
     return s;
   };
-  const delFondo = (fuente: string) => !f.fondo || fondoDe(fuente) === f.fondo;
+  const delFondo = (fuente: string) => !f.fondo || esDelFondo(fuente, f.fondo);
   const buscada = f.clave?.trim().toLowerCase() ?? '';
   const coincide = (x: { clave: string; descripcion: string }) => !buscada || x.clave.toLowerCase().includes(buscada) || (x.descripcion ?? '').toLowerCase().includes(buscada);
 

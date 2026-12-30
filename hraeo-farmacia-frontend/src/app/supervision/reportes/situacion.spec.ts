@@ -1,4 +1,4 @@
-import { Situacion, analizar, fondoDe } from './situacion';
+import { Situacion, TODO_FONSABI, analizar, fondoDe } from './situacion';
 
 const datos: Situacion = {
   dias: 30,
@@ -41,8 +41,9 @@ describe('análisis situacional', () => {
   it('por subárea y por fondo cuenta solo la existencia de ahí', () => {
     const b = analizar(datos, { subarea: 'FARMACIA', clave: 'B' })[0];
     expect([b.estado, b.existencia, b.cubre, b.paraRiesgo]).toEqual(['RIESGO', 10, 10, 20]);
-    expect(estados({ fondo: 'FONSABI' })).toEqual({ B: 'RIESGO', C: 'DESABASTO', D: 'SOBREABASTO' });
-    expect(fondoDe('FONSABI · SFAS')).toBe('FONSABI');
+    expect(estados({ fondo: TODO_FONSABI })).toEqual({ B: 'RIESGO', C: 'DESABASTO', D: 'SOBREABASTO' });
+    expect(estados({ fondo: 'FONSABI · SADMI' })).toEqual({ D: 'SOBREABASTO' });
+    expect(fondoDe('Compra del hospital')).toBe('Ramo (compra del hospital)');
     expect(fondoDe('Traspaso IMSS')).toBe('Traspaso IMSS');
   });
 });
