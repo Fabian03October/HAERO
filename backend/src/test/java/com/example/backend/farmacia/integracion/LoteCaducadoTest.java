@@ -32,6 +32,7 @@ class LoteCaducadoTest {
 
     @Autowired private ServicioEntregas entregas;
     @Autowired private ServicioInventarioFarmacia inventario;
+    @Autowired private com.example.backend.supervision.service.ServicioAlertasAuditoria alertas;
     @Autowired private JdbcTemplate haero;
     @Autowired private jakarta.persistence.EntityManager em;
 
@@ -129,6 +130,8 @@ class LoteCaducadoTest {
                 Integer.class, loteId, Date.valueOf(hoy))).isEqualTo(-6);
         assertThat(haero.queryForObject("SELECT TOP 1 motivo FROM farmacia_correccion_lote WHERE farmacia_lote_id = ? ORDER BY id DESC", String.class, loteId))
                 .contains("antes de caducar", "Se fue la luz");
+        // No se le cuenta como error de lote: ya sale como surtido capturado después.
+        assertThat(alertas.casos(hoy, hoy, null)).noneMatch(c -> c.motivo() != null && c.motivo().contains("Se fue la luz"));
     }
 
     @Test

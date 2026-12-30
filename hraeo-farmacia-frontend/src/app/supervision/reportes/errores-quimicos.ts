@@ -2,10 +2,10 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AuditoriaApi, mesActual, periodoTexto } from './auditoria-api';
-import { DORADO, GUINDA, GraficaBarras, Serie } from './grafica-barras';
+import { AZUL, DORADO, GUINDA, GraficaBarras, Serie } from './grafica-barras';
 import { Columna, Fila, TablaReporte } from './tabla-reporte';
 import { VistaGraficas } from './vista-graficas';
-import { fechaHora, contadores, ErroresQuimico, Caso, Alerta } from './auditoria-comun';
+import { CATEGORIA, fechaHora, contadores, ErroresQuimico, Caso, Alerta } from './auditoria-comun';
 
 // Errores por químico: cuántas veces se equivocó cada uno contra lo que surtió; clic = sus casos.
 @Component({
@@ -19,6 +19,8 @@ import { fechaHora, contadores, ErroresQuimico, Caso, Alerta } from './auditoria
       <p><strong>Errores</strong>: lo que se hizo mal y se tuvo que corregir: devoluciones o cancelaciones por error (se le cuentan a quien
         surtió, aunque las corrigiera otra persona) y correcciones de lote. <strong>Irregularidades</strong>: lo capturado en un día distinto al
         que pasó (surtidos capturados después, bajas y hojas de baja de otro día). Se marca a quien llega a 5 errores en el periodo.
+        <strong>Surtió de más</strong>: en Hospitalización entregó más piezas de las que indicó el médico ese día. No cuenta como error: puede ser una
+        urgencia, una pieza rota o un cambio de dosis. Si la indicación no trae dosis o frecuencia, o viene en ml, no se puede calcular y no sale.
         Da clic en una persona para ver cada caso.</p>
     </header>
     <section class="card">
@@ -29,7 +31,7 @@ import { fechaHora, contadores, ErroresQuimico, Caso, Alerta } from './auditoria
       </div>
       @if (error()) { <div class="message error">{{ error() }}</div> }
       <app-vista-graficas>
-<div graficas><app-grafica-barras titulo="Errores e irregularidades por persona" [filas]="filas()" [series]="series" etiqueta="usuario"
+<div graficas><app-grafica-barras titulo="Errores, irregularidades y por revisar, por persona" [filas]="filas()" [series]="series" etiqueta="usuario"
         [clicable]="true" (elegir)="verCasos($event)" /></div>
       <app-tabla-reporte id="errores-quimicos" titulo="Errores por químico" [periodo]="periodo()" [columnas]="columnas" [filas]="filas()"
         [clicable]="true" [resaltar]="marcar" (elegir)="verCasos($event)" vacio="Nadie surtió ni tuvo errores en este periodo." />
@@ -56,23 +58,25 @@ export class ErroresQuimicos {
   readonly error = signal('');
   readonly periodo = signal('');
   readonly marcar = (f: Fila) => f['alerta'] === 'Sí';
-  readonly series: Serie[] = [{ id: 'errores', titulo: 'Errores', color: GUINDA }, { id: 'irregularidades', titulo: 'Irregularidades', color: DORADO }];
+  readonly series: Serie[] = [{ id: 'errores', titulo: 'Errores', color: GUINDA }, { id: 'irregularidades', titulo: 'Irregularidades', color: DORADO },
+    { id: 'porRevisar', titulo: 'Surtió de más (por revisar)', color: AZUL }];
   readonly columnas: Columna[] = [
     { id: 'usuario', titulo: 'Químico' }, { id: 'surtidos', titulo: 'Surtidos', numero: true }, { id: 'errores', titulo: 'Errores', numero: true },
     { id: 'porcentaje', titulo: '% de error' }, { id: 'irregularidades', titulo: 'Irregularidades', numero: true },
+    { id: 'porRevisar', titulo: 'Surtió de más (por revisar)', numero: true },
     { id: 'detalle', titulo: 'De qué tipo' }, { id: 'alerta', titulo: 'Alerta' },
   ];
   readonly columnasCasos: Columna[] = [
-    { id: 'fecha', titulo: 'Cuándo' }, { id: 'categoria', titulo: 'Error o irregularidad' }, { id: 'tipo', titulo: 'Qué pasó' },
+    { id: 'fecha', titulo: 'Cuándo' }, { id: 'categoria', titulo: 'Qué es' }, { id: 'tipo', titulo: 'Qué pasó' },
     { id: 'clave', titulo: 'Clave' }, { id: 'lote', titulo: 'Lote' }, { id: 'motivo', titulo: 'Motivo' }, { id: 'folio', titulo: 'Folio' },
   ];
   readonly filas = computed<Fila[]>(() => this.datos().map((q) => ({
-    usuarioId: q.usuarioId, usuario: q.usuario, surtidos: q.surtidos, errores: q.errores, irregularidades: q.irregularidades,
+    usuarioId: q.usuarioId, usuario: q.usuario, surtidos: q.surtidos, errores: q.errores, irregularidades: q.irregularidades, porRevisar: q.porRevisar,
     porcentaje: `${q.porcentaje} %`, detalle: Object.entries(q.porTipo).map(([t, n]) => `${t}: ${n}`).join(' · ') || null,
     alerta: q.alerta ? 'Sí' : null,
   })));
   readonly filasCasos = computed<Fila[]>(() => this.casos().map((c) => ({
-    ...c, fecha: fechaHora(c.fecha), categoria: c.categoria === 'ERROR' ? 'Error' : 'Irregularidad',
+    ...c, fecha: fechaHora(c.fecha), categoria: CATEGORIA[c.categoria] ?? c.categoria,
   })));
 
   constructor() {

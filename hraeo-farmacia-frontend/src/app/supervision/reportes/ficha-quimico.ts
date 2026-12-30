@@ -8,7 +8,7 @@ import { COLUMNAS_MOVIMIENTOS, Movimiento, filaMovimiento } from './bitacora';
 import { GraficaBarras, sumarPor } from './grafica-barras';
 import { Columna, Fila, TablaReporte } from './tabla-reporte';
 import { VistaGraficas } from './vista-graficas';
-import { GRAVEDAD, fechaHora, contadores, Caso, Alerta, Persona, hace } from './auditoria-comun';
+import { CATEGORIA, GRAVEDAD, fechaHora, contadores, Caso, Alerta, Persona, hace } from './auditoria-comun';
 
 interface Ficha {
   id: number; nombre: string; usuario: string; rol: string; puesto: string | null; turno: string | null; activo: boolean; ultimoAcceso: string | null;
@@ -54,6 +54,7 @@ interface Ficha {
           <span>Surtidos: <strong>{{ f.surtidos }}</strong> ({{ f.piezasSurtidas.toLocaleString('es-MX') }} piezas)</span>
           <span>Errores: <strong>{{ errores() }}</strong></span>
           <span>Irregularidades: <strong>{{ irregularidades() }}</strong></span>
+          <span>Surtió de más (por revisar): <strong>{{ porRevisar() }}</strong></span>
           <span>Devoluciones que registró: <strong>{{ f.devolucionesHechas }}</strong></span>
           <span>Cambios de fecha: <strong>{{ f.cambiosFecha }}</strong></span>
           <span>Entradas directas: <strong>{{ f.entradasDirectas }}</strong></span>
@@ -101,18 +102,19 @@ export class FichaQuimico {
     { id: 'lote', titulo: 'Lote' }, { id: 'folio', titulo: 'Folio' }, { id: 'fecha', titulo: 'Cuándo' }, { id: 'seguimiento', titulo: 'Seguimiento' },
   ];
   readonly columnasCasos: Columna[] = [
-    { id: 'fecha', titulo: 'Cuándo' }, { id: 'categoria', titulo: 'Error o irregularidad' }, { id: 'tipo', titulo: 'Qué pasó' },
+    { id: 'fecha', titulo: 'Cuándo' }, { id: 'categoria', titulo: 'Qué es' }, { id: 'tipo', titulo: 'Qué pasó' },
     { id: 'clave', titulo: 'Clave' }, { id: 'lote', titulo: 'Lote' }, { id: 'motivo', titulo: 'Motivo' }, { id: 'folio', titulo: 'Folio' },
   ];
   readonly columnasMovimientos = COLUMNAS_MOVIMIENTOS.filter((c) => c.id !== 'usuario');
   readonly errores = computed(() => this.casos().filter((c) => c.categoria === 'ERROR').length);
-  readonly irregularidades = computed(() => this.casos().length - this.errores());
+  readonly irregularidades = computed(() => this.casos().filter((c) => c.categoria === 'IRREGULARIDAD').length);
+  readonly porRevisar = computed(() => this.casos().filter((c) => c.categoria === 'REVISAR').length);
   readonly bajas = computed(() => Object.entries(this.ficha()?.bajas ?? {}));
   readonly filasAlertas = computed<Fila[]>(() => this.alertas().filter((a) => a.quien === this.ficha()?.nombre).map((a) => ({
     gravedad: GRAVEDAD[a.gravedad], titulo: a.titulo, detalle: a.detalle, clave: a.clave, lote: a.lote, folio: a.folio,
     fecha: fechaHora(a.fecha), seguimiento: a.revision ? `${a.revision.resultado} · ${a.revision.usuario}` : 'Por revisar',
   })));
-  readonly filasCasos = computed<Fila[]>(() => this.casos().map((c) => ({ ...c, fecha: fechaHora(c.fecha), categoria: c.categoria === 'ERROR' ? 'Error' : 'Irregularidad' })));
+  readonly filasCasos = computed<Fila[]>(() => this.casos().map((c) => ({ ...c, fecha: fechaHora(c.fecha), categoria: CATEGORIA[c.categoria] ?? c.categoria })));
   readonly graficaTipo = computed(() => sumarPor(this.movimientos(), (m) => m.tipo));
   readonly graficaCasos = computed(() => sumarPor(this.casos(), (c) => c.tipo));
   readonly filasMovimientos = computed<Fila[]>(() => this.movimientos().map(filaMovimiento));
