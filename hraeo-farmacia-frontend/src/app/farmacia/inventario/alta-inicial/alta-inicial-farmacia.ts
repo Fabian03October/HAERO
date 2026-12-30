@@ -17,6 +17,7 @@ import { BuscadorMedicamento } from '../../buscador-medicamento/buscador-medicam
 import { AreaConteo, EstadoConteo, FarmaciaApi, LoteIntelisisConteo, NuevoRenglonConteo, RenglonConteo } from '../../farmacia-api';
 import { InventarioInicialEstado } from './inventario-inicial-estado';
 import { armarCedulaConteo } from './cedula-conteo';
+import { avisoMismoLote, llaveLote, piezasPorPoner } from './mismo-lote';
 
 // Cada cuánto se vuelve a pedir el conteo para ver lo que capturan los demás.
 const RECARGA_MS = 10_000;
@@ -240,16 +241,33 @@ export class AltaInicialFarmacia {
   // Almacén: cuántas debería haber de cada lote según Intelisis, en piezas; se sugiere al contar.
   private readonly sugeridas = signal<Record<string, number>>({});
 
-  /** Cajas que debería haber del lote según Intelisis (null si Intelisis no lo tiene). */
+  // Renglones de cada clave y lote: el mismo lote puede estar en varios estantes.
+  private readonly porLote = computed(() => {
+    const mapa = new Map<string, RenglonConteo[]>();
+    for (const r of this.renglones()) {
+      const lote = llaveLote(r);
+      mapa.set(lote, [...(mapa.get(lote) ?? []), r]);
+    }
+    return mapa;
+  });
+
+  /** Aviso cuando el lote también está en otro estante, para no poner dos veces la misma cantidad; null si solo está en este. */
+  avisoMismoLote(r: RenglonConteo): { texto: string; conCantidad: boolean } | null {
+    if (!this.enAlmacen) return null;
+    return avisoMismoLote(r, this.porLote().get(llaveLote(r)) ?? [], this.sugeridas()[llaveLote(r)] ?? null);
+  }
+
+  /** Cajas del lote según Intelisis, menos las que ya se pusieron en otros estantes (null si Intelisis no lo tiene). */
   sugerida(r: RenglonConteo): number | null {
     const piezas = this.sugeridaPiezas(r);
     if (piezas === null) return null;
     return Math.round((piezas / (r.piezasPorCaja || 1)) * 10) / 10;
   }
 
-  /** Las mismas, en piezas (lo que da Intelisis). */
+  /** Las mismas, en piezas. */
   sugeridaPiezas(r: RenglonConteo): number | null {
-    return this.sugeridas()[`${r.clave}|${r.lote}`.toUpperCase()] ?? null;
+    const total = this.sugeridas()[llaveLote(r)];
+    return total === undefined ? null : piezasPorPoner(r, this.porLote().get(llaveLote(r)) ?? [], total);
   }
 
   usarSugerida(r: RenglonConteo): void {
