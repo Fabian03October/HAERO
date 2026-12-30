@@ -4,12 +4,13 @@ import { RouterLink } from '@angular/router';
 import { AuditoriaApi, mesActual, periodoTexto } from './auditoria-api';
 import { DORADO, GUINDA, GraficaBarras, Serie } from './grafica-barras';
 import { Columna, Fila, TablaReporte } from './tabla-reporte';
+import { VistaGraficas } from './vista-graficas';
 import { fechaHora, contadores, ErroresQuimico, Caso, Alerta } from './auditoria-comun';
 
 // Errores por químico: cuántas veces se equivocó cada uno contra lo que surtió; clic = sus casos.
 @Component({
   selector: 'app-errores-quimicos',
-  imports: [FormsModule, RouterLink, GraficaBarras, TablaReporte],
+  imports: [FormsModule, RouterLink, GraficaBarras, TablaReporte, VistaGraficas],
   styleUrls: ['../../almacen/recepcion-almacen/recepcion-comun.css', '../../almacen/despacho/despacho-comun.css', './reportes.css'],
   template: `
     <header class="screen-heading">
@@ -27,10 +28,12 @@ import { fechaHora, contadores, ErroresQuimico, Caso, Alerta } from './auditoria
         <button type="button" class="export-button" (click)="consultar()">Consultar</button>
       </div>
       @if (error()) { <div class="message error">{{ error() }}</div> }
-      <app-grafica-barras titulo="Errores e irregularidades por persona" [filas]="filas()" [series]="series" etiqueta="usuario"
-        [clicable]="true" (elegir)="verCasos($event)" />
+      <app-vista-graficas>
+<div graficas><app-grafica-barras titulo="Errores e irregularidades por persona" [filas]="filas()" [series]="series" etiqueta="usuario"
+        [clicable]="true" (elegir)="verCasos($event)" /></div>
       <app-tabla-reporte id="errores-quimicos" titulo="Errores por químico" [periodo]="periodo()" [columnas]="columnas" [filas]="filas()"
         [clicable]="true" [resaltar]="marcar" (elegir)="verCasos($event)" vacio="Nadie surtió ni tuvo errores en este periodo." />
+</app-vista-graficas>
       @if (elegido()) {
         <p class="drill"><strong>Casos de {{ elegido() }}</strong>
           <a [routerLink]="['/supervision/auditoria/ficha']" [queryParams]="{ usuario: elegidoId() }">Ver su ficha completa</a>

@@ -27,7 +27,7 @@ const MEDICAMENTO: ItemMenu[] = [
 ];
 const PACIENTES: ItemMenu[] = [
   { etiqueta: 'Recetas surtidas', routerLink: `${AUD}/recetas` },
-  { etiqueta: 'Desabasto y sobreabasto', routerLink: `${AUD}/abasto` },
+  { etiqueta: 'Análisis situacional', routerLink: `${AUD}/abasto` },
 ];
 const TRANSPARENCIA: ItemMenu[] = [
   { etiqueta: 'Reportes del instituto', routerLink: `${TRANS}/instituto` },

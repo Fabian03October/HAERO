@@ -4,13 +4,14 @@ import { RouterLink } from '@angular/router';
 import { AREAS_ENTREGA, AuditoriaApi, ConsumoFuente, SIN_FUENTE, mesActual, periodoTexto, filtroGuardado } from './auditoria-api';
 import { GraficaBarras, sumarPor } from './grafica-barras';
 import { Columna, Fila, TablaReporte } from './tabla-reporte';
+import { VistaGraficas } from './vista-graficas';
 
 type Agrupar = 'DETALLE' | 'FUENTE' | 'CLAVE' | 'AREA';
 
 // HU62 CA3: cuánto se consumió de cada fuente de financiamiento en un periodo, por clave y por área.
 @Component({
   selector: 'app-consumo-fuente',
-  imports: [FormsModule, RouterLink, GraficaBarras, TablaReporte],
+  imports: [FormsModule, RouterLink, GraficaBarras, TablaReporte, VistaGraficas],
   styleUrls: ['../../almacen/recepcion-almacen/recepcion-comun.css', '../../almacen/despacho/despacho-comun.css', './reportes.css'],
   template: `
     <header class="screen-heading">
@@ -50,12 +51,14 @@ type Agrupar = 'DETALLE' | 'FUENTE' | 'CLAVE' | 'AREA';
         <button type="button" class="export-button" (click)="consultar()" [disabled]="cargando()">{{ cargando() ? 'Consultando…' : 'Consultar' }}</button>
       </div>
       @if (error()) { <div class="message error">{{ error() }}</div> }
-      <div class="graficas">
+      <app-vista-graficas>
+<div class="graficas" graficas>
         <app-grafica-barras titulo="Piezas por fuente" [filas]="graficaFuente()" />
         <app-grafica-barras titulo="Piezas por área" [filas]="graficaArea()" />
       </div>
       <app-tabla-reporte id="consumo-fuente" titulo="Consumo por fuente de financiamiento" [periodo]="periodo()"
         [columnas]="columnas()" [filas]="filas()" [resaltar]="marcar" />
+</app-vista-graficas>
     </section>
   `,
 })

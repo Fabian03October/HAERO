@@ -122,6 +122,22 @@ class SupervisionReportesTest {
     }
 
     @Test
+    void laSituacionCuadraConLaExistenciaVigenteElConsumoYLasFaltas() {
+        var receta = haero.queryForList("SELECT TOP 1 c.id, c.medicamento_clave FROM farmacia_receta_clave c JOIN farmacia_receta r ON r.id = c.receta_id");
+        Long usuario = haero.queryForList("SELECT TOP 1 id FROM usuario", Long.class).stream().findFirst().orElse(null);
+        Assumptions.assumeTrue(!receta.isEmpty() && usuario != null, "La base local no tiene recetas");
+        int antes = auditoria.situacion(DESDE, HASTA).faltas().size();
+        haero.update("INSERT INTO farmacia_receta_faltante (receta_clave_id, tipo, piezas, motivo, usuario_id, fecha) VALUES (?, 'NO_DISPENSADA', 3, 'Sin existencia', ?, SYSDATETIME())",
+                receta.get(0).get("id"), usuario);
+        var s = auditoria.situacion(DESDE, HASTA);
+        assertThat(s.faltas()).hasSize(antes + 1).anyMatch(f -> f.clave().equals(receta.get(0).get("medicamento_clave")) && f.piezas() == 3);
+        assertThat(s.dias()).isPositive();
+        assertThat(s.existencias().stream().filter(e -> e.area().equals("FARMACIA")).mapToLong(ServicioAuditoria.ExistenciaClave::piezas).sum())
+                .isEqualTo(haero.queryForObject("SELECT COALESCE(SUM(piezas), 0) FROM farmacia_lote WHERE piezas > 0 AND caducidad >= CAST(GETDATE() AS DATE)", Long.class));
+        assertThat(auditoria.causasRecetas(DESDE, HASTA)).allMatch(c -> c.recetas() > 0);
+    }
+
+    @Test
     void hu66_losCaducadosTraenSuLoteFuenteYActa() {
         long bajas = haero.queryForObject("SELECT COUNT(*) FROM farmacia_baja WHERE motivo = 'CADUCIDAD'", Long.class);
         long almacen = haero.queryForObject("SELECT COUNT(*) FROM movimiento WHERE tipo = 'BAJA_CADUCIDAD'", Long.class);

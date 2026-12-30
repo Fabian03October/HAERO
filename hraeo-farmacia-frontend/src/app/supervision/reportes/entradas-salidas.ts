@@ -4,6 +4,7 @@ import { Session } from '../../auth/session';
 import { AREAS_ENTREGA, AuditoriaApi, SIN_FUENTE, mesActual, periodoTexto, filtroGuardado } from './auditoria-api';
 import { AZUL, GraficaBarras, Serie } from './grafica-barras';
 import { Columna, Fila, TablaReporte } from './tabla-reporte';
+import { VistaGraficas } from './vista-graficas';
 import { dia } from './auditoria-comun';
 
 interface EntradaSalida {
@@ -40,7 +41,7 @@ export function porPacienteYClave(partidas: Pick<Partida, 'area' | 'receta' | 'p
 // HU63: saldo inicial, entradas, salidas y saldo final por clave, fuente o lote (general), y a qué paciente y área se fue (desglosado).
 @Component({
   selector: 'app-entradas-salidas',
-  imports: [FormsModule, GraficaBarras, TablaReporte],
+  imports: [FormsModule, GraficaBarras, TablaReporte, VistaGraficas],
   styleUrls: ['../../almacen/recepcion-almacen/recepcion-comun.css', '../../almacen/despacho/despacho-comun.css', './reportes.css'],
   template: `
     <header class="screen-heading">
@@ -88,18 +89,18 @@ export function porPacienteYClave(partidas: Pick<Partida, 'area' | 'receta' | 'p
       @if (porPaciente() && recortado()) {
         <div class="message info">Solo se tomaron las 5,000 entregas más recientes, así que los totales están incompletos: acota el periodo o filtra por clave, lote o paciente.</div>
       }
-      @if (!porPaciente()) {
-        <div class="graficas">
+      <app-vista-graficas [hay]="!porPaciente()">
+        <div class="graficas" graficas>
           @for (s of series; track s.id) {
             <app-grafica-barras [titulo]="(s.id === 'entradas' ? 'Lo que más entró' : 'Lo que más salió') + (modo() === 'ALMACEN' ? ' (cajas)' : ' (piezas)')" [filas]="filas()" [series]="[s]"
               [etiqueta]="agrupar() === 'FUENTE' ? 'fuente' : agrupar() === 'LOTE' ? 'lote' : 'clave'" [detalle]="agrupar() === 'FUENTE' ? '' : 'descripcion'"
               [clicable]="agrupar() !== 'LOTE' || pacientes" (elegir)="abrir($event)" />
           }
         </div>
-      }
       <app-tabla-reporte [id]="'entradas-salidas-' + modo() + (porPaciente() || agrupar() === 'CLAVE' ? '' : '-' + agrupar())" [titulo]="titulo()" [periodo]="periodo()"
         [columnas]="columnas()" [filas]="filas()" [resaltar]="marcar"
         [clicable]="!porPaciente() && (agrupar() !== 'LOTE' || pacientes)" (elegir)="abrir($event)" />
+      </app-vista-graficas>
     </section>
   `,
 })

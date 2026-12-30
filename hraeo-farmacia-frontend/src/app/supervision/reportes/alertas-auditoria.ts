@@ -5,6 +5,7 @@ import { Session } from '../../auth/session';
 import { AuditoriaApi, filtroGuardado, mesActual, periodoTexto } from './auditoria-api';
 import { GraficaBarras, sumarPor } from './grafica-barras';
 import { Columna, Fila, TablaReporte } from './tabla-reporte';
+import { VistaGraficas } from './vista-graficas';
 import { CADUCADO_SIN_TERMINAR, GRAVEDAD, fechaHora, contadores, Alerta, RevisionGuardada, Persona, nombreTipo } from './auditoria-comun';
 
 type Estado = 'PENDIENTES' | 'REVISADAS' | 'TODAS';
@@ -13,7 +14,7 @@ const RESULTADOS = ['Se habló con el químico', 'Error justificado', 'Se corrig
 // Alertas de auditoría: lo que el sistema detecta solo, y su seguimiento (quién la revisó, qué se hizo y cuándo).
 @Component({
   selector: 'app-alertas-auditoria',
-  imports: [FormsModule, GraficaBarras, TablaReporte],
+  imports: [FormsModule, GraficaBarras, TablaReporte, VistaGraficas],
   styleUrls: ['../../almacen/recepcion-almacen/recepcion-comun.css', '../../almacen/despacho/despacho-comun.css', './reportes.css'],
   template: `
     <header class="screen-heading">
@@ -85,10 +86,12 @@ const RESULTADOS = ['Se habló con el químico', 'Error justificado', 'Se corrig
           }
         </div>
       }
-      <app-grafica-barras titulo="Alertas por tipo" [filas]="graficaTipo()" [clicable]="true" (elegir)="tipo.set($any($event)['etiqueta'])" />
+      <app-vista-graficas #vistaAlertas>
+<div graficas><app-grafica-barras titulo="Alertas por tipo" [filas]="graficaTipo()" [clicable]="true" (elegir)="tipo.set($any($event)['etiqueta']); vistaAlertas.tablas.set(true)" /></div>
       <app-tabla-reporte id="alertas-auditoria" titulo="Alertas de auditoría" [periodo]="hoy" [columnas]="columnas" [filas]="filas()"
         [clicable]="true" [resaltar]="marcar" (elegir)="elegir($event)" (elegirCelda)="verFicha($event)"
         [vacio]="estado() === 'PENDIENTES' ? 'No hay alertas por revisar.' : 'No hay alertas con estos filtros.'" />
+</app-vista-graficas>
     </section>
     @if (porCaducar().length) {
       <details class="card">

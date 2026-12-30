@@ -1,4 +1,4 @@
-import { armarBarras, sumarPor } from './grafica-barras';
+import { GRIS, armarBarras, armarDona, sumarPor } from './grafica-barras';
 
 describe('gráfica de barras', () => {
   it('suma por etiqueta y cuenta cuando no hay valor', () => {
@@ -14,5 +14,16 @@ describe('gráfica de barras', () => {
     expect(r.barras.length).toBe(10);
     expect(r.barras[0].etiqueta).toBe('K11');
     expect(r.barras[0].partes.map((p) => [p.ancho, p.porcentaje])).toEqual([[50, 50], [50, 50]]);
+  });
+
+  it('dona: los porcentajes suman 100, junta lo que no cabe y con varias series parte por serie', () => {
+    const filas = Array.from({ length: 8 }, (_, i) => ({ c: `K${i}`, valor: 8 - i }));
+    const d = armarDona(filas, [{ id: 'valor', titulo: 'Total' }], 'c', '');
+    expect(d.total).toBe(36);
+    expect(d.partes.map((p) => p.etiqueta)).toEqual(['K0', 'K1', 'K2', 'K3', 'K4', 'Otras (3)']);
+    expect(d.partes[5]).toMatchObject({ valor: 6, color: GRIS, fila: null });
+    expect(d.partes.reduce((t, p) => t + p.porcentaje, 0)).toBeCloseTo(100);
+    const s = armarDona([{ a: 1, b: 0 }, { a: 2, b: 1 }], [{ id: 'a', titulo: 'A' }, { id: 'b', titulo: 'B' }, { id: 'z', titulo: 'Z' }], 'c', '');
+    expect(s.partes.map((p) => [p.etiqueta, p.valor])).toEqual([['A', 3], ['B', 1]]);
   });
 });

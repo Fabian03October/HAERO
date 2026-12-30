@@ -20,7 +20,7 @@ import { Responsables } from '../farmacia/responsables/responsables';
 import { ConsumoFuenteReporte } from './reportes/consumo-fuente';
 import { EntradasSalidasReporte } from './reportes/entradas-salidas';
 import { RecetasReporte } from './reportes/recetas-reporte';
-import { AbastoReporte } from './reportes/abasto-reporte';
+import { AnalisisSituacional } from './reportes/analisis-situacional';
 import { CaducadosReporte } from './reportes/caducados-reporte';
 import { Bitacora } from './reportes/bitacora';
 import { AlertasAuditoria } from './reportes/alertas-auditoria';
@@ -85,7 +85,7 @@ export const SUPERVISION_ROUTES: Routes = [
       { path: 'consumo-fuente', component: ConsumoFuenteReporte },
       { path: 'entradas-salidas', component: EntradasSalidasReporte },
       { path: 'recetas', component: RecetasReporte },
-      { path: 'abasto', component: AbastoReporte },
+      { path: 'abasto', component: AnalisisSituacional },
       { path: 'caducados', component: CaducadosReporte },
       { path: 'bitacora', component: Bitacora },
       { path: 'alertas', component: AlertasAuditoria },

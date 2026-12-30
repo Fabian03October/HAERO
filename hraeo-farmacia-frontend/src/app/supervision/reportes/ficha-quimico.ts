@@ -7,6 +7,7 @@ import { AuditoriaApi, periodoTexto } from './auditoria-api';
 import { COLUMNAS_MOVIMIENTOS, Movimiento, filaMovimiento } from './bitacora';
 import { GraficaBarras, sumarPor } from './grafica-barras';
 import { Columna, Fila, TablaReporte } from './tabla-reporte';
+import { VistaGraficas } from './vista-graficas';
 import { GRAVEDAD, fechaHora, contadores, Caso, Alerta, Persona, hace } from './auditoria-comun';
 
 interface Ficha {
@@ -18,7 +19,7 @@ interface Ficha {
 // Ficha por químico: todo lo que hizo una persona en un periodo, para llamarla a auditoría sabiendo qué pasó.
 @Component({
   selector: 'app-ficha-quimico',
-  imports: [FormsModule, GraficaBarras, TablaReporte],
+  imports: [FormsModule, GraficaBarras, TablaReporte, VistaGraficas],
   styleUrls: ['../../almacen/recepcion-almacen/recepcion-comun.css', '../../almacen/despacho/despacho-comun.css', './reportes.css'],
   template: `
     <header class="screen-heading">
@@ -61,7 +62,8 @@ interface Ficha {
         </div>
       </section>
       <section class="card">
-        <div class="graficas">
+        <app-vista-graficas>
+<div class="graficas" graficas>
           <app-grafica-barras titulo="Qué hizo en el periodo" [filas]="graficaTipo()" />
           <app-grafica-barras titulo="Sus errores e irregularidades" [filas]="graficaCasos()" />
         </div>
@@ -71,6 +73,7 @@ interface Ficha {
           [filas]="filasCasos()" vacio="Sin errores ni irregularidades." />
         <app-tabla-reporte id="ficha-movimientos" [titulo]="'Movimientos de ' + f.nombre" [periodo]="periodo()" [columnas]="columnasMovimientos"
           [filas]="filasMovimientos()" vacio="Sin movimientos en el periodo." />
+</app-vista-graficas>
         @if (recortado()) { <p><small>Se muestran los primeros 20,000 movimientos; acorta el periodo para ver todos.</small></p> }
       </section>
     }

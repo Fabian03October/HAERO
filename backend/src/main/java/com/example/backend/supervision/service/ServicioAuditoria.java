@@ -181,7 +181,7 @@ public class ServicioAuditoria {
                 rs.getString(5), rs.getString(6), rs.getString(7), rs.getString(8), rs.getString(9), rs.getLong(10)), p.toArray());
     }
 
-    public record ConteoRecetas(String area, long completas, long parciales, long resurtimiento, long canceladas, long total) {
+    public record ConteoRecetas(String area, long completas, long parciales, long noSurtidas, long resurtimiento, long canceladas, long total) {
     }
 
     private static final String RECETAS_SQL = """
@@ -192,16 +192,31 @@ public class ServicioAuditoria {
             WHERE r.fecha >= ? AND r.fecha < ?""";
 
     /**
-     * HU64 CA1: recetas del periodo por área: surtidas completas, parciales, con resurtimiento (puede ser completa o
-     * parcial a la vez) y canceladas. Sin datos de pacientes (también lo ve Transparencia, CA3).
+     * HU64 CA1: recetas del periodo por área: total (como la dio el médico), surtidas al 100 %, parciales, no surtidas (no
+     * se entregó nada), con resurtimiento (puede ser completa o parcial a la vez) y canceladas. Sin datos de pacientes (también lo ve Transparencia, CA3).
      */
     public List<ConteoRecetas> conteoRecetas(LocalDate desde, LocalDate hasta) {
         return jdbc.query("""
                 SELECT x.area, SUM(CASE WHEN x.estado = 'SURTIDA' THEN 1 ELSE 0 END), SUM(CASE WHEN x.estado = 'PARCIAL' THEN 1 ELSE 0 END),
-                       SUM(x.resurtida), SUM(CASE WHEN x.estado = 'CANCELADA' THEN 1 ELSE 0 END), COUNT(*)
+                       SUM(CASE WHEN x.estado = 'NO_DISPENSADA' THEN 1 ELSE 0 END), SUM(x.resurtida), SUM(CASE WHEN x.estado = 'CANCELADA' THEN 1 ELSE 0 END), COUNT(*)
                 FROM (""" + RECETAS_SQL + """
                 ) x GROUP BY x.area ORDER BY x.area
-                """, (rs, n) -> new ConteoRecetas(rs.getString(1), rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getLong(5), rs.getLong(6)),
+                """, (rs, n) -> new ConteoRecetas(rs.getString(1), rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getLong(5), rs.getLong(6), rs.getLong(7)),
+                Date.valueOf(desde), Date.valueOf(hasta.plusDays(1)));
+    }
+
+    public record CausaReceta(String estado, String motivo, long recetas) {
+    }
+
+    /** Por qué quedaron parciales o sin surtir las recetas del periodo: cuántas tuvieron cada motivo (una puede tener varios). */
+    public List<CausaReceta> causasRecetas(LocalDate desde, LocalDate hasta) {
+        return jdbc.query("""
+                SELECT z.estado, z.motivo, COUNT(DISTINCT z.id) FROM (
+                    SELECT r.id, r.estado, CASE WHEN f.motivo LIKE '%sin existencia%' THEN 'Desabasto (sin existencia)'
+                           WHEN f.motivo LIKE 'Por periodos%' THEN 'Por periodos (indicación médica)' ELSE f.motivo END AS motivo
+                    FROM farmacia_receta r JOIN farmacia_receta_clave c ON c.receta_id = r.id JOIN farmacia_receta_faltante f ON f.receta_clave_id = c.id
+                    WHERE r.fecha >= ? AND r.fecha < ? AND r.estado IN ('PARCIAL', 'NO_DISPENSADA')) z
+                GROUP BY z.estado, z.motivo ORDER BY 3 DESC""", (rs, n) -> new CausaReceta(rs.getString(1), rs.getString(2), rs.getLong(3)),
                 Date.valueOf(desde), Date.valueOf(hasta.plusDays(1)));
     }
 
@@ -209,7 +224,7 @@ public class ServicioAuditoria {
                                 String paciente, String expediente, String medico, int claves, long indicadas, long entregadas) {
     }
 
-    /** HU64 CA2: las recetas que forman un total (tipo SURTIDA, PARCIAL, RESURTIMIENTO o CANCELADA; vacío = todas). */
+    /** HU64 CA2: las recetas que forman un total (tipo SURTIDA, PARCIAL, NO_DISPENSADA, RESURTIMIENTO o CANCELADA; vacío = todas). */
     public List<RecetaDetalle> recetas(LocalDate desde, LocalDate hasta, String area, String tipo) {
         List<Object> p = new ArrayList<>(List.of(Date.valueOf(desde), Date.valueOf(hasta.plusDays(1))));
         String filtros = filtro("x.area", area, p);
@@ -254,6 +269,46 @@ public class ServicioAuditoria {
                  GROUP BY x.clave ORDER BY COUNT(*) DESC, x.clave
                 """, (rs, n) -> new Desabasto(rs.getString(1), rs.getString(2), rs.getLong(3), rs.getLong(4), rs.getLong(5),
                 rs.getTimestamp(6).toLocalDateTime(), rs.getTimestamp(7).toLocalDateTime()), p.toArray());
+    }
+
+    public record ExistenciaClave(String clave, String descripcion, String fuente, String area, long piezas) {
+    }
+
+    /** paciente = número que solo sirve para contar pacientes distintos (sin sus datos). */
+    public record Falta(String clave, String descripcion, String servicio, long paciente, long piezas) {
+    }
+
+    /** dias = los que de verdad cubre el consumo: el periodo, sin contar antes de la primera entrega en SICOMED ni después de hoy. */
+    public record Situacion(long dias, List<ExistenciaClave> existencias, List<ConsumoFuente> consumo, List<Falta> faltas) {
+    }
+
+    /**
+     * Análisis situacional: lo que hay hoy (vigente, en piezas) por clave, fuente y área; lo que consumió cada servicio en el
+     * periodo y lo que le faltó. Con eso la pantalla dice qué está en desabasto, en riesgo, en abasto o en sobreabasto.
+     */
+    public Situacion situacion(LocalDate desde, LocalDate hasta) {
+        LocalDate hoy = LocalDate.now();
+        java.sql.Timestamp primera = jdbc.queryForObject("SELECT MIN(fecha) FROM farmacia_entrega", java.sql.Timestamp.class);
+        LocalDate inicio = primera == null || !primera.toLocalDateTime().toLocalDate().isAfter(desde) ? desde : primera.toLocalDateTime().toLocalDate();
+        LocalDate fin = hasta.isAfter(hoy) ? hoy : hasta;
+        long dias = Math.max(1, java.time.temporal.ChronoUnit.DAYS.between(inicio, fin) + 1);
+        // Almacén cuenta cajas: aquí van en piezas para poder sumarlas con Farmacia.
+        List<ExistenciaClave> existencias = jdbc.query("""
+                SELECT x.clave, MAX(m.nombre_generico), COALESCE(lf.fuente, ?), x.area,
+                       SUM(CASE WHEN x.area = 'ALMACEN' THEN CAST(x.cantidad AS BIGINT) * COALESCE(NULLIF(m.piezas_por_caja, 0), 1) ELSE x.cantidad END)
+                FROM (SELECT 'ALMACEN' AS area, l.medicamento_clave AS clave, l.numero_lote AS lote, l.caducidad, e.cantidad_cajas AS cantidad
+                      FROM existencia e JOIN lote l ON l.id = e.lote_id WHERE e.cantidad_cajas > 0
+                      UNION ALL
+                      SELECT 'FARMACIA', medicamento_clave, numero_lote, caducidad, piezas FROM farmacia_lote WHERE piezas > 0) x
+                JOIN medicamento m ON m.clave = x.clave
+                LEFT JOIN lote_fuente lf ON lf.medicamento_clave = x.clave AND lf.numero_lote = x.lote
+                WHERE x.caducidad >= ? GROUP BY x.clave, lf.fuente, x.area""",
+                (rs, n) -> new ExistenciaClave(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getLong(5)), SIN_FUENTE, Date.valueOf(hoy));
+        List<Falta> faltas = jdbc.query("SELECT x.clave, m.nombre_generico, x.area, DENSE_RANK() OVER (ORDER BY COALESCE(x.paciente_expediente, x.paciente_nombre)), x.piezas FROM ("
+                + DESABASTO_SQL + ") x JOIN medicamento m ON m.clave = x.clave",
+                (rs, n) -> new Falta(rs.getString(1), rs.getString(2), rs.getString(3), rs.getLong(4), rs.getLong(5)),
+                Date.valueOf(desde), Date.valueOf(hasta.plusDays(1)));
+        return new Situacion(dias, existencias, consumoPorFuente(desde, hasta, null, null, null), faltas);
     }
 
     public record PacienteDesabasto(java.time.LocalDateTime fecha, String area, String receta, String paciente, String expediente,
