@@ -170,8 +170,8 @@ function escribirHoja(libro: Workbook, nombre: string, notas: BloqueExcel[]): vo
           renglon.forEach((v, i) => {
             const c = hoja.getCell(fila, i + 1);
             const valor = texto(v);
-            // Los números (cajas, piezas) quedan como número para poder sumar en Excel.
-            c.value = /^-?\d+(\.\d+)?$/.test(valor) ? Number(valor) : valor;
+            // Los números (cajas, piezas) quedan como número para poder sumar en Excel; un lote como 00123 o muy largo, como texto.
+            c.value = /^-?(0|[1-9]\d{0,14})(\.\d+)?$/.test(valor) ? Number(valor) : valor;
             c.alignment = { vertical: 'top', wrapText: true };
             c.border = { top: borde, bottom: borde, left: borde, right: borde };
             if (r % 2 === 1) c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: FONDO_ALTERNO } };

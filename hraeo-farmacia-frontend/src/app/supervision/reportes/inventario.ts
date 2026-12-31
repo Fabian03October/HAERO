@@ -1,16 +1,20 @@
 /** Un lote del inventario: Almacén en cajas y Farmacia en piezas, como los guarda SICOMED. */
 export interface LoteInventario {
-  clave: string; descripcion: string; grupo: string | null; porCaja: number | null; lote: string; caducidad: string; fuente: string;
+  clave: string; descripcion: string; completa: string | null; grupo: string | null; porCaja: number | null; lote: string; caducidad: string; fuente: string;
   cajasAlmacen: number; piezasFarmacia: number;
 }
 export type Ambito = 'GENERAL' | 'ALMACEN' | 'FARMACIA';
 export type Unidad = 'PIEZAS' | 'CAJAS';
 export interface FiltrosInventario { ambito: Ambito; unidad: Unidad; tipo: string; buscar: string }
 export interface Renglon {
-  clave: string; descripcion: string; tipo: string; lote: string; caducidad: string; fuente: string; lotes: number;
+  clave: string; descripcion: string; completa: string; tipo: string; lote: string; caducidad: string; fuente: string; lotes: number;
   /** null = no se puede convertir porque no se sabe cuántas piezas trae la caja. */
   almacen: number | null; farmacia: number | null; total: number | null;
+  /** Como los cuenta cada área, sin convertir: con esto sale el monto. */
+  cajas: number; piezas: number;
 }
+/** Costo de Intelisis de una clave: por caja y por pieza; null = no lo tiene. */
+export interface Costo { clave: string; caja: number | null; pieza: number | null }
 
 export const CONTROLADO = 'Controlado';
 export const SIN_TIPO = 'Sin clasificar en Intelisis';
@@ -46,16 +50,24 @@ export function armarInventario(lotes: LoteInventario[], f: FiltrosInventario, p
     const llave = porLote ? `${l.clave}|${l.lote}` : l.clave;
     const r = m.get(llave);
     if (!r) {
-      m.set(llave, { clave: l.clave, descripcion: l.descripcion, tipo, lote: l.lote, caducidad: l.caducidad, fuente: l.fuente, lotes: 1, almacen, farmacia, total: sumar(almacen, farmacia) });
+      m.set(llave, { clave: l.clave, descripcion: l.descripcion, completa: l.completa || l.descripcion, tipo, lote: l.lote, caducidad: l.caducidad, fuente: l.fuente, lotes: 1, almacen, farmacia, total: sumar(almacen, farmacia), cajas, piezas });
       continue;
     }
     r.lotes++;
+    r.cajas += cajas;
+    r.piezas += piezas;
     r.almacen = sumar(r.almacen, almacen);
     r.farmacia = sumar(r.farmacia, farmacia);
     r.total = sumar(r.almacen, r.farmacia);
   }
   return [...m.values()].map((r) => ({ ...r, almacen: redondear(r.almacen), farmacia: redondear(r.farmacia), total: redondear(r.total) }))
     .sort((a, b) => a.clave.localeCompare(b.clave) || a.caducidad.localeCompare(b.caducidad));
+}
+
+/** Lo que vale el renglón en pesos: cajas por su costo más piezas por el suyo; null si falta el costo de lo que hay (en 0 también falta). */
+export function montoDe(r: Pick<Renglon, 'cajas' | 'piezas'>, c: Costo | undefined): number | null {
+  if ((r.cajas && !c?.caja) || (r.piezas && !c?.pieza)) return null;
+  return Math.round((r.cajas * (c?.caja ?? 0) + r.piezas * (c?.pieza ?? 0)) * 100) / 100;
 }
 
 export interface Estimado { clave: string; descripcion: string; tipo: string; hoy: number; porDia: number; seCaduca: number; quedarian: number; seAcaba: string | null }

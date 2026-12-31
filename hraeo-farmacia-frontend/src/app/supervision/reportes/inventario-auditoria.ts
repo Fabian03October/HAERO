@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AuditoriaApi, filtroGuardado } from './auditoria-api';
 import { AZUL, DORADO, GraficaBarras, Serie, sumarPor } from './grafica-barras';
-import { Ambito, FiltrosInventario, LoteInventario, SIN_TIPO, Unidad, armarInventario, estimar, tipoDe } from './inventario';
+import { Ambito, Costo, FiltrosInventario, LoteInventario, SIN_TIPO, Unidad, armarInventario, estimar, montoDe, tipoDe } from './inventario';
 import { Situacion } from './situacion';
 import { Anexo, Columna, Fila, TablaReporte } from './tabla-reporte';
 import { VistaGraficas } from './vista-graficas';
@@ -12,14 +12,14 @@ interface LoteEnEstante {
   area: string; folio: string | null; estante: string | null; clave: string; descripcion: string; lote: string; caducidad: string;
   cantidad: number; unidad: string; fuente: string; responsable: string | null;
 }
-type Vista = 'CLAVE' | 'LOTE' | 'ESTANTE';
+type Vista = 'CLAVE' | 'LOTE' | 'MONTO' | 'ESTANTE';
 /** Días de consumo con que se estima lo que quedará. */
 const DIAS_CONSUMO = 90;
 const hoy = () => new Date().toLocaleDateString('en-CA');
 const AMBITO: Record<Ambito, string> = { GENERAL: 'general', ALMACEN: 'de Almacén', FARMACIA: 'de Farmacia' };
 
 // Inventario para Auditoría: general, de Almacén o de Farmacia, en piezas o en cajas, de hoy o de un día anterior; por clave (clic = sus
-// lotes), desglosado por lote o el censo por estante con su folio. El formato de la química sigue pendiente.
+// lotes), desglosado por lote, por lote con su monto en pesos (cierre de ejercicio) o el censo por estante con su folio.
 @Component({
   selector: 'app-inventario-auditoria',
   imports: [FormsModule, GraficaBarras, TablaReporte, VistaGraficas],
@@ -41,13 +41,16 @@ const AMBITO: Record<Ambito, string> = { GENERAL: 'general', ALMACEN: 'de Almac�
         <select [ngModel]="vista()" (ngModelChange)="cambiarVista($event)" aria-label="Cómo verlo">
           <option value="CLAVE">Total por clave</option>
           <option value="LOTE">Desglosado por lote</option>
+          <option value="MONTO">Existencias con monto ($), por lote</option>
           <option value="ESTANTE">Por estante (con folio)</option>
         </select>
         @if (vista() !== 'ESTANTE') {
-          <select [ngModel]="unidad()" (ngModelChange)="unidad.set($event)" aria-label="Unidad">
-            <option value="PIEZAS">En piezas</option>
-            <option value="CAJAS">En cajas</option>
-          </select>
+          @if (vista() !== 'MONTO') {
+            <select [ngModel]="unidad()" (ngModelChange)="unidad.set($event)" aria-label="Unidad">
+              <option value="PIEZAS">En piezas</option>
+              <option value="CAJAS">En cajas</option>
+            </select>
+          }
           <select [ngModel]="tipo()" (ngModelChange)="tipo.set($event)" aria-label="Tipo de medicamento">
             <option value="">Todos los tipos</option>
             @for (t of tipos(); track t) { <option [value]="t">{{ t }}</option> }
@@ -87,6 +90,19 @@ const AMBITO: Record<Ambito, string> = { GENERAL: 'general', ALMACEN: 'de Almac�
           <app-tabla-reporte id="inventario-estimado" [titulo]="'Inventario estimado en piezas'" [periodo]="'Al ' + dia(fecha())" [columnas]="columnasEstimado" [filas]="filasEstimado()"
             [vacio]="cargando() ? 'Cargando…' : 'No hay existencia con estos filtros.'" />
         </app-vista-graficas>
+      } @else if (vista() === 'MONTO') {
+        <div class="counters-row">
+          <span>Claves: <strong>{{ claves() }}</strong></span>
+          <span>Lotes: <strong>{{ filasMonto().length }}</strong></span>
+          <span>Monto total: <strong>{{ pesos(montoTotal()) }}</strong></span>
+        </div>
+        @if (costos() && sinCosto()) {
+          <div class="message info"><strong>{{ sinCosto() }} {{ sinCosto() === 1 ? 'lote no tiene' : 'lotes no tienen' }} costo en Intelisis</strong> y no {{ sinCosto() === 1 ? 'está' : 'están' }} en el monto total: en la tabla dicen "Sin costo".</div>
+        }
+        <app-tabla-reporte id="inventario-monto" [titulo]="'Inventario de existencias ' + nombreAmbito() + (tipo() ? ' · ' + tipo() : '')" [periodo]="'Al ' + dia(consultada())" [columnas]="columnasMonto()"
+          [filas]="costos() && !cargando() ? filasMonto() : []" [vacio]="cargando() || (!costos() && !error()) ? 'Cargando…' : 'No hay datos con estos filtros.'" />
+        <p class="card-help">Almacén va en cajas y Farmacia en piezas, cada una con su costo. El costo es el promedio que Intelisis tiene en este momento, el mismo de las hojas de baja.
+          Lo que Almacén ya despachó y Farmacia no ha recibido no aparece en ninguna de las dos.</p>
       } @else {
         <div class="counters-row">
           <span>Claves: <strong>{{ claves() }}</strong></span>
@@ -146,7 +162,7 @@ export class InventarioAuditoria {
   readonly unidadTexto = computed(() => (this.unidad() === 'CAJAS' ? 'cajas' : 'piezas'));
   readonly titulo = computed(() => `Inventario ${this.nombreAmbito()} en ${this.unidadTexto()}${this.tipo() ? ' · ' + this.tipo() : ''}${this.vista() === 'LOTE' ? ' · por lote' : ''}`);
   private readonly filtros = computed<FiltrosInventario>(() => ({ ambito: this.ambito(), unidad: this.unidad(), tipo: this.tipo(), buscar: this.buscar() }));
-  private readonly renglones = computed(() => armarInventario(this.datos(), this.filtros(), this.vista() === 'LOTE'));
+  private readonly renglones = computed(() => armarInventario(this.datos(), this.filtros(), this.vista() === 'LOTE' || this.vista() === 'MONTO'));
   readonly tipos = computed(() => [...new Set(this.datos().map(tipoDe))].sort((a, b) => Number(a === SIN_TIPO) - Number(b === SIN_TIPO) || a.localeCompare(b)));
   readonly claves = computed(() => new Set(this.renglones().map((r) => r.clave)).size);
   readonly lotesEnTotal = computed(() => this.renglones().reduce((t, r) => t + r.lotes, 0));
@@ -165,6 +181,29 @@ export class InventarioAuditoria {
   readonly conLotes = filtroGuardado('inventario', 'conLotes', true);
   readonly anexos = computed<Anexo[]>(() => (this.vista() !== 'CLAVE' || !this.conLotes() ? []
     : [{ titulo: 'Lotes de cada clave', columnas: this.columnasDe('LOTE'), filas: this.aFilas(armarInventario(this.datos(), this.filtros(), true)) }]));
+
+  // ---------- Con monto ----------
+  readonly costos = signal<Map<string, Costo> | null>(null);
+  readonly pesos = (n: number) => n.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' });
+  private readonly conMonto = computed(() => this.renglones().map((r) => ({ ...r, monto: montoDe(r, this.costos()?.get(r.clave)) })));
+  readonly montoTotal = computed(() => this.conMonto().reduce((t, r) => t + (r.monto ?? 0), 0));
+  readonly sinCosto = computed(() => this.conMonto().filter((r) => r.monto === null).length);
+  readonly filasMonto = computed<Fila[]>(() => this.conMonto().map((r) => {
+    const c = this.costos()?.get(r.clave);
+    return { ...r, caducidad: dia(r.caducidad), costoCaja: c?.caja || 'Sin costo', costoPieza: c?.pieza || 'Sin costo', monto: r.monto ?? 'Sin costo' };
+  }));
+  readonly columnasMonto = computed<Columna[]>(() => {
+    const almacen = this.ambito() !== 'FARMACIA', farmacia = this.ambito() !== 'ALMACEN';
+    return [
+      { id: 'clave', titulo: 'Clave' }, { id: 'completa', titulo: 'Descripción' }, { id: 'lote', titulo: 'Lote' }, { id: 'caducidad', titulo: 'Caducidad' },
+      { id: 'fuente', titulo: 'Fuente de financiamiento' },
+      ...(almacen ? [{ id: 'cajas', titulo: 'Almacén (cajas)', numero: true }] : []),
+      ...(farmacia ? [{ id: 'piezas', titulo: 'Farmacia (piezas)', numero: true }] : []),
+      ...(almacen ? [{ id: 'costoCaja', titulo: 'Costo por caja ($)', moneda: true, oculta: true }] : []),
+      ...(farmacia ? [{ id: 'costoPieza', titulo: 'Costo por pieza ($)', moneda: true, oculta: true }] : []),
+      { id: 'monto', titulo: 'Monto ($)', numero: true, moneda: true },
+    ];
+  });
 
   // ---------- Día futuro ----------
   readonly futuro = computed(() => this.fecha() > this.hoyIso);
@@ -243,7 +282,7 @@ export class InventarioAuditoria {
     this.elegida.set('');
     if (vista === 'ESTANTE') {
       if (!this.estantes().length) this.cargarEstantes();
-    } else if (!this.datos().length) this.cargar();
+    } else if (!this.datos().length || (vista === 'MONTO' && !this.costos())) this.cargar();
   }
 
   cambiarFecha(fecha: string): void {
@@ -262,6 +301,13 @@ export class InventarioAuditoria {
       this.api.get<Situacion>('situacion', { desde: desde.toLocaleDateString('en-CA'), hasta: this.hoyIso }).subscribe({
         next: (s) => this.situacion.set(s),
         error: () => this.error.set('No se pudo consultar el consumo para estimar.'),
+      });
+    }
+    if (this.vista() === 'MONTO' && !this.costos()) {
+      const sinCostos = 'Intelisis no respondió, así que no hay costos. Vuelve a elegir la vista en unos minutos.';
+      this.api.get<Costo[]>('inventario/costos', {}).subscribe({
+        next: (l) => { if (l.length) this.costos.set(new Map(l.map((c) => [c.clave, c]))); else this.error.set(sinCostos); },
+        error: () => this.error.set(sinCostos),
       });
     }
     // Un día futuro se estima con lo que hay hoy.

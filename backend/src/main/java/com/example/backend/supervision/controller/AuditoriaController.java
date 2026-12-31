@@ -51,6 +51,12 @@ public class AuditoriaController {
         return servicio.inventarioAl(dia);
     }
 
+    /** Costo por caja y por pieza de cada clave (Intelisis, de hoy), para el inventario con monto. */
+    @GetMapping("/inventario/costos")
+    public List<ServicioAuditoria.Costo> costosDelInventario() {
+        return servicio.costos();
+    }
+
     /** Censo por estante con su folio; sin clave = todo el inventario. */
     @GetMapping("/inventario-estantes")
     public List<ServicioAuditoria.LoteEnEstante> inventarioPorEstante(@RequestParam(required = false) String clave) {
