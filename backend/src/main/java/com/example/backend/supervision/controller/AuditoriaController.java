@@ -16,8 +16,10 @@ import java.util.List;
 public class AuditoriaController {
 
     private final ServicioAuditoria servicio;
+    private final com.example.backend.supervision.service.ServicioCorteInventario cortes;
 
-    public AuditoriaController(ServicioAuditoria servicio) {
+    public AuditoriaController(ServicioAuditoria servicio, com.example.backend.supervision.service.ServicioCorteInventario cortes) {
+        this.cortes = cortes;
         this.servicio = servicio;
     }
 
@@ -55,6 +57,23 @@ public class AuditoriaController {
     @GetMapping("/inventario/costos")
     public List<ServicioAuditoria.Costo> costosDelInventario() {
         return servicio.costos();
+    }
+
+    /** Cortes de año guardados (31 de diciembre, 8:00 p. m.). */
+    @GetMapping("/inventario/cortes")
+    public List<com.example.backend.supervision.service.ServicioCorteInventario.Corte> cortes() {
+        return cortes.cortes();
+    }
+
+    @GetMapping("/inventario/cortes/{id}")
+    public com.example.backend.supervision.service.ServicioCorteInventario.Detalle corte(@org.springframework.web.bind.annotation.PathVariable long id) {
+        return cortes.detalle(id);
+    }
+
+    /** Se guarda solo a las 8:00 p. m.; esto es por si no se pudo o hay que repetirlo. Los auxiliares no pueden (solo consultan). */
+    @org.springframework.web.bind.annotation.PostMapping("/inventario/cortes")
+    public com.example.backend.supervision.service.ServicioCorteInventario.Corte guardarCorte(org.springframework.security.core.Authentication auth) {
+        return cortes.guardar(auth.getName());
     }
 
     /** Censo por estante con su folio; sin clave = todo el inventario. */

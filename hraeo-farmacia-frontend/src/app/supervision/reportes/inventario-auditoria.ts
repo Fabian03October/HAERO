@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Session } from '../../auth/session';
 import { AuditoriaApi, filtroGuardado } from './auditoria-api';
 import { AZUL, DORADO, GraficaBarras, Serie, sumarPor } from './grafica-barras';
 import { Ambito, Costo, FiltrosInventario, LoteInventario, SIN_TIPO, Unidad, armarInventario, estimar, montoDe, tipoDe } from './inventario';
@@ -12,6 +13,7 @@ interface LoteEnEstante {
   area: string; folio: string | null; estante: string | null; clave: string; descripcion: string; lote: string; caducidad: string;
   cantidad: number; unidad: string; fuente: string; responsable: string | null;
 }
+interface Corte { id: number; corte: string; guardadoEn: string; guardadoPor: string | null }
 type Vista = 'CLAVE' | 'LOTE' | 'MONTO' | 'ESTANTE';
 /** Días de consumo con que se estima lo que quedará. */
 const DIAS_CONSUMO = 90;
@@ -58,7 +60,13 @@ const AMBITO: Record<Ambito, string> = { GENERAL: 'general', ALMACEN: 'de Almac�
         }
       </div>
       <div class="report-filters">
-        @if (vista() !== 'ESTANTE') {
+        @if (vista() === 'MONTO') {
+          <select [ngModel]="corte()?.id ?? 0" (ngModelChange)="verCorte(+$event)" aria-label="Corte">
+            <option [ngValue]="0">Existencia del día que elijas</option>
+            @for (c of cortes(); track c.id) { <option [ngValue]="c.id">Corte de año al {{ momento(c.corte) }} (guardado {{ momento(c.guardadoEn) }})</option> }
+          </select>
+        }
+        @if (vista() !== 'ESTANTE' && !corte()) {
           <label>Existencia al <input type="date" [ngModel]="fecha()" (ngModelChange)="cambiarFecha($event)" /></label>
         }
         <input [ngModel]="buscar()" (ngModelChange)="buscar.set($event)" [placeholder]="vista() === 'ESTANTE' ? 'Folio, estante, clave, medicamento o lote' : vista() === 'LOTE' ? 'Clave, medicamento o lote' : 'Clave o medicamento'" />
@@ -91,6 +99,17 @@ const AMBITO: Record<Ambito, string> = { GENERAL: 'general', ALMACEN: 'de Almac�
             [vacio]="cargando() ? 'Cargando…' : 'No hay existencia con estos filtros.'" />
         </app-vista-graficas>
       } @else if (vista() === 'MONTO') {
+        @if (corte(); as c) {
+          <div class="message info"><strong>Corte de año al {{ momento(c.corte) }}</strong> Es lo que había en ese momento y ya no cambia: lo que se movió a esa hora o después
+            es del año siguiente. Lo guardó {{ c.guardadoPor ?? 'el sistema, solo,' }} el {{ momento(c.guardadoEn) }}</div>
+        } @else {
+          <p class="card-help">El corte de año se guarda solo el 31 de diciembre a las 8:00 p. m. y aparece en la lista de arriba.
+            @if (puedeGuardar && esTemporada()) {
+              Si no aparece, <button type="button" class="link-button" [disabled]="guardando()" (click)="guardarCorte()">{{ guardando() ? 'Guardando…' : 'guárdalo ahora' }}</button>:
+              también toma solo lo de antes de las 8:00.
+            }
+          </p>
+        }
         <div class="counters-row">
           <span>Claves: <strong>{{ claves() }}</strong></span>
           <span>Lotes: <strong>{{ filasMonto().length }}</strong></span>
@@ -99,9 +118,9 @@ const AMBITO: Record<Ambito, string> = { GENERAL: 'general', ALMACEN: 'de Almac�
         @if (costos() && sinCosto()) {
           <div class="message info"><strong>{{ sinCosto() }} {{ sinCosto() === 1 ? 'lote no tiene' : 'lotes no tienen' }} costo en Intelisis</strong> y no {{ sinCosto() === 1 ? 'está' : 'están' }} en el monto total: en la tabla dicen "Sin costo".</div>
         }
-        <app-tabla-reporte id="inventario-monto" [titulo]="'Inventario de existencias ' + nombreAmbito() + (tipo() ? ' · ' + tipo() : '')" [periodo]="'Al ' + dia(consultada())" [columnas]="columnasMonto()"
+        <app-tabla-reporte id="inventario-monto" [titulo]="'Inventario de existencias ' + nombreAmbito() + (tipo() ? ' · ' + tipo() : '')" [periodo]="'Al ' + (corte() ? momento(corte()!.corte) : dia(consultada()))" [columnas]="columnasMonto()"
           [filas]="costos() && !cargando() ? filasMonto() : []" [vacio]="cargando() || (!costos() && !error()) ? 'Cargando…' : 'No hay datos con estos filtros.'" />
-        <p class="card-help">Almacén va en cajas y Farmacia en piezas, cada una con su costo. El costo es el promedio que Intelisis tiene en este momento, el mismo de las hojas de baja.
+        <p class="card-help">Almacén va en cajas y Farmacia en piezas, cada una con su costo. El costo es el promedio que Intelisis {{ corte() ? 'tenía cuando se guardó el corte' : 'tiene en este momento' }}, el mismo de las hojas de baja.
           Lo que Almacén ya despachó y Farmacia no ha recibido no aparece en ninguna de las dos.</p>
       } @else {
         <div class="counters-row">
@@ -183,7 +202,16 @@ export class InventarioAuditoria {
     : [{ titulo: 'Lotes de cada clave', columnas: this.columnasDe('LOTE'), filas: this.aFilas(armarInventario(this.datos(), this.filtros(), true)) }]));
 
   // ---------- Con monto ----------
-  readonly costos = signal<Map<string, Costo> | null>(null);
+  private readonly costosHoy = signal<Map<string, Costo> | null>(null);
+  private readonly costosCorte = signal<Map<string, Costo> | null>(null);
+  readonly costos = computed(() => (this.corte() ? this.costosCorte() : this.costosHoy()));
+  readonly cortes = signal<Corte[]>([]);
+  readonly corte = signal<Corte | null>(null);
+  readonly guardando = signal(false);
+  readonly puedeGuardar = !inject(Session).usuarioActual()?.puesto?.startsWith('AUXILIAR_');
+  /** Del 31 de diciembre a las 8:00 p. m. al fin de enero (el servidor también lo revisa). */
+  readonly esTemporada = () => { const d = new Date(); return d.getMonth() === 0 || (d.getMonth() === 11 && d.getDate() === 31 && d.getHours() >= 20); };
+  readonly momento = (f: string) => new Date(f).toLocaleString('es-MX', { day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
   readonly pesos = (n: number) => n.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' });
   private readonly conMonto = computed(() => this.renglones().map((r) => ({ ...r, monto: montoDe(r, this.costos()?.get(r.clave)) })));
   readonly montoTotal = computed(() => this.conMonto().reduce((t, r) => t + (r.monto ?? 0), 0));
@@ -206,7 +234,7 @@ export class InventarioAuditoria {
   });
 
   // ---------- Día futuro ----------
-  readonly futuro = computed(() => this.fecha() > this.hoyIso);
+  readonly futuro = computed(() => !this.corte() && this.fecha() > this.hoyIso);
   private readonly situacion = signal<Situacion | null>(null);
   readonly diasConsumo = computed(() => this.situacion()?.dias ?? 0);
   readonly estimados = computed(() => {
@@ -279,16 +307,48 @@ export class InventarioAuditoria {
 
   cambiarVista(vista: Vista): void {
     this.vista.set(vista);
+    if (this.corte()) {
+      this.corte.set(null);
+      this.datos.set([]);
+    }
     this.elegida.set('');
     if (vista === 'ESTANTE') {
       if (!this.estantes().length) this.cargarEstantes();
-    } else if (!this.datos().length || (vista === 'MONTO' && !this.costos())) this.cargar();
+    } else if (!this.datos().length || vista === 'MONTO') this.cargar();
   }
 
   cambiarFecha(fecha: string): void {
     this.fecha.set(fecha || this.hoyIso);
     this.elegida.set('');
     this.cargar();
+  }
+
+  /** 0 = sin corte: la existencia del día elegido. */
+  verCorte(id: number): void {
+    this.corte.set(this.cortes().find((c) => c.id === id) ?? null);
+    this.costosCorte.set(null);
+    this.datos.set([]);
+    if (!this.corte()) return this.cargar();
+    this.error.set('');
+    this.cargando.set(true);
+    this.api.get<{ lotes: LoteInventario[]; costos: Costo[] }>(`inventario/cortes/${id}`).subscribe({
+      next: (d) => {
+        if (this.corte()?.id !== id) return;
+        this.datos.set(d.lotes);
+        this.costosCorte.set(new Map(d.costos.map((c) => [c.clave, c])));
+        this.cargando.set(false);
+      },
+      error: (e) => { this.error.set(e?.error?.mensaje ?? 'No se pudo abrir el corte.'); this.cargando.set(false); },
+    });
+  }
+
+  guardarCorte(): void {
+    this.error.set('');
+    this.guardando.set(true);
+    this.api.enviar<Corte>('POST', 'inventario/cortes', {}).subscribe({
+      next: (c) => { this.guardando.set(false); this.cortes.update((l) => [c, ...l]); this.verCorte(c.id); },
+      error: (e) => { this.guardando.set(false); this.error.set(e?.error?.mensaje ?? 'No se pudo guardar el corte.'); },
+    });
   }
 
   private cargar(): void {
@@ -303,10 +363,11 @@ export class InventarioAuditoria {
         error: () => this.error.set('No se pudo consultar el consumo para estimar.'),
       });
     }
-    if (this.vista() === 'MONTO' && !this.costos()) {
+    if (this.vista() === 'MONTO') this.api.get<Corte[]>('inventario/cortes').subscribe({ next: (l) => this.cortes.set(l), error: () => {} });
+    if (this.vista() === 'MONTO' && !this.costosHoy()) {
       const sinCostos = 'Intelisis no respondió, así que no hay costos. Vuelve a elegir la vista en unos minutos.';
       this.api.get<Costo[]>('inventario/costos', {}).subscribe({
-        next: (l) => { if (l.length) this.costos.set(new Map(l.map((c) => [c.clave, c]))); else this.error.set(sinCostos); },
+        next: (l) => { if (l.length) this.costosHoy.set(new Map(l.map((c) => [c.clave, c]))); else this.error.set(sinCostos); },
         error: () => this.error.set(sinCostos),
       });
     }
@@ -314,7 +375,7 @@ export class InventarioAuditoria {
     this.api.get<LoteInventario[]>('inventario', { dia: fecha > this.hoyIso ? this.hoyIso : fecha }).subscribe({
       next: (l) => {
         // Si se cambió de día mientras cargaba, esta respuesta ya no es la que se pidió.
-        if (fecha !== this.fecha()) return;
+        if (fecha !== this.fecha() || this.corte()) return;
         this.datos.set(l);
         this.consultada.set(fecha);
         this.cargando.set(false);

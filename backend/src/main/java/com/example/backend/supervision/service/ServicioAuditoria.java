@@ -72,6 +72,11 @@ public class ServicioAuditoria {
      * hacia atrás, así inicial + entradas − salidas − bajas + ajustes = final siempre cuadra.
      */
     public List<EntradaSalida> entradasSalidas(String area, LocalDate desde, LocalDate hasta, String clave, String fuente, String agrupar) {
+        return entradasSalidas(area, desde.atStartOfDay(), hasta.plusDays(1).atStartOfDay(), clave, fuente, agrupar);
+    }
+
+    /** Igual, con hora: desde ese momento y antes de "fin". */
+    private List<EntradaSalida> entradasSalidas(String area, java.time.LocalDateTime desde, java.time.LocalDateTime fin, String clave, String fuente, String agrupar) {
         String fuenteSql = "COALESCE(lf.fuente, '" + SIN_FUENTE + "')";
         String lote = " SELECT l.medicamento_clave AS clave, l.numero_lote AS lote, l.caducidad, " + fuenteSql + " AS fuente, ";
         String fuenteJoin = " LEFT JOIN lote_fuente lf ON lf.medicamento_clave = l.medicamento_clave AND lf.numero_lote = l.numero_lote ";
@@ -97,8 +102,8 @@ public class ServicioAuditoria {
                     CASE WHEN %1$s OR x.tipo NOT IN ('RECEPCION', 'ENTRADA_DIRECTA', 'DEVOLUCION', 'ENTREGA', 'CAJA_QUIROFANO', 'BAJA') THEN x.piezas ELSE 0 END AS ajuste,
                     0 AS existencia
                     FROM farmacia_movimiento x JOIN farmacia_lote l ON l.id = x.farmacia_lote_id""".formatted(traspaso);
-            p.add(Date.valueOf(hasta.plusDays(1)));
-            p.add(Date.valueOf(desde));
+            p.add(java.sql.Timestamp.valueOf(fin));
+            p.add(java.sql.Timestamp.valueOf(desde));
             partes.add(lote + "CASE WHEN x.fecha < ? THEN 1 ELSE 0 END AS en_periodo, " + movimientos + fuenteJoin + medicamento + " WHERE x.fecha >= ?"
                     + filtro("l.medicamento_clave", clave, p) + filtro(fuenteSql, fuente, p));
             partes.add(lote + "0, 0, 0, 0, 0, " + (almacen ? "e.cantidad_cajas" + x + " FROM existencia e JOIN lote l ON l.id = e.lote_id" : "l.piezas FROM farmacia_lote l")
@@ -164,13 +169,18 @@ public class ServicioAuditoria {
 
     /** El inventario por lote al terminar ese día (hoy = lo que hay ahora), de Almacén y Farmacia; sin lo que quedó en cero. */
     public List<LoteInventario> inventarioAl(LocalDate dia) {
+        return inventarioAntesDe(dia.plusDays(1).atStartOfDay());
+    }
+
+    /** Lo que había justo antes de ese momento: lo que se movió a esa hora o después no cuenta. */
+    public List<LoteInventario> inventarioAntesDe(java.time.LocalDateTime momento) {
         java.util.Map<String, Object[]> medicamentos = new java.util.HashMap<>();
         jdbc.query("SELECT clave, NULLIF(LTRIM(RTRIM(grupo_terapeutico)), ''), piezas_por_caja, COALESCE(descripcion_completa, descripcion, nombre_generico) FROM medicamento", rs -> {
             medicamentos.put(rs.getString(1), new Object[]{rs.getString(2), rs.getInt(3) > 0 ? rs.getInt(3) : null, rs.getString(4)});
         });
         java.util.Map<String, LoteInventario> lotes = new java.util.TreeMap<>();
         for (String area : List.of("ALMACEN", "FARMACIA")) {
-            for (EntradaSalida e : entradasSalidas(area, dia, dia, null, null, "LOTE")) {
+            for (EntradaSalida e : entradasSalidas(area, momento, momento, null, null, "LOTE")) {
                 if (e.saldoFinal() == 0) continue;
                 Object[] m = medicamentos.get(e.clave());
                 boolean almacen = "ALMACEN".equals(area);
