@@ -152,6 +152,20 @@ class SupervisionReportesTest {
     }
 
     @Test
+    void elCostoDelInventarioDistingueCajaYPieza_ySinIntelisisVieneVacio() {
+        String clave = haero.queryForObject("SELECT MIN(medicamento_clave) FROM farmacia_lote", String.class);
+        Assumptions.assumeTrue(clave != null, "La base local no tiene lotes");
+        var hojas = org.mockito.Mockito.mock(com.example.backend.farmacia.service.ServicioHojasCarrito.class);
+        var conCostos = new ServicioAuditoria(haero, null, hojas);
+        assertThat(conCostos.costos()).isEmpty();
+        org.mockito.Mockito.when(hojas.precios(org.mockito.ArgumentMatchers.anyList()))
+                .thenReturn(java.util.Map.of(clave, new java.math.BigDecimal("100.00"), clave + "-1", new java.math.BigDecimal("5.25")));
+        assertThat(conCostos.costos()).filteredOn(c -> c.clave().equals(clave)).singleElement()
+                .satisfies(c -> { assertThat(c.caja()).isEqualByComparingTo("100"); assertThat(c.pieza()).isEqualByComparingTo("5.25"); });
+        assertThat(auditoria.inventarioAl(LocalDate.now())).allMatch(l -> l.completa() != null && !l.completa().isBlank());
+    }
+
+    @Test
     void laSituacionCuadraConLaExistenciaVigenteElConsumoYLasFaltas() {
         var receta = haero.queryForList("SELECT TOP 1 c.id, c.medicamento_clave FROM farmacia_receta_clave c JOIN farmacia_receta r ON r.id = c.receta_id");
         Long usuario = haero.queryForList("SELECT TOP 1 id FROM usuario", Long.class).stream().findFirst().orElse(null);

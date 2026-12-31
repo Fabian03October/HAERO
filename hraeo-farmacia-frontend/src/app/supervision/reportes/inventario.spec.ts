@@ -1,7 +1,7 @@
-import { FiltrosInventario, LoteInventario, armarInventario, estimar, tipoDe } from './inventario';
+import { FiltrosInventario, LoteInventario, armarInventario, estimar, montoDe, tipoDe } from './inventario';
 
 const lote = (clave: string, l: string, cajas: number, piezas: number, porCaja: number | null = 10, grupo: string | null = null): LoteInventario =>
-  ({ clave, descripcion: `Med ${clave}`, grupo, porCaja, lote: l, caducidad: '2027-01-31', fuente: 'FONSABI', cajasAlmacen: cajas, piezasFarmacia: piezas });
+  ({ clave, descripcion: `Med ${clave}`, completa: null, grupo, porCaja, lote: l, caducidad: '2027-01-31', fuente: 'FONSABI', cajasAlmacen: cajas, piezasFarmacia: piezas });
 const f = (x: Partial<FiltrosInventario> = {}): FiltrosInventario => ({ ambito: 'GENERAL', unidad: 'PIEZAS', tipo: '', buscar: '', ...x });
 const datos = [lote('010.1', 'A', 2, 5), lote('010.1', 'B', 0, 7), lote('010.2', 'C', 3, 0, null), lote('040.1', 'D', 0, 4)];
 const totales = (x: Partial<FiltrosInventario> = {}, porLote = false) => armarInventario(datos, f(x), porLote).map((r) => [porLote ? r.lote : r.clave, r.total]);
@@ -22,6 +22,14 @@ describe('inventario', () => {
     expect(totales({ tipo: 'Controlado' })).toEqual([['040.1', 4]]);
     expect(tipoDe({ clave: '010', grupo: 'HEMATOLOGIA' })).toBe('Hematología');
     expect(tipoDe({ clave: '010', grupo: 'FARMACIA GRATUITA' })).toBe('Sin clasificar en Intelisis');
+  });
+
+  it('el monto suma cajas y piezas con su costo, aunque falten piezas por caja, y sin costo no inventa', () => {
+    const [a, , c] = armarInventario(datos, f(), true);
+    expect(montoDe(a, { clave: '010.1', caja: 100.5, pieza: 10.05 })).toBe(251.25);
+    expect(montoDe(c, { clave: '010.2', caja: 7, pieza: null })).toBe(21);
+    expect(montoDe(a, { clave: '010.1', caja: 100, pieza: null })).toBeNull();
+    expect(montoDe(a, undefined)).toBeNull();
   });
 
   it('estima lo que quedaría y qué día se acaba, sin contar lo que caduca antes', () => {

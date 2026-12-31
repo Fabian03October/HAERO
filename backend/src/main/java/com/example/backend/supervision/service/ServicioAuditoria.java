@@ -10,7 +10,7 @@ import java.util.List;
 
 /**
  * Reportes de auditoría de Supervisión (HU62–HU66). Solo leen SICOMED: la fuente de cada lote sale de la copia
- * guardada en lote_fuente (HU62 CA4), nunca de Intelisis en vivo.
+ * guardada en lote_fuente (HU62 CA4), nunca de Intelisis en vivo. La excepción es el costo del inventario (costos).
  */
 @Service
 public class ServicioAuditoria {
@@ -23,8 +23,11 @@ public class ServicioAuditoria {
 
     private final JdbcTemplate jdbc;
     private final com.example.backend.farmacia.service.ServicioFolioEstante folios;
+    private final com.example.backend.farmacia.service.ServicioHojasCarrito hojas;
 
-    public ServicioAuditoria(JdbcTemplate jdbc, com.example.backend.farmacia.service.ServicioFolioEstante folios) {
+    public ServicioAuditoria(JdbcTemplate jdbc, com.example.backend.farmacia.service.ServicioFolioEstante folios,
+                             com.example.backend.farmacia.service.ServicioHojasCarrito hojas) {
+        this.hojas = hojas;
         this.jdbc = jdbc;
         this.folios = folios;
     }
@@ -155,15 +158,15 @@ public class ServicioAuditoria {
     }
 
     /** porCaja = piezas por caja (null si no se sabe): con eso la pantalla convierte cajas de Almacén a piezas y al revés. */
-    public record LoteInventario(String clave, String descripcion, String grupo, Integer porCaja, String lote, LocalDate caducidad, String fuente,
+    public record LoteInventario(String clave, String descripcion, String completa, String grupo, Integer porCaja, String lote, LocalDate caducidad, String fuente,
                                  long cajasAlmacen, long piezasFarmacia) {
     }
 
     /** El inventario por lote al terminar ese día (hoy = lo que hay ahora), de Almacén y Farmacia; sin lo que quedó en cero. */
     public List<LoteInventario> inventarioAl(LocalDate dia) {
         java.util.Map<String, Object[]> medicamentos = new java.util.HashMap<>();
-        jdbc.query("SELECT clave, NULLIF(LTRIM(RTRIM(grupo_terapeutico)), ''), piezas_por_caja FROM medicamento", rs -> {
-            medicamentos.put(rs.getString(1), new Object[]{rs.getString(2), rs.getInt(3) > 0 ? rs.getInt(3) : null});
+        jdbc.query("SELECT clave, NULLIF(LTRIM(RTRIM(grupo_terapeutico)), ''), piezas_por_caja, COALESCE(descripcion_completa, descripcion, nombre_generico) FROM medicamento", rs -> {
+            medicamentos.put(rs.getString(1), new Object[]{rs.getString(2), rs.getInt(3) > 0 ? rs.getInt(3) : null, rs.getString(4)});
         });
         java.util.Map<String, LoteInventario> lotes = new java.util.TreeMap<>();
         for (String area : List.of("ALMACEN", "FARMACIA")) {
@@ -171,12 +174,30 @@ public class ServicioAuditoria {
                 if (e.saldoFinal() == 0) continue;
                 Object[] m = medicamentos.get(e.clave());
                 boolean almacen = "ALMACEN".equals(area);
-                lotes.merge(e.clave() + "|" + e.lote(), new LoteInventario(e.clave(), e.descripcion(), (String) m[0], (Integer) m[1], e.lote(), e.caducidad(),
-                        e.fuente(), almacen ? e.saldoFinal() : 0, almacen ? 0 : e.saldoFinal()), (a, b) -> new LoteInventario(a.clave(), a.descripcion(), a.grupo(),
+                lotes.merge(e.clave() + "|" + e.lote(), new LoteInventario(e.clave(), e.descripcion(), (String) m[2], (String) m[0], (Integer) m[1], e.lote(), e.caducidad(),
+                        e.fuente(), almacen ? e.saldoFinal() : 0, almacen ? 0 : e.saldoFinal()), (a, b) -> new LoteInventario(a.clave(), a.descripcion(), a.completa(), a.grupo(),
                         a.porCaja(), a.lote(), a.caducidad(), a.fuente(), a.cajasAlmacen() + b.cajasAlmacen(), a.piezasFarmacia() + b.piezasFarmacia()));
             }
         }
         return List.copyOf(lotes.values());
+    }
+
+    public record Costo(String clave, java.math.BigDecimal caja, java.math.BigDecimal pieza) {
+    }
+
+    /**
+     * Costo promedio de hoy en Intelisis de cada clave con lotes en SICOMED: por caja (artículo de Almacén) y por pieza (el "-1" de
+     * Farmacia), el mismo de las hojas de baja y del reporte del conteo. null = Intelisis no lo tiene; vacío = no hay conexión.
+     */
+    public List<Costo> costos() {
+        List<String> claves = jdbc.queryForList("SELECT medicamento_clave FROM lote UNION SELECT medicamento_clave FROM farmacia_lote", String.class);
+        java.util.Map<String, java.math.BigDecimal> precios = new java.util.HashMap<>();
+        // De 1000 en 1000 (dos artículos por clave): SQL Server no acepta más de 2,100 parámetros.
+        for (int i = 0; i < claves.size(); i += 1000) {
+            precios.putAll(hojas.precios(claves.subList(i, Math.min(i + 1000, claves.size())).stream().flatMap(c -> java.util.stream.Stream.of(c, c + "-1")).toList()));
+            if (precios.isEmpty()) return List.of();
+        }
+        return claves.stream().map(c -> new Costo(c, precios.get(c), precios.get(c + "-1"))).toList();
     }
 
     public record Partida(java.time.LocalDateTime fecha, String area, String receta, String paciente, String expediente, String clave,

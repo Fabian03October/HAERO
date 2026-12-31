@@ -9,6 +9,8 @@ export interface Columna {
   titulo: string;
   /** Se alinea a la derecha y se suma en el renglón de total. */
   numero?: boolean;
+  /** Pesos: siempre con dos decimales. */
+  moneda?: boolean;
   /** El valor se puede pulsar (p. ej. un total que abre su detalle): avisa con elegirCelda. */
   clic?: boolean;
   /** Oculta mientras el usuario no elija sus columnas en esta computadora. */
@@ -70,7 +72,7 @@ export type Fila = Record<string, string | number | null | undefined>;
           <tfoot>
             <tr>
               @for (c of visibles(); track c.id; let i = $index) {
-                <td [class.number]="c.numero"><strong>{{ c.numero ? totales()[c.id].toLocaleString('es-MX') : i === 0 ? 'Total' : '' }}</strong></td>
+                <td [class.number]="c.numero"><strong>{{ c.numero ? texto(totales()[c.id], c) : i === 0 ? 'Total' : '' }}</strong></td>
               }
             </tr>
           </tfoot>
@@ -141,7 +143,8 @@ export class TablaReporte {
 
   texto(valor: Fila[string], c: Columna): string {
     if (valor === null || valor === undefined || valor === '') return c.numero ? '0' : '—';
-    return typeof valor === 'number' ? valor.toLocaleString('es-MX') : valor;
+    if (typeof valor !== 'number') return valor;
+    return c.moneda ? valor.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' }) : valor.toLocaleString('es-MX');
   }
 
   private generadoPor(): string {
@@ -176,7 +179,7 @@ export class TablaReporte {
       margin: { left: base.MARGEN, right: base.MARGEN },
       head: [cols.map((c) => c.titulo)],
       body: filas.map((f) => cols.map((c) => (typeof f[c.id] === 'number' ? f[c.id] : this.texto(f[c.id], c)))) as never,
-      foot: hayNumeros ? [cols.map((c, i) => (c.numero ? Math.round(total(c.id) * 10) / 10 : i === 0 ? 'Total' : ''))] as never : undefined,
+      foot: hayNumeros ? [cols.map((c, i) => (c.numero ? Math.round(total(c.id) * 100) / 100 : i === 0 ? 'Total' : ''))] as never : undefined,
       ...base.ESTILO_TABLA,
       // Con muchas columnas la letra se achica para que quepan sin cortar las palabras.
       styles: { ...base.ESTILO_TABLA.styles, fontSize: cols.length <= 8 ? 8.5 : cols.length <= 12 ? 7 : cols.length <= 16 ? 6 : 5.2,
