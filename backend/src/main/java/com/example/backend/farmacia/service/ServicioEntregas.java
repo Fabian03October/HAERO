@@ -220,6 +220,10 @@ public class ServicioEntregas {
             entrega.setCorreccionIndicada(correccion == null || correccion.length() <= 500 ? correccion : correccion.substring(0, 500));
         }
 
+        LocalDate dia = request.getFecha() == null ? LocalDate.now() : request.getFecha();
+        // Primero las cajas que dicen su lote y luego las que no (esas toman lo que caduca antes de lo que quede).
+        cajas = cajas.stream().sorted(Comparator.comparing(c -> ServicioInventarioFarmacia.texto(c.getLote()) == null)).toList();
+        Map<LoteFarmacia, String> conLote = new java.util.LinkedHashMap<>();
         for (CajaEntregaRequest caja : cajas) {
             String clave = ServicioInventarioFarmacia.texto(caja.getClave());
             ClaveReceta claveReceta = porClave.get(clave);
@@ -243,15 +247,15 @@ public class ServicioEntregas {
             List<LoteFarmacia> lotes = lotesPorClave.computeIfAbsent(clave, loteFarmaciaRepository::findByMedicamentoClave);
             lotes.forEach(l -> restante.putIfAbsent(l.getId(), l.getPiezas()));
             String numeroLote = ServicioInventarioFarmacia.texto(caja.getLote());
-            LocalDate dia = request.getFecha() == null ? LocalDate.now() : request.getFecha();
             if (numeroLote != null && dia.isBefore(LocalDate.now())) {
                 recuperarSiCaducoDespues(numeroLote, caja.getPiezas(), dia, lotes, restante, usuario);
             }
             nuevasPorClave.merge(clave, caja.getPiezas(), Integer::sum);
 
             if (numeroLote != null) {
-                // Caja con lote (GS1): sale de ese lote, que debe ser el FEFO.
-                LoteFarmacia lote = elegirLote(clave, numeroLote, lotes, restante, dia);
+                // Caja con lote (GS1): sale de ese lote; que sea el FEFO se revisa al final, con todas las cajas ya contadas.
+                LoteFarmacia lote = loteVigente(clave, numeroLote, lotes, dia);
+                conLote.put(lote, clave);
                 int disponibles = restante.get(lote.getId());
                 if (caja.getPiezas() > disponibles) {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -276,6 +280,9 @@ public class ServicioEntregas {
                 faltan -= piezas;
             }
         }
+
+        // Así no importa en qué orden se escanearon: 1 del lote B y 1 del A vale si con esa pieza se acaba el A.
+        conLote.forEach((lote, clave) -> exigirFefo(lote, lotesPorClave.get(clave), restante, dia));
 
         // HU28 CA4: no se entrega más de lo indicado.
         for (Map.Entry<String, Integer> nuevas : nuevasPorClave.entrySet()) {
@@ -556,16 +563,26 @@ public class ServicioEntregas {
 
     /** dia = cuándo se surtió: la caducidad se revisa contra ese día, y el lote sirve hasta el final de su último día. */
     static LoteFarmacia elegirLote(String clave, String numeroLote, List<LoteFarmacia> lotes, Map<Long, Integer> restante, LocalDate dia) {
-        LoteFarmacia fefo = lotes.stream()
-                .filter(l -> restante.getOrDefault(l.getId(), l.getPiezas()) > 0 && !l.getCaducidad().isBefore(dia))
-                .min(Comparator.comparing(LoteFarmacia::getCaducidad).thenComparing(LoteFarmacia::getId))
-                .orElse(null);
         if (numeroLote == null) {
+            LoteFarmacia fefo = fefo(lotes, restante, dia);
             if (fefo == null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No hay existencia disponible de la clave " + clave + " en Farmacia");
             }
             return fefo;
         }
+        LoteFarmacia lote = loteVigente(clave, numeroLote, lotes, dia);
+        exigirFefo(lote, lotes, restante, dia);
+        return lote;
+    }
+
+    private static LoteFarmacia fefo(List<LoteFarmacia> lotes, Map<Long, Integer> restante, LocalDate dia) {
+        return lotes.stream()
+                .filter(l -> restante.getOrDefault(l.getId(), l.getPiezas()) > 0 && !l.getCaducidad().isBefore(dia))
+                .min(Comparator.comparing(LoteFarmacia::getCaducidad).thenComparing(LoteFarmacia::getId))
+                .orElse(null);
+    }
+
+    private static LoteFarmacia loteVigente(String clave, String numeroLote, List<LoteFarmacia> lotes, LocalDate dia) {
         LoteFarmacia lote = lotes.stream().filter(l -> l.getNumeroLote().equalsIgnoreCase(numeroLote)).findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         "El lote " + numeroLote + " de la clave " + clave + " no está en el inventario de Farmacia"));
@@ -574,12 +591,16 @@ public class ServicioEntregas {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El lote " + lote.getNumeroLote() + " venció el "
                     + lote.getCaducidad() + ". No se puede entregar; apártalo para darlo de baja");
         }
+        return lote;
+    }
+
+    private static void exigirFefo(LoteFarmacia lote, List<LoteFarmacia> lotes, Map<Long, Integer> restante, LocalDate dia) {
+        LoteFarmacia fefo = fefo(lotes, restante, dia);
         if (fefo != null && fefo.getCaducidad().isBefore(lote.getCaducidad())) {
             // HU30 CA2.
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Debe salir primero el lote " + fefo.getNumeroLote()
                     + " (caduca el " + fefo.getCaducidad() + ")");
         }
-        return lote;
     }
 
     /** HU29 CA2: sin motivo escrito y sin existencia de la clave, el motivo es "Sin existencia". */

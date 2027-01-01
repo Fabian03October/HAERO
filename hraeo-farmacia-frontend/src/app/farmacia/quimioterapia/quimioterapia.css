@@ -597,6 +597,9 @@ div.cl-fila { cursor: help; }
 .ts-lote-chip button { width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: #efebe4; color: var(--color-text); font-weight: 700; line-height: 1; cursor: pointer; }
 .ts-lote-chip button:hover { background: var(--color-error-bg); color: var(--color-error-text); }
 .tabla-surtir .ts-lote select { width: 100%; font-size: 12px; }
+.ts-reparto { display: flex; gap: 6px; align-items: center; margin-top: 4px; font-size: 12px; }
+.ts-reparto input { width: 52px; padding: 3px 4px; }
+.ts-reparto-mal { color: var(--color-error-text); font-weight: 700; }
 .ts-est { color: var(--color-text-muted); font-size: 12.5px; white-space: nowrap; }
 .ts-est.ok { color: var(--color-success-text); }
 .ts-est.no { color: var(--color-error-text); }
