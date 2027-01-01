@@ -4,6 +4,7 @@ import { DatePipe } from '@angular/common';
 import { ROL_ETIQUETA, Session } from '../../auth/session';
 import { Topbar } from '../../shared/topbar/topbar';
 import { Sidebar } from '../../shared/sidebar/sidebar';
+import { repartirPiezas } from './repartir-lotes';
 import { EscanerCamara } from '../../shared/escaner-camara/escaner-camara';
 import { MarcaSeguridad } from '../../shared/marca-seguridad/marca-seguridad';
 import { DatosGs1, leerGs1 } from '../../shared/gs1';
@@ -59,6 +60,8 @@ interface RenglonQuimio {
   escaneos: { lote: string; caducidad: string; codigo: string; fefo: boolean }[];
   // No se puede escanear (sin código o sin lector): se usa "lote" (vacío = el que caduca primero).
   sinEscaneo: boolean;
+  // Sin escanear y de varios lotes: cuántas piezas de cada uno (van en "escaneos", una por pieza).
+  repartir?: boolean;
   // De qué renglón de la nota salió (fármaco|volumen|solución|alternativa): dos bolsas de cloruro de sodio de
   // distinto volumen comparten claves, así que se distinguen por esto.
   deNota?: string;
@@ -398,6 +401,8 @@ export class Quimioterapia {
       if (r.parcial && !r.sinEscaneo) {
         if (!r.escaneos.length) faltan.push(`escanear al menos una pieza de ${this.claveSurtida(r)} (o márcalo como «No se surte»)`);
         if (r.escaneos.length < r.piezas && !r.motivoParcial?.trim()) faltan.push(`por qué ${this.claveSurtida(r)} se surte incompleto`);
+      } else if (r.sinEscaneo && r.repartir) {
+        if (r.escaneos.length !== r.piezas) faltan.push(`repartir ${r.piezas} pieza(s) de ${this.claveSurtida(r)} entre sus lotes (van ${r.escaneos.length})`);
       } else if (!r.sinEscaneo && r.escaneos.length < r.piezas) faltan.push(`escanear ${r.piezas - r.escaneos.length} pieza(s) de ${this.claveSurtida(r)}`);
     }
     return faltan;
@@ -1977,7 +1982,33 @@ export class Quimioterapia {
 
   /** "No se puede escanear" (sin código o lector descompuesto): se elige el lote a mano o el que caduca primero. */
   cambiarSinEscaneo(r: RenglonQuimio, sinEscaneo: boolean): void {
-    this.cambiarRenglon(r.id, { sinEscaneo, escaneos: [], lote: '' });
+    this.cambiarRenglon(r.id, { sinEscaneo, repartir: false, escaneos: [], lote: '' });
+  }
+
+  readonly REPARTIR = '*REPARTIR*';
+
+  /** Sin escanear: el lote elegido; si no alcanza (o se pide repartir), lo que falta sale de los que caducan antes y se puede cambiar. */
+  elegirLote(r: RenglonQuimio, lote: string): void {
+    const elegido = this.lotesDe(r).find((l) => l.lote === lote);
+    if (lote !== this.REPARTIR && (!elegido || elegido.piezas >= r.piezas)) return this.cambiarRenglon(r.id, { lote, repartir: false, escaneos: [] });
+    this.ponerReparto(r, repartirPiezas(this.lotesDe(r), r.piezas, elegido?.lote));
+  }
+
+  piezasDelLote(r: RenglonQuimio, lote: string): number {
+    return r.escaneos.filter((e) => e.lote === lote).length;
+  }
+
+  cambiarPiezasLote(r: RenglonQuimio, l: LoteFarmacia, casilla: HTMLInputElement): void {
+    const piezas = Math.max(0, Math.min(l.piezas, Math.floor(Number(casilla.value) || 0)));
+    casilla.value = String(piezas);
+    const reparto = new Map(this.lotesDe(r).map((x) => [x.lote, this.piezasDelLote(r, x.lote)]));
+    reparto.set(l.lote, piezas);
+    this.ponerReparto(r, reparto);
+  }
+
+  private ponerReparto(r: RenglonQuimio, reparto: Map<string, number>): void {
+    const escaneos = this.lotesDe(r).flatMap((l) => Array.from({ length: reparto.get(l.lote) ?? 0 }, () => ({ lote: l.lote, caducidad: l.caducidad, codigo: '', fefo: false })));
+    this.cambiarRenglon(r.id, { lote: '', repartir: true, escaneos });
   }
 
   // Motivos rápidos para un medicamento que no se surte; "Otro" deja escribirlo.
@@ -1993,7 +2024,7 @@ export class Quimioterapia {
   /** Marca (o quita la marca) de "no se surte": se borra lo escaneado y se entrega lo demás. */
   marcarNoSurtido(r: RenglonQuimio, noSurtido: boolean): void {
     const motivo = noSurtido && this.existenciaDe(r) < r.piezas ? this.motivosNoSurtido[0] : '';
-    this.cambiarRenglon(r.id, { noSurtido, motivoNoSurtido: motivo, escaneos: [], lote: '', sinEscaneo: false, destinoSobrante: null, parcial: false, motivoParcial: '' });
+    this.cambiarRenglon(r.id, { noSurtido, motivoNoSurtido: motivo, escaneos: [], lote: '', sinEscaneo: false, repartir: false, destinoSobrante: null, parcial: false, motivoParcial: '' });
   }
 
   enfocarEscaner(): void {
@@ -2165,7 +2196,7 @@ export class Quimioterapia {
           motivoNoSurtido: r.noSurtido ? r.motivoNoSurtido.trim() : null,
           grupo: r.deNota ?? null,
           motivoParcial: r.parcial && !r.noSurtido && !r.sinEscaneo && this.escaneadas(r) < r.piezas ? r.motivoParcial?.trim() || null : null,
-          lotes: r.sinEscaneo || r.noSurtido ? null : this.lotesEscaneados(r).map((l) => ({ lote: l.lote, piezas: l.piezas, codigo: l.codigo || null })),
+          lotes: (r.sinEscaneo && !r.repartir) || r.noSurtido ? null : this.lotesEscaneados(r).map((l) => ({ lote: l.lote, piezas: l.piezas, codigo: l.codigo || null })),
           // Combinado: cada presentación lleva su parte de la dosis. En las soluciones no se manda lo que trae la
           // bolsa (lo que sobra de una bolsa no es merma ni resguardo).
           dosisCantidad: this.dosisDelRenglon(r),

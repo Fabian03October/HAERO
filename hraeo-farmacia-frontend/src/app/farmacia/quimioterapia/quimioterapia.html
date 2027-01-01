@@ -985,12 +985,20 @@
                             @if (r.noSurtido) {
                               <span class="ts-tenue">—</span>
                             } @else if (r.sinEscaneo) {
-                              <select class="celda" [ngModel]="r.lote" (ngModelChange)="cambiarRenglon(r.id, { lote: $event })" aria-label="Lote">
+                              <select class="celda" [ngModel]="r.repartir ? REPARTIR : r.lote" (ngModelChange)="elegirLote(r, $event)" aria-label="Lote">
                                 <option value="">Automático: el que caduca primero</option>
                                 @for (l of lotesDe(r); track l.id) {
                                   <option [value]="l.lote">{{ l.lote }} · cad. {{ l.caducidad | date: 'MM/yyyy' }} · {{ l.piezas }} pz{{ l.caducoDespues ? ' · ya caducó' : '' }}</option>
                                 }
+                                @if (r.piezas > 1 && lotesDe(r).length > 1) { <option [value]="REPARTIR">Repartir entre varios lotes…</option> }
                               </select>
+                              @if (r.repartir) {
+                                @for (l of lotesDe(r); track l.id) {
+                                  <label class="ts-reparto"><input type="number" min="0" [max]="l.piezas" [value]="piezasDelLote(r, l.lote)" (change)="cambiarPiezasLote(r, l, $any($event.target))" />
+                                    de {{ l.lote }} <small>(hay {{ l.piezas }})</small></label>
+                                }
+                                <small [class.ts-reparto-mal]="hechas !== r.piezas">Van {{ hechas }} de {{ r.piezas }}</small>
+                              }
                             } @else if (lotesEscaneados(r).length) {
                               @for (l of lotesEscaneados(r); track l.lote) {
                                 <span class="ts-lote-chip" [title]="'Caduca ' + (l.caducidad | date: 'dd/MM/yyyy') + (l.fefo ? ' · la caja no trae lote: se tomó el que caduca primero' : '')">
@@ -1066,7 +1074,7 @@
                                   </div>
                                 }
                                 @if (r.sinEscaneo) {
-                                  <p class="ts-aviso">Sin escanear: elige el lote en la columna Lote (o deja el automático).</p>
+                                  <p class="ts-aviso">Sin escanear: elige el lote en la columna Lote (o deja el automático). Si un lote no alcanza, lo que falta se toma del siguiente.</p>
                                 }
                                 @if (pideMotivoAlternativa(r)) {
                                   <input class="celda motivo" [ngModel]="r.motivoAlternativa" (ngModelChange)="cambiarRenglon(r.id, { motivoAlternativa: $event })"
